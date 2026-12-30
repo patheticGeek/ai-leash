@@ -1,5 +1,6 @@
 // The controls at the end of a top band: the centre's, and the window's own.
 
+import type { ThreadAttentionKind } from "@ai-leash/core/workspace";
 import { Divider } from "@astryxdesign/core/Divider";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -114,8 +115,14 @@ export interface CentreBandEndProps {
   children?: ReactNode;
   // The ACP Events toggle; left out, it isn't there.
   acpEvents?: { isOpen: boolean; onToggle: () => void };
-  // `shortcut` is the key as text ("⌃J").
-  sidePanel: { isOpen: boolean; shortcut?: string; onToggle: () => void };
+  // `shortcut` is the key as text ("⌃J"); `attention`, what a thread in the
+  // panel waits for.
+  sidePanel: {
+    isOpen: boolean;
+    shortcut?: string;
+    attention?: ThreadAttentionKind | null;
+    onToggle: () => void;
+  };
   // Shown while the side panel is closed, so its band isn't there to hold
   // them.
   windowControls?: ReactNode;
@@ -150,6 +157,7 @@ export function CentreBandEnd({
         isOpen={sidePanel.isOpen}
         onOpenChange={sidePanel.onToggle}
         shortcut={sidePanel.shortcut}
+        attention={sidePanel.attention}
       />
       {!sidePanel.isOpen && windowControls}
     </>

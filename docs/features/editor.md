@@ -32,7 +32,7 @@ multi-select).
 - **New file / New folder:** the buttons beside the search box and the
   right-click menu on empty tree space create at the top level; a folder's
   right-click menu creates inside it. Type the name in the new row: Enter
-  creates it, Esc cancels. A new file opens in the editor.
+  creates it, Esc cancels. A new file opens in the editor, an `.html` one too.
 - **Rename:** right-click **Rename** or press F2 on a row. Enter saves, Esc
   cancels, and leaving the field saves. Open tabs of the file, or of files in
   a renamed folder, follow the new path. If the name is taken, confirm before
@@ -56,14 +56,17 @@ Search results have the same right-click actions. Creating at the root clears
 the search so the new row can be named. The list and git status refresh
 through the file watcher.
 
-Under the hood, `fs_ops.rs` has `create_file`, `create_dir`, `rename_path`,
-`move_path` and `delete_paths`. Every path must resolve inside the checkout:
-`..` escapes and symlinks pointing out are refused, the checkout root itself
-is never touched, and a symlink is renamed, moved or deleted as itself.
+Under the hood, `fs_ops.rs` has `files.create`, `files.create_folder`,
+`files.rename`, `files.move` and `files.delete`. Every path must resolve inside
+the checkout: `..` escapes and symlinks pointing out are refused, the checkout
+root itself is never touched, and a symlink is renamed, moved or deleted as
+itself. If a name is taken, the answer is `taken` with the path of what's there,
+and nothing happened. Asking again with that path as `confirmedPath` replaces it.
 
 ## Open and edit a file
 
-When you select a file, it opens in a tab in the side panel. You can:
+When you select a file, it opens in a tab in the side panel (an `.html` file as
+[its page](#preview-html), unless you set it to open as source). You can:
 
 - Read the file without switching away from the thread.
 - Edit its contents directly.
@@ -150,8 +153,8 @@ Diff tab or the agent's `open_file` alike.
   first 8 KB, git's own test. In the Files tab clicking such a file or
   pressing Enter on it does nothing (its menu still works), and the
   Diff tab shows no open button for it; the Files tab learns this from its
-  listing (`list_dir` and `search_files` mark each file `canOpen`, from its
-  extension or a look at its first 8 KB). An `@` mention of one still opens
+  listing (`files.list` and `files.search` mark such a file `cannotOpen`, from
+  its extension or a look at its first 8 KB). An `@` mention of one still opens
   the note.
 
 When the file changes on disk, the viewer reads it again and keeps your
@@ -160,7 +163,8 @@ zoom.
 Under the hood, the viewers read the file's bytes with the
 `read_file_bytes` command, which applies the same checkout confinement as
 the editor's reads (nothing outside the thread's checkout or
-worktree), rather than widening the asset protocol's scope; **Open in
+worktree), rather than widening the asset protocol's scope. Other clients have
+`files.bytes`, in pieces; **Open in
 default app** goes through `open_file_externally`, confined the same way.
 pdf.js and its data files (CMaps, standard fonts, wasm decoders) are
 bundled and load only when a PDF is first opened. The viewers are
@@ -175,8 +179,10 @@ A Markdown file (`.md` or `.markdown`) opens as a rendered preview. A small
 neither view loses any room to a toolbar. Preview shows the
 document the way it reads, rendered like the agent's thread replies but with
 the file's soft-wrapped lines joined into paragraphs, and laid out as a
-document: wider margins, a readable line length in a wide pane, and more
-space before the top two heading levels, which get a rule under them.
+document: a centred column with side margins, and more space before the top
+two heading levels, which get a rule under them. Its text is at most as wide
+as the thread's, set by **Settings > Thread > Max transcript width** (see
+[Threads](./threads.md)); a narrower pane is filled.
 Source is the editor. The tab remembers which one you picked, and the last
 one you picked is how the next Markdown file opens (Preview until you
 choose), including files an agent opens for you and after a restart.
@@ -190,8 +196,8 @@ comments are made and shown in Source; opening a file at particular lines,
 for instance from an `@path:12-18` mention, switches to Source to show them.
 
 Links in the preview to other files open them in the app: a relative link
-resolves against the Markdown file's own folder, an `.html` file opens in
-the HTML preview tab, and a `#L12-L20` anchor opens at those lines. Links
+resolves against the Markdown file's own folder, an `.html` file opens as
+[HTML files do](#preview-html), and a `#L12-L20` anchor opens at those lines. Links
 outside the checkout open in another app only once you confirm. See [Links to
 files](./threads.md#links-to-files).
 
@@ -199,10 +205,31 @@ The agent can open a file here for you, too, typically a spec or plan it
 has just written for you to review; Markdown lands in Preview. See [Show you
 a file](./tools.md#show-you-a-file).
 
+## Preview HTML
+
+An `.html` or `.htm` file opens as its page, in a [browser
+tab](./browser.md#html-files) in the side panel, with **View source** beside the
+address to open it in the editor. **Settings > Files > HTML files open by
+default as** can make it **Source** instead: the file opens in the editor, with
+a **Preview** button in the tab's top-right corner that opens the page. Drag
+either tab to the centre to see the two side by side. The page is the saved
+file: save, then press **Preview** again (or the page's **Reload**) to see your
+edits. Which files and links open this way is listed under [HTML
+files](./browser.md#html-files).
+
+The page's tab follows a rename or move of the file, and closes when the file
+is deleted, as an editor tab does.
+
 ## Save your changes
 
 Edits are held in the open file until you save them. Use **Ctrl+S** on
 Windows and Linux, or **Command+S** on macOS, to save the active file.
+
+If something else wrote the file since you opened it, such as an agent or
+another app, it isn't saved over that. A note above the file says **Changed on
+disk**: **Overwrite** saves your copy anyway, and **Discard my edits** shows the
+file as it is on disk. What you type while a file is being saved stays unsaved
+until you save again.
 
 A small dot on a file tab means it has unsaved changes. Save before closing
 the tab if you want to keep those changes; closing a tab does not provide a
@@ -224,6 +251,7 @@ sideways.
 
 Comments show in the file under the lines they're on, and those lines are
 highlighted. Use the pencil to edit a comment and the bin to delete it.
+If a comment can't be saved, it stays in its box with the reason.
 They're drafts until you send them with **Send review** in the thread; see
 [Send a code review](./threads.md#send-a-code-review). They belong to the
 thread, so a new thread's files can take comments once its first
@@ -233,7 +261,8 @@ The [Diff tab](./ui-shell.md#diff) takes comments the same way, and shows the
 ones made here on lines it lists.
 
 When the file changes, a comment moves with its lines. If those lines are
-edited, it's marked outdated and stays at its original line.
+edited, it's marked outdated and stays at its original line. The editor does
+this as you type; everywhere else goes by the saved file.
 
 ## Working alongside an agent
 
@@ -245,5 +274,14 @@ continue from the updated version.
 If an agent or terminal command changes a file that is already open, the
 editor loads the new version, unless you have unsaved edits in it: then it
 keeps your copy (the tab's dot shows it) and the file tree still refreshes.
-Save to overwrite the file with your copy, or close and reopen the tab to
-load the version on disk.
+When you save, it asks which of the two to keep; see
+[Save your changes](#save-your-changes).
+
+Under the hood `files.text` gives the file's `version` along with its text, and
+`files.write` takes the version the edits were made in. If the file is another
+by then, it answers `changed` with that one's version and writes nothing. The
+window reads a changed file one read at a time (`store/projectSlice.ts`): a file
+that's written all the time, such as a log, is read again once the last read is
+done. What was read while the file was written is shown but stale: the next
+change in the checkout has it read again, and a save of it finds that the file
+has changed.

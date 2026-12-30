@@ -1,4 +1,4 @@
-import type { AcpCommandInfo } from "@ai-leash/core/types";
+import type { SlashCommand } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { CommandPaletteGroup } from "@astryxdesign/core/CommandPalette";
 import { HStack } from "@astryxdesign/core/HStack";
@@ -15,7 +15,7 @@ const styles = stylex.create({
 });
 
 type HelpBannerProps = {
-  commands: AcpCommandInfo[];
+  commands: SlashCommand[];
   onClose: () => void;
 };
 
@@ -37,7 +37,7 @@ function HelpRow(props: Parameters<typeof MenuRow>[0]) {
 export default function HelpBanner({ commands, onClose }: HelpBannerProps) {
   const local = commands.filter(isLocalCommand);
   const agent = commands.filter((c) => !isLocalCommand(c));
-  const group = (heading: string, list: AcpCommandInfo[]) =>
+  const group = (heading: string, list: SlashCommand[]) =>
     list.length > 0 && (
       <CommandPaletteGroup heading={heading}>
         {list.map((c) => (

@@ -59,6 +59,9 @@ interface ModelPickerPopoverProps {
   // real click (`ComposerToolbar`).
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // Types into the search for the user (the web demo's script): each new
+  // value replaces what's there, and the user can type on from it.
+  query?: string;
 }
 
 const styles = stylex.create({
@@ -152,6 +155,7 @@ export default function ModelPickerPopover({
   loading,
   open,
   onOpenChange,
+  query: scriptedQuery,
 }: ModelPickerPopoverProps) {
   const listboxId = useId();
   const [query, setQuery] = useState("");
@@ -219,6 +223,23 @@ export default function ModelPickerPopover({
   useEffect(() => {
     if (open) highlightIn(models);
   }, [open]);
+
+  function search(next: string) {
+    setQuery(next);
+    // A new search highlights its first match.
+    const nextModels = next.trim()
+      ? filterProviders(groupByProvider(options), next).flatMap((p) => p.models)
+      : [];
+    setHighlightedIndex(nextModels.length ? 0 : -1);
+  }
+  // After the effect above, which highlights the picked model on opening.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new query
+  useEffect(() => {
+    if (!open || !scriptedQuery) return;
+    search(scriptedQuery);
+    // Closed from outside, it opens on an empty search again.
+    return () => setQuery("");
+  }, [open, scriptedQuery]);
 
   const highlighted = models[combobox.highlightedIndex];
   // The provider row shown as current: the browsed one, or with a search,
@@ -322,16 +343,7 @@ export default function ModelPickerPopover({
               startIcon={Search}
               placeholder="Search models..."
               value={query}
-              onChange={(next) => {
-                setQuery(next);
-                // A new search highlights its first match.
-                const nextModels = next.trim()
-                  ? filterProviders(groupByProvider(options), next).flatMap(
-                      (p) => p.models,
-                    )
-                  : [];
-                setHighlightedIndex(nextModels.length ? 0 : -1);
-              }}
+              onChange={search}
               {...combobox.getFieldProps({ onKeyDown: onSearchKeyDown })}
             />
           </StackItem>

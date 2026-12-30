@@ -8,7 +8,8 @@ import org.json.JSONObject
  * A made-up computer, to try the app without one: it says what
  * `assets/demo-host.json` says, in the real messages, so all that's above it
  * runs as it would. The browser build plays the same file
- * (`apps/mobile/src/link/browserLink.ts`).
+ * (`apps/mobile/src/link/browserLink.ts`). The host API of this computer is the
+ * page's own (`demoHost.ts` there): none of its messages come here.
  */
 internal class DemoTransport(
   context: Context,
@@ -22,7 +23,7 @@ internal class DemoTransport(
   private var asked = 0
 
   init {
-    after(0) { listener.onOpen(null) }
+    after(0) { listener.onOpen(null, null) }
   }
 
   override fun send(text: String): Boolean {
@@ -31,6 +32,11 @@ internal class DemoTransport(
       "hello" -> play("hello", 0)
       "answer_permission" -> answered(message, "permission_answered")
       "answer_elicitation" -> answered(message, "question_answered")
+      // A notification's reply: the page's own requests don't come here.
+      "request" -> after(0) {
+        val response = JSONObject().put("type", "response").put("id", message.getString("id"))
+        listener.onMessage(response.put("result", JSONObject()).toString())
+      }
     }
     return !isClosed
   }

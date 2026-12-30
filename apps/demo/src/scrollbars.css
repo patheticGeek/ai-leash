@@ -1,0 +1,41 @@
+/* The app's scrollbars are its webview's: a slim bar over the content, there
+   only while it's in use. A browser that has the like (macOS, phones) keeps its
+   own; for one whose bars take up room, `main.tsx` sets
+   `data-classic-scrollbars` and these make them slim, and hidden until the
+   pointer or the focus is in what scrolls. */
+
+/* The thumb's colour goes through a variable: in Chromium, `:hover` in front of
+   a `::-webkit-scrollbar` part doesn't restyle it. */
+[data-classic-scrollbars] * {
+  --scrollbar-thumb: transparent;
+}
+[data-classic-scrollbars] :is(:hover, :focus-within) {
+  --scrollbar-thumb: rgb(255 255 255 / 0.3);
+}
+
+[data-classic-scrollbars] ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+[data-classic-scrollbars] ::-webkit-scrollbar-track,
+[data-classic-scrollbars] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+[data-classic-scrollbars] ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 4px;
+  background-color: var(--scrollbar-thumb);
+  background-clip: padding-box;
+}
+[data-classic-scrollbars] ::-webkit-scrollbar-thumb:hover,
+[data-classic-scrollbars] ::-webkit-scrollbar-thumb:active {
+  background-color: rgb(255 255 255 / 0.5);
+}
+
+/* Firefox has only these, and in Chromium they would turn the above off. */
+@supports not selector(::-webkit-scrollbar) {
+  [data-classic-scrollbars] * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+}

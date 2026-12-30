@@ -39,12 +39,29 @@ export function useOpenOutsideToast(): (
   path: string,
   onOpen: () => void,
 ) => void {
+  const askToOpen = useAskToOpenToast();
+  return (path, onOpen) =>
+    askToOpen(
+      `This file is outside the thread's checkout and will open in another app: ${path}`,
+      onOpen,
+    );
+}
+
+/** Asks before a link on a project page opens outside the app. */
+export function useOpenSiteToast(): (url: string, onOpen: () => void) => void {
+  const askToOpen = useAskToOpenToast();
+  return (url, onOpen) =>
+    askToOpen(`This link will open in another app: ${url}`, onOpen);
+}
+
+// Stays up until they pick.
+function useAskToOpenToast(): (body: string, onOpen: () => void) => void {
   const showToast = useToast();
-  return (path, onOpen) => {
+  return (body, onOpen) => {
     const dismiss = showToast({
       uniqueID: "markdown-link-external",
       isAutoHide: false,
-      body: `This file is outside the thread's checkout and will open in another app: ${path}`,
+      body,
       endContent: (
         <HStack gap={1}>
           <Button

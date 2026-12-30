@@ -15,9 +15,11 @@ const VIEWS = [
   { id: "review", label: "Code review", src: "/review.webp", alt: "Two review comments on lines of the diff, ready to send to the agent as one review" },
   { id: "board", label: "Project board", src: "/board.webp", alt: "A project board with three tasks in progress, beside the project thread that started one of them" },
   { id: "connected-threads", label: "Connected threads", src: "/connected-threads.webp", alt: "A Claude Code thread being dragged into the message box of a GitHub Copilot thread" },
+  { id: "switch-agents", label: "Switch agents", src: "/switch-agents.webp", alt: "A thread moved from Claude Code to GitHub Copilot to Antigravity, with the handoff note Copilot wrote opened" },
   { id: "mockups", label: "Mockups", src: "/mockups.webp", alt: "An agent reply with two live mockups and buttons to choose one" },
   { id: "side-thread", label: "Side thread", src: "/sidethread.webp", alt: "A side thread answering a question beside the main agent thread" },
   { id: "auto-resume", label: "Auto resume", src: "/rate-limit.webp", alt: "An agent thread with automatic resume armed after a usage limit" },
+  { id: "distraction-killer", label: "Distraction killer", src: "/distraction-killer.webp", alt: "A phone beside the workspace, its whole screen taken over by a question from an agent" },
   { id: "palette", label: "Commands", src: "/commands.webp", alt: "The command palette searching threads and commands" },
 ];
 
@@ -39,6 +41,20 @@ export default function WorkspacePreview() {
   const wanted = useRef(null);
   const frame = useRef(null);
   const isWide = useIsWide();
+  const controls = useRef(null);
+
+  // Keeps the current view's button in the middle of the row as the tour goes
+  // on. Only the row scrolls: `scrollIntoView` would move the page too.
+  useEffect(() => {
+    const row = controls.current;
+    const label = row.querySelector(`[for="show-${view}"]`).getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    const isStill = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    row.scrollBy({
+      left: label.left + label.width / 2 - (box.left + box.width / 2),
+      behavior: isStill ? "auto" : "smooth",
+    });
+  }, [view]);
 
   const pick = (id) => {
     setView(id);
@@ -79,9 +95,9 @@ export default function WorkspacePreview() {
         </div>
       </div>
       <div className="laptop-base" aria-hidden="true" />
-      <div className="carousel-controls" role="group" aria-label="Choose a workspace view">
+      <div ref={controls} className="carousel-controls" role="group" aria-label="Choose a workspace view">
         {VIEWS.map(({ id, label }, i) => (
-          <label key={id} htmlFor={`show-${id}`}>0{i + 1} <span>{label}</span></label>
+          <label key={id} htmlFor={`show-${id}`}>{String(i + 1).padStart(2, "0")} <span>{label}</span></label>
         ))}
       </div>
     </div>

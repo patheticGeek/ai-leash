@@ -1,6 +1,10 @@
-import { STATUS_LABELS, TASK_STATUSES } from "@ai-leash/core/board";
-import { taskLabel } from "@ai-leash/core/text";
-import type { Epic, Task, TaskStatus } from "@ai-leash/core/types";
+import {
+  type BoardColumn,
+  STATUS_LABELS,
+  TASK_STATUSES,
+  threadsOf,
+} from "@ai-leash/core/board";
+import type { BoardEpic, BoardTask, LinkedThread } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { Card } from "@astryxdesign/core/Card";
 import { Icon, useIcon } from "@astryxdesign/core/Icon";
@@ -19,17 +23,29 @@ import * as stylex from "@stylexjs/stylex";
 import {
   ArrowRightLeft,
   AtSign,
+  Ban,
   MessageSquare,
   Play,
   SquareArrowOutUpRight,
+  SquareArrowUpRight,
 } from "lucide-react";
 import { memo, type ReactNode } from "react";
+import { useUiHost } from "../host";
 import MetaText from "../primitives/MetaText";
 import { RowFrame } from "../primitives/RowFrame";
 import { type RowAction, rowFocusStyles } from "../primitives/rowActions";
 import type { RowProps } from "../primitives/useRowList";
 import type { DropData } from "./boardDrag";
-import { EpicToken, PriorityBadge } from "./TaskMeta";
+import {
+  cardLabel,
+  daysText,
+  isStartable,
+  taskPlaces,
+  threadName,
+  untouchedDays,
+} from "./cards";
+import { TaskId } from "./TaskId";
+import { DroppedBadge, EpicToken, PriorityBadge } from "./TaskMeta";
 import { useElapsed } from "./useElapsed";
 
 const styles = stylex.create({
@@ -71,20 +87,46 @@ function Elapsed({ startedAtMs }: { startedAtMs: number }) {
 }
 
 export interface TaskCardHandlers {
-  onOpen: (task: Task) => void;
-  onStart: (task: Task) => void;
-  onOpenThread: (task: Task) => void;
-  // "Mention in thread": its thread's `@thread:` token into the message box.
-  onMentionThread: (task: Task) => void;
-  onMove: (task: Task, status: TaskStatus) => void;
+  onOpen: (task: BoardTask) => void;
+  onStart: (task: BoardTask) => void;
+  onOpenThread: (threadId: string) => void;
+  // "Mention in thread": a thread's `@thread:` token into the message box.
+  onMentionThread: (threadId: string) => void;
+  onMove: (task: BoardTask, status: BoardColumn) => void;
+  // To Done, as nobody is going to do it.
+  onDrop: (task: BoardTask) => void;
 }
 
-const isStartable = (task: Task) => !task.threadId && task.status !== "done";
+// Something to do with one of a task's threads: which one is a submenu.
+function threadAction(
+  threads: readonly LinkedThread[],
+  {
+    onThread,
+    ...action
+  }: Pick<RowAction, "id" | "label" | "icon"> & {
+    onThread: (threadId: string) => void;
+  },
+): RowAction[] {
+  if (threads.length === 0) return [];
+  if (threads.length === 1) {
+    return [{ ...action, onSelect: () => onThread(threads[0].id) }];
+  }
+  const items = threads.map((thread) => ({
+    id: thread.id,
+    label: threadName(thread),
+    onSelect: () => onThread(thread.id),
+  }));
+  return [{ ...action, onSelect() {}, items }];
+}
 
-// Everything a card can do, for its menu. Start and Open its thread are also
+// Everything a card can do, for its menu. Start and Open thread are also
 // buttons on the card, which `CardAction` draws where the card has always
 // had them, so they aren't `isInline` here.
-function cardActions(task: Task, handlers: TaskCardHandlers): RowAction[] {
+function cardActions(
+  task: BoardTask,
+  handlers: TaskCardHandlers,
+  openExternal: (url: string) => void,
+): RowAction[] {
   return [
     {
       id: "open",
@@ -102,22 +144,24 @@ function cardActions(task: Task, handlers: TaskCardHandlers): RowAction[] {
           },
         ]
       : []),
-    ...(task.threadId
-      ? [
-          {
-            id: "open-thread",
-            label: "Open its thread",
-            icon: MessageSquare,
-            onSelect: () => handlers.onOpenThread(task),
-          },
-          {
-            id: "mention",
-            label: "Mention in thread",
-            icon: AtSign,
-            onSelect: () => handlers.onMentionThread(task),
-          },
-        ]
-      : []),
+    ...threadAction(threadsOf(task), {
+      id: "open-thread",
+      label: "Open thread",
+      icon: MessageSquare,
+      onThread: handlers.onOpenThread,
+    }),
+    ...threadAction(threadsOf(task), {
+      id: "mention",
+      label: "Mention in thread",
+      icon: AtSign,
+      onThread: handlers.onMentionThread,
+    }),
+    ...taskPlaces(task).map(({ url, ...place }, i) => ({
+      ...place,
+      icon: SquareArrowUpRight,
+      isSeparated: i === 0,
+      onSelect: () => openExternal(url),
+    })),
     {
       id: "move",
       label: "Move to",
@@ -130,11 +174,22 @@ function cardActions(task: Task, handlers: TaskCardHandlers): RowAction[] {
         onSelect: () => handlers.onMove(task, s),
       })),
     },
+    ...(task.status === "done"
+      ? []
+      : [
+          {
+            id: "drop",
+            label: "Drop",
+            icon: Ban,
+            onSelect: () => handlers.onDrop(task),
+          },
+        ]),
   ];
 }
 
-// The card's live state, bottom-end: elapsed + a pulsing dot while its thread
-// is working, the open-thread button once it has a thread, else Start. The
+// The card's live state, bottom-end: how long it has waited, or elapsed + a pulsing dot while its thread
+// is working, a button for its thread, or how many it has, and Start while
+// none works on it. The
 // buttons are the mouse's: not tab stops, and hidden from screen readers,
 // which have them in the card's menu.
 function CardAction({
@@ -144,18 +199,22 @@ function CardAction({
   workingSince,
   isRevealed,
 }: {
-  task: Task;
-  handlers?: TaskCardHandlers;
+  task: BoardTask;
+  handlers?: Pick<TaskCardHandlers, "onOpen" | "onOpenThread" | "onStart">;
   isWorking: boolean;
   workingSince: number | null;
   isRevealed: boolean;
 }) {
+  const { now } = useUiHost();
+  const days = untouchedDays(task, now());
+  const threads = threadsOf(task);
   return (
     <HStack gap={1.5} vAlign="center">
+      {days !== null && <MetaText color="secondary">{days}d</MetaText>}
       {isWorking && (
         <>
           {workingSince !== null && <Elapsed startedAtMs={workingSince} />}
-          <StatusDot variant="accent" isPulsing label="Its thread is working" />
+          <StatusDot variant="accent" isPulsing label="A thread is working" />
         </>
       )}
       <HStack
@@ -163,15 +222,27 @@ function CardAction({
         // A click on a button acts without taking focus from the card.
         onMouseDown={(e) => e.preventDefault()}
       >
-        {task.threadId && (
+        {threads.length === 1 && (
           <IconButton
             variant="ghost"
             size="sm"
             tabIndex={-1}
-            label="Open its thread"
-            tooltip={isRevealed ? "Open its thread" : undefined}
+            label="Open thread"
+            tooltip={isRevealed ? threadName(threads[0]) : undefined}
             icon={<Icon icon={MessageSquare} size="sm" />}
-            onClick={() => handlers?.onOpenThread(task)}
+            onClick={() => handlers?.onOpenThread(threads[0].id)}
+          />
+        )}
+        {/* The task's window lists them, with how each is doing. */}
+        {threads.length > 1 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            tabIndex={-1}
+            label={`${threads.length}`}
+            tooltip={isRevealed ? `${threads.length} threads` : undefined}
+            icon={<Icon icon={MessageSquare} size="sm" />}
+            onClick={() => handlers?.onOpen(task)}
           />
         )}
         {isStartable(task) && (
@@ -199,7 +270,7 @@ function CardAction({
 // `memo`'d: a sortable card re-renders on every pointer move of a drag (its
 // `useSortable` transform), and this — the ⋯, buttons and tooltips — needn't
 // with it.
-const TaskCardBody = memo(function TaskCardBody({
+export const TaskCardBody = memo(function TaskCardBody({
   task,
   epic,
   showEpic,
@@ -209,11 +280,11 @@ const TaskCardBody = memo(function TaskCardBody({
   more,
   isRevealed = false,
 }: {
-  task: Task;
-  epic: Epic | undefined;
+  task: BoardTask;
+  epic: BoardEpic | undefined;
   // Off in epic swimlanes, where the lane already names it.
   showEpic: boolean;
-  handlers?: TaskCardHandlers;
+  handlers?: Pick<TaskCardHandlers, "onOpen" | "onOpenThread" | "onStart">;
   isWorking: boolean;
   workingSince: number | null;
   // The ⋯ (`RowFrame`'s buttons).
@@ -227,10 +298,14 @@ const TaskCardBody = memo(function TaskCardBody({
       <HStack hAlign="between" vAlign="center">
         <HStack gap={2} vAlign="center">
           <MetaText color="secondary">
-            {taskLabel(task.number)}
+            <TaskId task={task} />
             {task.size ? ` · ${task.size.toUpperCase()}` : ""}
           </MetaText>
-          <PriorityBadge priority={task.priority} />
+          {task.isDropped ? (
+            <DroppedBadge />
+          ) : (
+            <PriorityBadge priority={task.priority} />
+          )}
         </HStack>
         {more}
       </HStack>
@@ -258,8 +333,8 @@ const TaskCardBody = memo(function TaskCardBody({
 const MENU_LABEL = "Task actions";
 
 export interface FloatingTaskCardProps {
-  task: Task;
-  epic: Epic | undefined;
+  task: BoardTask;
+  epic: BoardEpic | undefined;
   showEpic: boolean;
   isWorking?: boolean;
   workingSince?: number | null;
@@ -298,21 +373,19 @@ export function FloatingTaskCard({
 }
 
 export interface TaskCardProps {
-  task: Task;
-  epic: Epic | undefined;
+  task: BoardTask;
+  epic: BoardEpic | undefined;
   // The swimlane it sits in (an epic id, "none", or "all" when the board
   // isn't grouped): dropping it in another lane changes its epic.
   lane: string;
   showEpic: boolean;
   isWorking: boolean;
-  // When its thread's turn started (ms since the epoch), while it works.
+  // When a thread's turn started (ms since the epoch), while it works.
   workingSince: number | null;
   // From the board grid's `getCardProps`.
   rowProps: RowProps;
   handlers: TaskCardHandlers;
 }
-
-const cardLabel = (task: Task) => `${taskLabel(task.number)}: ${task.title}`;
 
 // What the sortable slot hands its card.
 interface CardDrag {
@@ -339,11 +412,20 @@ function CardRow({
   listeners,
   setActivatorNodeRef,
 }: Omit<TaskCardProps, "lane"> & CardDrag) {
+  const { openExternal, now } = useUiHost();
+  const days = untouchedDays(task, now());
+  const state = isWorking
+    ? ", a thread is working"
+    : days
+      ? `, untouched for ${daysText(days)}`
+      : task.isDropped
+        ? ", dropped"
+        : "";
   return (
     <RowFrame
       rowId={task.id}
       menuLabel={MENU_LABEL}
-      actions={cardActions(task, handlers)}
+      actions={cardActions(task, handlers, openExternal)}
       isMoreAlwaysShown
     >
       {({ actions, isRevealed, revealProps }) => (
@@ -356,7 +438,7 @@ function CardRow({
           // dnd-kit's listeners only: its `attributes` would replace the
           // row's role and tab stop.
           {...listeners}
-          aria-label={`${cardLabel(task)}${isWorking ? ", its thread is working" : ""}`}
+          aria-label={`${cardLabel(task)}${state}`}
           xstyle={[
             styles.card,
             rowFocusStyles.ring,

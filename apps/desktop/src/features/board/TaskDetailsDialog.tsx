@@ -1,71 +1,44 @@
-import { resolveAgent } from "@ai-leash/core/board";
-import type { Epic, Task } from "@ai-leash/core/types";
+import { threadsOf } from "@ai-leash/core/board";
+import type { BoardEpic } from "@ai-leash/core/types";
 import { TaskDetailsDialog as TaskDetailsDialogView } from "@ai-leash/ui/board";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
-import { qk } from "../../data/keys";
-import { useThreadSummary } from "../../data/threads";
-import { useGenerating } from "../../lib/generatingQuery";
-import { api } from "../../lib/tauriApi";
-import { useCurrentGitBranch } from "../../lib/useCurrentGitBranch";
+import { startTask, updateTask, useTask } from "../../data/board";
+import { useBranchOf } from "../../data/projects";
+import { stopThread, useFoundThread, useThreadRows } from "../../data/threads";
+import { host } from "../../lib/host";
 import { useAppStore } from "../../store";
 import { TaskAgentFields } from "./AgentFields";
-import { startTaskWith } from "./startTaskWith";
 import { useThreadAgent } from "./useThreadAgent";
 
-// The last thing its thread's agent said, re-read whenever a turn ends.
-function useLastReply(threadId: string | null, isWorking: boolean) {
-  const query = useQuery({
-    queryKey: qk.taskLastReply(threadId ?? ""),
-    queryFn: async () => {
-      const history = await api.loadThreadHistory(threadId ?? "");
-      for (let i = history.length - 1; i >= 0; i--) {
-        const m = history[i];
-        if (m.role === "assistant" && m.content.trim()) return m;
-      }
-      return null;
-    },
-    enabled: threadId !== null,
-    staleTime: 0,
-  });
-  const { refetch } = query;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: refetch on each turn's end
-  useEffect(() => {
-    if (threadId && !isWorking) void refetch();
-  }, [isWorking]);
-  return query.data ?? null;
-}
-
-// Task details, with its thread's live state.
+// Task details, with its threads' live state.
 export default function TaskDetailsDialog({
-  task,
+  taskId,
   onClose,
   projectRoot,
   epics,
   sharedCheckout,
   onFinish,
 }: {
-  // The live task (from the board query); null when closed.
-  task: Task | null;
+  // Null when closed.
+  taskId: string | null;
   onClose: () => void;
   projectRoot: string;
-  epics: Epic[];
+  epics: BoardEpic[];
   sharedCheckout: boolean;
   // Moving it to Done goes through here instead of a plain status change —
   // see `useFinishTask`.
-  onFinish: (task: Task) => Promise<void>;
+  onFinish: (taskId: string, isDropped: boolean) => Promise<void>;
 }) {
   const openThread = useAppStore((s) => s.openThread);
-  const threadId = task?.threadId ?? null;
-  const thread = useThreadSummary(threadId);
-  const { active, startedAtMs } = useGenerating(threadId ?? "");
-  const lastReply = useLastReply(threadId, active);
+  const task = useTask(taskId ?? undefined);
+  const linked = task ? threadsOf(task) : [];
+  const rows = useThreadRows(linked.map(({ id }) => id));
+  const threadId = linked.length === 1 ? linked[0].id : null;
+  // One that was done long ago may not be loaded.
+  const thread = useFoundThread(threadId)?.thread;
   const agent = useThreadAgent(thread);
-  const branch = useCurrentGitBranch(
-    threadId && !sharedCheckout ? (thread?.worktreePath ?? projectRoot) : null,
-  );
+  const branch = useBranchOf(thread);
 
-  if (!task) return null;
+  if (!task || taskId === null) return null;
 
   return (
     <TaskDetailsDialogView
@@ -74,33 +47,32 @@ export default function TaskDetailsDialog({
       projectRoot={projectRoot}
       epics={epics}
       sharedCheckout={sharedCheckout}
-      thread={
+      threads={linked.map((one, i) => ({
+        thread: one,
+        summary: rows[i] ?? (one.id === threadId ? thread : undefined),
+      }))}
+      setup={
         threadId
           ? {
-              summary: thread,
-              isWorking: active,
-              startedAtMs,
-              lastReply,
               agent,
-              branch,
+              worktreePath: thread?.worktreePath ?? null,
+              // A shared one says nothing about this task.
+              branch: sharedCheckout ? null : branch,
             }
           : null
       }
-      onSave={async (patch) => {
-        await api.updateTask(task.id, patch);
-      }}
-      onFinish={() => onFinish(task)}
+      onSave={(patch) => updateTask(taskId, patch)}
+      onFinish={(isDropped) => onFinish(taskId, isDropped)}
       onStart={async () => {
-        await startTaskWith(task, resolveAgent(task.agent));
+        await startTask(taskId);
       }}
-      onDelete={() => api.deleteTask(task.id)}
-      onStop={() => {
-        if (threadId) void api.cancelPrompt(threadId);
+      onDelete={async () => {
+        await host.request("board.delete_task", { taskId });
       }}
-      onOpenThread={() => {
-        if (!threadId) return;
+      onStop={(id) => void stopThread(id)}
+      onOpenThread={(id) => {
         onClose();
-        void openThread(threadId);
+        void openThread(id);
       }}
       renderAgentFields={(value, onChange) => (
         <TaskAgentFields value={value} onChange={onChange} />

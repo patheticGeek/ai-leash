@@ -1,9 +1,5 @@
 import { formatDateTime } from "@ai-leash/core/text";
-import type {
-  QuotaMeterView,
-  QuotaPoolView,
-  QuotaSnapshot,
-} from "@ai-leash/core/types";
+import type { AgentQuota, QuotaMeter, QuotaPool } from "@ai-leash/core/types";
 import {
   formatMeterFigure,
   formatResetShort,
@@ -19,12 +15,13 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
 import MeterBar from "../primitives/MeterBar";
+import { poolNote } from "./poolNote";
 
 // One agent's account quota, compact, as it last reported it: one tight row
 // per meter — its name, a thin bar, the figure (used / limit, or %) and when
 // it resets — under a small heading per pool when the pool has more to say
 // than its one meter's row (its state, a description, several meters). The
-// columns line up across the whole snapshot. The nav panel card's hover card
+// columns line up across all of it. The nav panel card's hover card
 // and Settings > Usage's Limits show the same thing.
 
 const styles = stylex.create({
@@ -35,21 +32,11 @@ const styles = stylex.create({
   },
 });
 
-function poolNote(pool: QuotaPoolView): string | null {
-  const state =
-    pool.state === "exhausted"
-      ? "Used up"
-      : pool.state === "unavailable"
-        ? "Unavailable"
-        : null;
-  return [pool.description, state].filter(Boolean).join(" · ") || null;
-}
-
 /** A pool that's just its one meter under the same name: no heading. */
-function isFolded(pool: QuotaPoolView): boolean {
+function isFolded(pool: QuotaPool): boolean {
   const [only] = pool.meters;
   if (pool.meters.length !== 1 || !only) return false;
-  const same = (pool.label ?? pool.poolId) === meterName(only);
+  const same = (pool.label ?? pool.id) === meterName(only);
   // Its note can stand in for the bar only when there's no bar.
   return same && (!poolNote(pool) || meterPercent(only) === null);
 }
@@ -59,7 +46,7 @@ function MeterRow({
   note,
   now,
 }: {
-  meter: QuotaMeterView;
+  meter: QuotaMeter;
   note: string | null;
   now: number;
 }) {
@@ -96,7 +83,7 @@ function MeterRow({
   );
 }
 
-function PoolRows({ pool, now }: { pool: QuotaPoolView; now: number }) {
+function PoolRows({ pool, now }: { pool: QuotaPool; now: number }) {
   const note = poolNote(pool);
   if (isFolded(pool) && pool.meters[0])
     return <MeterRow meter={pool.meters[0]} note={note} now={now} />;
@@ -105,7 +92,7 @@ function PoolRows({ pool, now }: { pool: QuotaPoolView; now: number }) {
       <GridSpan columns="full">
         <HStack justify="between" gap={2}>
           <Text type="supporting" weight="medium" maxLines={1}>
-            {pool.label ?? pool.poolId}
+            {pool.label ?? pool.id}
           </Text>
           {note && (
             <Text type="supporting" color="secondary" maxLines={1}>
@@ -115,31 +102,31 @@ function PoolRows({ pool, now }: { pool: QuotaPoolView; now: number }) {
         </HStack>
       </GridSpan>
       {pool.meters.map((m) => (
-        <MeterRow key={m.meterId} meter={m} note={null} now={now} />
+        <MeterRow key={m.id} meter={m} note={null} now={now} />
       ))}
     </>
   );
 }
 
 export function QuotaDetails({
-  snapshot,
+  quota,
   now,
 }: {
-  snapshot: QuotaSnapshot;
+  quota: AgentQuota;
   // Epoch ms: how far off each reset is.
   now: number;
 }) {
   return (
     <VStack gap={1.5}>
       <Grid columnGap={2} rowGap={1} align="center" xstyle={styles.rows}>
-        {snapshot.pools.map((p) => (
-          <Fragment key={p.poolId}>
+        {quota.pools.map((p) => (
+          <Fragment key={p.id}>
             <PoolRows pool={p} now={now} />
           </Fragment>
         ))}
       </Grid>
       <Text type="supporting" color="secondary" hasTabularNumbers>
-        As of {formatDateTime(snapshot.receivedAt)}
+        As of {formatDateTime(quota.asOf * 1000)}
       </Text>
     </VStack>
   );

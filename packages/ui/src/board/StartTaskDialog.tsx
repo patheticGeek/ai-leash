@@ -1,6 +1,6 @@
-import { effortForSize, resolveAgent } from "@ai-leash/core/board";
+import { effortForSize } from "@ai-leash/core/board";
 import { taskLabel } from "@ai-leash/core/text";
-import type { AgentDefaults, Task } from "@ai-leash/core/types";
+import type { BoardTask, ThreadPick } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -19,17 +19,17 @@ import { type ReactNode, useEffect, useState } from "react";
 import { isEdited, useDiscardGuard } from "../primitives/useDiscardGuard";
 
 export interface StartTaskDialogProps {
-  // The task to start; null closes it.
-  task: Task | null;
+  // The task to start, whole (`board.task`); null closes it.
+  task: BoardTask | null;
   onClose: () => void;
   // Starts it and closes the dialog (then opens its thread, if asked to); a
   // rejection keeps it open with the message.
-  onStart: (agent: AgentDefaults, openAfter: boolean) => Promise<void>;
+  onStart: (pick: ThreadPick, openAfter: boolean) => Promise<void>;
   // The agent, model, effort and permission rows (`StartAgentFields`),
   // whose options are the app's.
   renderAgentFields: (
-    agent: AgentDefaults,
-    onChange: (agent: AgentDefaults) => void,
+    pick: ThreadPick,
+    onChange: (pick: ThreadPick) => void,
   ) => ReactNode;
 }
 
@@ -42,7 +42,7 @@ export default function StartTaskDialog({
   onStart,
   renderAgentFields,
 }: StartTaskDialogProps) {
-  const [agent, setAgent] = useState<AgentDefaults>({});
+  const [pick, setPick] = useState<ThreadPick>({});
   const [openAfter, setOpenAfter] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,16 +53,16 @@ export default function StartTaskDialog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset only on open
   useEffect(() => {
     if (task) {
-      const fresh = resolveAgent(task.agent);
-      setAgent(fresh);
+      const fresh = task.pick ?? {};
+      setPick(fresh);
       setError(null);
-      setInitial({ agent: fresh, openAfter });
+      setInitial({ pick: fresh, openAfter });
     }
   }, [task]);
 
   const guard = useDiscardGuard(
     task !== null,
-    initial !== null && isEdited(initial, { agent, openAfter }),
+    initial !== null && isEdited(initial, { pick, openAfter }),
     onClose,
   );
 
@@ -71,14 +71,14 @@ export default function StartTaskDialog({
     setStarting(true);
     setError(null);
     try {
-      await onStart(agent, openAfter);
+      await onStart(pick, openAfter);
     } catch (err) {
       setError(String(err));
     }
     setStarting(false);
   }
 
-  const sizeEffort = effortForSize(task?.size ?? null);
+  const sizeEffort = effortForSize(task?.size);
 
   return (
     <>
@@ -91,7 +91,7 @@ export default function StartTaskDialog({
         <Layout
           header={
             <DialogHeader
-              title={`Start ${task ? taskLabel(task.number) : "task"}`}
+              title={`Start ${task ? taskLabel(task) : "task"}`}
               subtitle={task?.title}
               onOpenChange={onClose}
             />
@@ -102,18 +102,18 @@ export default function StartTaskDialog({
                 <Text color="secondary">
                   The task gets its own thread, which starts working on it
                   straight away. In a git repository it also gets its own
-                  worktree, on a new task/{task?.number}-… branch.
+                  worktree, on a new branch.
                 </Text>
                 <VStack gap={2}>
                   <Heading level={4} weight="normal">
                     Agent
                   </Heading>
-                  {renderAgentFields(agent, setAgent)}
+                  {renderAgentFields(pick, setPick)}
                   <Text type="supporting" color="secondary">
                     Default choices use saved task values, then Settings &gt;
                     Threads &gt; Task thread.
                   </Text>
-                  {!agent.effort && sizeEffort && (
+                  {!pick.effort && sizeEffort && (
                     <Text type="supporting" color="secondary">
                       The native agent uses {sizeEffort} effort for a task this
                       size unless you pick otherwise.

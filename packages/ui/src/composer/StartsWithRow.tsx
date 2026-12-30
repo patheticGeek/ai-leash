@@ -13,10 +13,10 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 // memory is only there if it calls `read_memory`.
 function tokens(ctx: StartingContext, isAcp: boolean): string[] {
   const out = isAcp ? [] : [...ctx.agentsMd];
-  if (!isAcp && ctx.globalMemory) out.push("Global memory");
-  if (!isAcp && ctx.projectMemory) out.push("Project memory");
-  if (ctx.skills > 0) out.push(plural(ctx.skills, "skill"));
-  if (ctx.actions > 0) out.push(plural(ctx.actions, "action"));
+  if (!isAcp && ctx.hasGlobalMemory) out.push("Global memory");
+  if (!isAcp && ctx.hasProjectMemory) out.push("Project memory");
+  if (ctx.skillCount > 0) out.push(plural(ctx.skillCount, "skill"));
+  if (ctx.actionCount > 0) out.push(plural(ctx.actionCount, "action"));
   return out;
 }
 
@@ -29,16 +29,19 @@ function tokens(ctx: StartingContext, isAcp: boolean): string[] {
 export default function StartsWithRow({
   context,
   acpAgentLabel,
+  isFlush = false,
 }: {
   context: StartingContext;
   // The selected agent's name when it's an ACP agent, else null.
   acpAgentLabel: string | null;
+  // At its place's own edge, where nothing over it is inset (the phone).
+  isFlush?: boolean;
 }) {
   const isAcp = acpAgentLabel !== null;
   const items = tokens(context, isAcp);
   if (items.length === 0 && !isAcp) return null;
   return (
-    <VStack gap={2} paddingInline={3}>
+    <VStack gap={2} paddingInline={isFlush ? 0 : 3}>
       <HStack gap={1} vAlign="center">
         <Text type="supporting" weight="semibold" color="secondary">
           The agent starts with

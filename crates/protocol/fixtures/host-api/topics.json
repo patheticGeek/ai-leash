@@ -1,0 +1,2012 @@
+{
+  "projects": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "projects": [
+          {
+            "id": "p-shop",
+            "rootPath": "/home/me/code/shop",
+            "name": "shop",
+            "lastOpenedAt": 1766700000,
+            "iconPath": "public/favicon.svg",
+            "threadCount": 12,
+            "branch": "main"
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "projects": [
+          {
+            "id": "p-shop",
+            "rootPath": "/home/me/code/shop",
+            "name": "My shop",
+            "lastOpenedAt": 1766700000,
+            "iconPath": "public/favicon.svg",
+            "threadCount": 13
+          }
+        ]
+      }
+    ]
+  },
+  "thread": {
+    "params": [
+      {
+        "threadId": "t-1"
+      }
+    ],
+    "states": [
+      {
+        "items": [
+          {
+            "id": {
+              "messageId": 40,
+              "part": 0
+            },
+            "at": 1766699900,
+            "type": "user",
+            "text": "Why does @terminal:1a2b3c4d say that about @browser:9f8e7d6c?",
+            "terminals": [
+              {
+                "handle": "1a2b3c4d",
+                "title": "Dev server"
+              }
+            ],
+            "browsers": [
+              {
+                "handle": "9f8e7d6c",
+                "title": "Cart"
+              }
+            ]
+          },
+          {
+            "id": {
+              "messageId": 41,
+              "part": 0
+            },
+            "at": 1766700000,
+            "type": "user",
+            "text": "Look at @src/cart.ts and @thread:1f0c2d3e",
+            "attachments": [
+              {
+                "id": "a-1",
+                "kind": "image",
+                "name": "cart.png",
+                "mime": "image/png",
+                "size": 182044,
+                "width": 1280,
+                "height": 720,
+                "isDownscaled": true,
+                "path": "/home/me/.local/share/ai-leash/attachments/a-1.png",
+                "originalPath": "/home/me/Pictures/cart.png"
+              },
+              {
+                "id": "a-2",
+                "kind": "text",
+                "name": "build.log",
+                "mime": "text/plain",
+                "size": 2400110,
+                "isTruncated": true
+              },
+              {
+                "id": "a-3",
+                "kind": "file",
+                "name": "cart.zip",
+                "mime": "application/zip",
+                "size": 90211
+              }
+            ],
+            "files": [
+              "src/cart.ts"
+            ],
+            "threads": [
+              "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+            ],
+            "fromThreadId": "t-project",
+            "clientId": "m-7",
+            "report": {
+              "costs": [
+                {
+                  "amount": 0.42,
+                  "unit": "USD"
+                }
+              ],
+              "permissionDenials": 1,
+              "model": {
+                "id": "claude-sonnet-5.5",
+                "name": "Claude Sonnet 5.5",
+                "provider": "Anthropic",
+                "agent": "Claude Code",
+                "effort": "high",
+                "pickedEffort": "high",
+                "isAuto": true
+              }
+            },
+            "turnSeconds": 84
+          },
+          {
+            "id": {
+              "messageId": 42,
+              "part": 0
+            },
+            "at": 1766700001,
+            "type": "thinking",
+            "text": "The cart is a module of its own."
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 0
+            },
+            "at": 1766700003,
+            "type": "reply",
+            "text": "I'll read it first.",
+            "attachments": [
+              {
+                "id": "a-4",
+                "kind": "image",
+                "name": "image.png",
+                "mime": "image/png",
+                "size": 4021
+              }
+            ]
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 1
+            },
+            "at": 1766700004,
+            "type": "tool",
+            "call": {
+              "callId": "call-1",
+              "name": "Read src/cart.ts",
+              "arguments": {
+                "path": "src/cart.ts"
+              },
+              "kind": "read",
+              "locations": [
+                "src/cart.ts"
+              ]
+            },
+            "result": "export const cart = [];"
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 2
+            },
+            "at": 1766700004,
+            "type": "tool",
+            "call": {
+              "name": "spawn_sub_agent",
+              "arguments": {
+                "description": "Find the callers"
+              }
+            },
+            "subAgents": [
+              {
+                "threadId": "s-1",
+                "description": "Find the callers"
+              }
+            ]
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 3
+            },
+            "at": 1766700005,
+            "type": "tool",
+            "call": {
+              "callId": "call-3",
+              "name": "shell",
+              "arguments": {
+                "command": "pnpm test"
+              },
+              "kind": "execute"
+            },
+            "output": "12 passed"
+          },
+          {
+            "id": {
+              "messageId": 44,
+              "part": 0
+            },
+            "at": 1766700006,
+            "type": "note",
+            "text": "The API is merged.",
+            "fromThreadId": "t-2",
+            "notice": "handed_back"
+          },
+          {
+            "id": {
+              "messageId": 45,
+              "part": 0
+            },
+            "at": 1766700007,
+            "type": "status",
+            "text": "Indexing the project"
+          },
+          {
+            "id": {
+              "messageId": 46,
+              "part": 0
+            },
+            "at": 1766700008,
+            "type": "plan",
+            "planId": "todo",
+            "plan": {
+              "kind": "items",
+              "items": [
+                {
+                  "text": "Read the cart",
+                  "status": "completed"
+                },
+                {
+                  "text": "Change it",
+                  "status": "in_progress"
+                },
+                {
+                  "text": "Test it",
+                  "status": "pending"
+                },
+                {
+                  "text": "Ship it",
+                  "status": "cancelled"
+                }
+              ]
+            }
+          },
+          {
+            "id": {
+              "messageId": 47,
+              "part": 0
+            },
+            "at": 1766700009,
+            "type": "plan",
+            "planId": "proposal",
+            "plan": {
+              "kind": "text",
+              "text": "# Plan\n\nChange the cart.",
+              "approval": "pending"
+            }
+          },
+          {
+            "id": {
+              "messageId": 48,
+              "part": 0
+            },
+            "at": 1766700010,
+            "type": "plan",
+            "planId": "proposal"
+          },
+          {
+            "id": {
+              "messageId": 49,
+              "part": 0
+            },
+            "at": 1766700011,
+            "type": "compaction",
+            "summary": "The user wants the cart changed."
+          },
+          {
+            "id": {
+              "messageId": 50,
+              "part": 0
+            },
+            "at": 1766700012,
+            "type": "agent_switch",
+            "from": {
+              "agent": "Claude Code",
+              "model": "Sonnet 5.5"
+            },
+            "to": {
+              "agent": "GitHub Copilot"
+            },
+            "handoff": "handed_off",
+            "note": "The cart is half done.",
+            "error": "It took too long"
+          },
+          {
+            "id": {
+              "messageId": 51,
+              "part": 0
+            },
+            "at": 1766700013,
+            "type": "turn_start",
+            "report": {
+              "compactions": 2
+            },
+            "turnSeconds": 5
+          },
+          {
+            "id": {
+              "messageId": 52,
+              "part": 0
+            },
+            "at": 1766700014,
+            "isCut": true,
+            "type": "reply",
+            "text": "A very long"
+          }
+        ],
+        "nextCursor": "41",
+        "plans": [
+          {
+            "id": {
+              "messageId": 12,
+              "part": 0
+            },
+            "at": 1766690000,
+            "type": "plan",
+            "planId": "notes",
+            "plan": {
+              "kind": "text",
+              "text": "Read this."
+            }
+          }
+        ],
+        "info": {
+          "runningSince": 1766700000,
+          "isAutonomous": true,
+          "lastTurn": {
+            "id": 1766699000120,
+            "outcome": "failed",
+            "endedAt": 1766699000
+          },
+          "usage": {
+            "promptTokens": 41200,
+            "completionTokens": 900,
+            "contextLength": 200000
+          },
+          "rateLimit": {
+            "message": "You've hit your limit",
+            "resetsAt": 1766703600,
+            "isAutoResuming": true
+          },
+          "sessionLost": {
+            "message": "No conversation found"
+          },
+          "isHistoryHidden": true,
+          "systemPrompt": "You are a coding agent.",
+          "isCut": true,
+          "errors": [
+            {
+              "id": 1766698990007,
+              "message": "Failed to set effort: Unknown effort",
+              "isNotice": true
+            },
+            {
+              "id": 1766699000121,
+              "message": "The agent exited"
+            }
+          ]
+        }
+      },
+      {
+        "items": [],
+        "info": {}
+      }
+    ],
+    "events": [
+      {
+        "type": "item",
+        "item": {
+          "id": {
+            "messageId": 43,
+            "part": 0
+          },
+          "at": 1766700003,
+          "type": "reply",
+          "text": "I'll read it first.",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ]
+        }
+      },
+      {
+        "type": "text",
+        "itemId": {
+          "messageId": 43,
+          "part": 0
+        },
+        "at": 19,
+        "text": " Then the tests."
+      },
+      {
+        "type": "output",
+        "itemId": {
+          "messageId": 43,
+          "part": 3
+        },
+        "output": "13 passed"
+      },
+      {
+        "type": "info",
+        "info": {
+          "lastTurn": {
+            "id": 1766700084310,
+            "outcome": "done",
+            "endedAt": 1766700084
+          }
+        }
+      }
+    ]
+  },
+  "threads": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "threads": [
+          {
+            "id": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "title": "Fix the cart total",
+            "projectId": "p-shop",
+            "worktreePath": "/home/me/code/shop-worktrees/task-12-cart",
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "pick": {
+              "agent": "claude",
+              "model": "claude-opus-5-6",
+              "effort": "high",
+              "mode": "plan",
+              "permission": "auto_review"
+            },
+            "state": "running",
+            "runningSince": 1766700100,
+            "lastReplyAt": 1766700050,
+            "updatedAt": 1766700100,
+            "runningSubAgents": 2,
+            "runningTerminals": 1,
+            "waitingFor": "permission",
+            "branch": "task/12-cart"
+          },
+          {
+            "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "mainThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "projectId": "p-shop",
+            "pick": {
+              "agent": "claude"
+            },
+            "state": "rate_limited",
+            "updatedAt": 1766700000
+          },
+          {
+            "id": "0d9f6d1e-6a43-4c5b-8d0f-0a4d5c1b2e3f",
+            "title": "Board",
+            "projectId": "p-shop",
+            "isBoard": true,
+            "state": "idle",
+            "updatedAt": 1766600000
+          },
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000
+          }
+        ],
+        "nextCursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+        "done": {
+          "count": 140,
+          "taskCount": 31
+        },
+        "homePath": "/home/me"
+      },
+      {
+        "threads": [
+          {
+            "id": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "title": "Fix the cart total",
+            "projectId": "p-shop",
+            "worktreePath": "/home/me/code/shop-worktrees/task-12-cart",
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "pick": {
+              "agent": "claude",
+              "model": "claude-opus-5-6",
+              "effort": "high",
+              "mode": "plan",
+              "permission": "auto_review"
+            },
+            "state": "running",
+            "runningSince": 1766700100,
+            "lastReplyAt": 1766700050,
+            "updatedAt": 1766700100,
+            "runningSubAgents": 2,
+            "runningTerminals": 1,
+            "waitingFor": "permission",
+            "branch": "task/12-cart",
+            "linkedTasks": [
+              {
+                "id": "task-12",
+                "number": 12,
+                "title": "Fix the cart total"
+              },
+              {
+                "id": "task-4",
+                "number": 14,
+                "label": "ENG-482",
+                "title": "Round the total"
+              }
+            ]
+          }
+        ],
+        "nextCursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+        "done": {
+          "count": 140,
+          "taskCount": 31
+        },
+        "homePath": "/home/me"
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "thread": {
+          "id": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+          "title": "Fix the cart total",
+          "projectId": "p-shop",
+          "worktreePath": "/home/me/code/shop-worktrees/task-12-cart",
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "pick": {
+            "agent": "claude",
+            "model": "claude-opus-5-6",
+            "effort": "high",
+            "mode": "plan",
+            "permission": "auto_review"
+          },
+          "state": "finished",
+          "runningSince": 1766700100,
+          "lastReplyAt": 1766700050,
+          "updatedAt": 1766700100,
+          "runningSubAgents": 2,
+          "runningTerminals": 1
+        }
+      },
+      {
+        "type": "removed",
+        "threadId": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+      },
+      {
+        "type": "done",
+        "done": {
+          "count": 141,
+          "taskCount": 32
+        }
+      }
+    ]
+  },
+  "composer": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop",
+        "pick": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "auto_review"
+        }
+      },
+      {},
+      {
+        "task": {
+          "size": "l",
+          "pick": {
+            "agent": "claude",
+            "permission": "ask_first"
+          }
+        },
+        "pick": {
+          "model": "claude-opus-5-6"
+        }
+      },
+      {
+        "task": {}
+      }
+    ],
+    "states": [
+      {
+        "options": {
+          "agent": {
+            "id": "claude",
+            "name": "Claude Code",
+            "isExternal": true
+          },
+          "model": "claude-opus-5-6",
+          "modelName": "Opus 5.6",
+          "contextLength": 200000,
+          "effort": {
+            "value": "high",
+            "options": [
+              {
+                "value": "low",
+                "name": "Low"
+              },
+              {
+                "value": "high",
+                "name": "High",
+                "description": "Thinks longer."
+              }
+            ]
+          },
+          "mode": {
+            "value": "plan",
+            "options": [
+              {
+                "value": "default",
+                "name": "Default"
+              },
+              {
+                "value": "plan",
+                "name": "Plan",
+                "description": "Reads, and changes nothing."
+              }
+            ]
+          },
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review a pull request",
+              "hint": "<number>"
+            },
+            {
+              "name": "cost",
+              "description": "What the session cost"
+            }
+          ],
+          "canRetry": true,
+          "canCompact": true,
+          "refusesImages": true
+        },
+        "queue": [
+          {
+            "id": 7,
+            "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+            "text": "And the taxes?",
+            "attachments": [
+              {
+                "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png",
+                "kind": "image",
+                "name": "screen.png",
+                "mime": "image/png",
+                "size": 48213,
+                "width": 1280,
+                "height": 800
+              }
+            ]
+          },
+          {
+            "id": 8,
+            "text": "A long",
+            "error": "The agent isn't running.",
+            "isCut": true
+          }
+        ]
+      },
+      {
+        "options": {
+          "agent": {
+            "id": "ollama",
+            "name": "Ollama"
+          },
+          "blocked": "Pick a model first.",
+          "effort": {
+            "options": [
+              {
+                "value": "low",
+                "name": "low"
+              },
+              {
+                "value": "medium",
+                "name": "medium"
+              },
+              {
+                "value": "high",
+                "name": "high"
+              }
+            ]
+          },
+          "permission": "ask_first",
+          "commands": []
+        },
+        "queue": []
+      }
+    ],
+    "events": [
+      {
+        "type": "options",
+        "options": {
+          "agent": {
+            "id": "claude",
+            "name": "Claude Code",
+            "isExternal": true
+          },
+          "isLoading": true
+        }
+      },
+      {
+        "type": "queue",
+        "queue": [
+          {
+            "id": 7,
+            "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+            "text": "And the taxes?",
+            "attachments": [
+              {
+                "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png",
+                "kind": "image",
+                "name": "screen.png",
+                "mime": "image/png",
+                "size": 48213,
+                "width": 1280,
+                "height": 800
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "prompts": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "prompts": [
+          {
+            "kind": "permission",
+            "request": {
+              "id": "r1",
+              "threadId": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+              "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+              "kind": "shell",
+              "title": "Run a command",
+              "detail": "pnpm test",
+              "reason": "To see whether the tests pass."
+            }
+          },
+          {
+            "kind": "question",
+            "request": {
+              "id": "r2",
+              "threadId": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+              "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+              "agentLabel": "Claude Code",
+              "message": "Which one?",
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "which": {
+                    "type": "string",
+                    "enum": [
+                      "Tabs",
+                      "List"
+                    ]
+                  }
+                },
+                "required": [
+                  "which"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "prompts": []
+      }
+    ],
+    "events": [
+      {
+        "type": "asked",
+        "prompt": {
+          "kind": "permission",
+          "request": {
+            "id": "r3",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "ownerThreadId": null,
+            "kind": "plan",
+            "title": "Plan",
+            "detail": "1. Move the button."
+          }
+        }
+      },
+      {
+        "type": "asked",
+        "prompt": {
+          "kind": "permission",
+          "request": {
+            "id": "r4",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "ownerThreadId": null,
+            "kind": "site",
+            "title": "Open example.com",
+            "detail": "https://example.com/docs",
+            "canAlwaysAllow": true
+          }
+        }
+      },
+      {
+        "type": "resolved",
+        "promptId": "r1"
+      }
+    ]
+  },
+  "agents": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "agents": [
+          {
+            "id": "claude",
+            "name": "Claude Code",
+            "isExternal": true,
+            "models": [
+              {
+                "value": "claude-opus-5-6",
+                "name": "Opus 5.6",
+                "description": "For the hard ones."
+              },
+              {
+                "value": "claude-haiku-5-5",
+                "name": "Haiku 5.5"
+              }
+            ],
+            "defaultModel": "claude-opus-5-6",
+            "effort": {
+              "value": "high",
+              "options": [
+                {
+                  "value": "low",
+                  "name": "Low"
+                },
+                {
+                  "value": "high",
+                  "name": "High",
+                  "description": "Thinks longer."
+                }
+              ]
+            },
+            "mode": {
+              "value": "plan",
+              "options": [
+                {
+                  "value": "default",
+                  "name": "Default"
+                },
+                {
+                  "value": "plan",
+                  "name": "Plan",
+                  "description": "Reads, and changes nothing."
+                }
+              ]
+            }
+          },
+          {
+            "id": "copilot",
+            "name": "Copilot CLI",
+            "isExternal": true,
+            "unavailable": "Copilot CLI isn't installed. Install it with `npm install -g @github/copilot`.",
+            "models": []
+          },
+          {
+            "id": "ollama",
+            "name": "Ollama",
+            "isLoading": true,
+            "models": []
+          },
+          {
+            "id": "b-1",
+            "name": "My server",
+            "takesAnyModel": true,
+            "models": []
+          }
+        ],
+        "defaultAgent": "claude"
+      },
+      {
+        "agents": []
+      },
+      {
+        "agents": [],
+        "setUp": [
+          {
+            "id": "claude",
+            "name": "Claude Code",
+            "kind": "acp",
+            "isBuiltin": true
+          },
+          {
+            "id": "copilot",
+            "name": "Copilot CLI",
+            "kind": "acp",
+            "isBuiltin": true,
+            "unavailable": "Install the GitHub Copilot CLI (`copilot` on PATH) to turn it on."
+          },
+          {
+            "id": "ollama",
+            "name": "Ollama",
+            "kind": "ollama",
+            "isTurnedOff": true
+          },
+          {
+            "id": "b-1",
+            "name": "My server",
+            "kind": "openai_compatible"
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "list": {
+          "agents": [
+            {
+              "id": "claude",
+              "name": "Claude Code",
+              "isExternal": true,
+              "models": [
+                {
+                  "value": "claude-opus-5-6",
+                  "name": "Opus 5.6",
+                  "description": "For the hard ones."
+                },
+                {
+                  "value": "claude-haiku-5-5",
+                  "name": "Haiku 5.5"
+                }
+              ],
+              "defaultModel": "claude-opus-5-6",
+              "effort": {
+                "value": "high",
+                "options": [
+                  {
+                    "value": "low",
+                    "name": "Low"
+                  },
+                  {
+                    "value": "high",
+                    "name": "High",
+                    "description": "Thinks longer."
+                  }
+                ]
+              },
+              "mode": {
+                "value": "plan",
+                "options": [
+                  {
+                    "value": "default",
+                    "name": "Default"
+                  },
+                  {
+                    "value": "plan",
+                    "name": "Plan",
+                    "description": "Reads, and changes nothing."
+                  }
+                ]
+              }
+            },
+            {
+              "id": "copilot",
+              "name": "Copilot CLI",
+              "isExternal": true,
+              "unavailable": "Copilot CLI isn't installed. Install it with `npm install -g @github/copilot`.",
+              "models": []
+            },
+            {
+              "id": "ollama",
+              "name": "Ollama",
+              "isLoading": true,
+              "models": []
+            },
+            {
+              "id": "b-1",
+              "name": "My server",
+              "takesAnyModel": true,
+              "models": []
+            }
+          ],
+          "defaultAgent": "claude"
+        }
+      },
+      {
+        "type": "changed",
+        "list": {
+          "agents": [],
+          "setUp": [
+            {
+              "id": "claude",
+              "name": "Claude Code",
+              "kind": "acp",
+              "isBuiltin": true
+            },
+            {
+              "id": "copilot",
+              "name": "Copilot CLI",
+              "kind": "acp",
+              "isBuiltin": true,
+              "unavailable": "Install the GitHub Copilot CLI (`copilot` on PATH) to turn it on."
+            },
+            {
+              "id": "ollama",
+              "name": "Ollama",
+              "kind": "ollama",
+              "isTurnedOff": true
+            },
+            {
+              "id": "b-1",
+              "name": "My server",
+              "kind": "openai_compatible"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "board": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "includeOlderDone": true
+      },
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "states": [
+      {
+        "tasks": [
+          {
+            "id": "task-1",
+            "number": 12,
+            "title": "Split the cart from the checkout",
+            "status": "in_progress",
+            "priority": "high",
+            "size": "m",
+            "epicId": "e-1",
+            "threadId": "t-1",
+            "createdAt": 1766600000,
+            "updatedAt": 1766700000,
+            "startedAt": 1766650000
+          },
+          {
+            "id": "task-2",
+            "number": 13,
+            "title": "Fix the build",
+            "status": "todo",
+            "priority": "medium",
+            "createdAt": 1766600000,
+            "updatedAt": 1766600000
+          },
+          {
+            "id": "task-3",
+            "number": 3,
+            "title": "Write the readme",
+            "status": "done",
+            "priority": "medium",
+            "createdAt": 1766600000,
+            "updatedAt": 1766600000,
+            "completedAt": 1766700000
+          }
+        ],
+        "epics": [
+          {
+            "id": "e-1",
+            "title": "Checkout",
+            "description": "Everything on the way to paying.",
+            "color": "#a855f7",
+            "isArchived": true
+          },
+          {
+            "id": "e-2",
+            "title": "Search",
+            "color": "#22c55e"
+          }
+        ],
+        "doneCount": 31,
+        "isCut": true,
+        "isSharedCheckout": true,
+        "parallelMainCheckoutTasks": true
+      },
+      {
+        "tasks": [],
+        "epics": [],
+        "doneCount": 0
+      },
+      {
+        "tasks": [
+          {
+            "id": "task-4",
+            "number": 14,
+            "label": "ENG-482",
+            "issueUrl": "https://example.atlassian.net/browse/ENG-482",
+            "pullRequestUrl": "https://example.com/shop/pull/7",
+            "title": "Round the total",
+            "status": "done",
+            "priority": "low",
+            "createdAt": 1766600000,
+            "updatedAt": 1766700000,
+            "completedAt": 1766700000,
+            "isDropped": true
+          }
+        ],
+        "epics": [
+          {
+            "id": "e-1",
+            "title": "Checkout",
+            "color": "#a855f7",
+            "doneCount": 3,
+            "droppedCount": 1,
+            "lastChangeAt": 1766700000
+          },
+          {
+            "id": "e-3",
+            "title": "Paying",
+            "color": "#22c55e",
+            "openCount": 2,
+            "doneCount": 3,
+            "droppedCount": 1,
+            "lastChangeAt": 1766700000
+          }
+        ],
+        "doneCount": 31,
+        "isCut": true,
+        "isSharedCheckout": true,
+        "parallelMainCheckoutTasks": true
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "board": {
+          "tasks": [
+            {
+              "id": "task-1",
+              "number": 12,
+              "title": "Split the cart from the checkout",
+              "status": "in_progress",
+              "priority": "high",
+              "size": "m",
+              "epicId": "e-1",
+              "threadId": "t-1",
+              "createdAt": 1766600000,
+              "updatedAt": 1766700000,
+              "startedAt": 1766650000
+            },
+            {
+              "id": "task-2",
+              "number": 13,
+              "title": "Fix the build",
+              "status": "todo",
+              "priority": "medium",
+              "createdAt": 1766600000,
+              "updatedAt": 1766600000
+            },
+            {
+              "id": "task-3",
+              "number": 3,
+              "title": "Write the readme",
+              "status": "done",
+              "priority": "medium",
+              "createdAt": 1766600000,
+              "updatedAt": 1766600000,
+              "completedAt": 1766700000
+            }
+          ],
+          "epics": [
+            {
+              "id": "e-1",
+              "title": "Checkout",
+              "description": "Everything on the way to paying.",
+              "color": "#a855f7",
+              "isArchived": true
+            },
+            {
+              "id": "e-2",
+              "title": "Search",
+              "color": "#22c55e"
+            }
+          ],
+          "doneCount": 31,
+          "isSharedCheckout": true,
+          "parallelMainCheckoutTasks": true
+        }
+      }
+    ]
+  },
+  "boards": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "boards": [
+          {
+            "projectId": "p-shop",
+            "backlog": 4,
+            "todo": 2,
+            "inProgress": 1,
+            "review": 0,
+            "done": 31
+          }
+        ]
+      },
+      {
+        "boards": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "boards": [
+          {
+            "projectId": "p-shop",
+            "backlog": 4,
+            "todo": 2,
+            "inProgress": 1,
+            "review": 0,
+            "done": 31
+          }
+        ]
+      }
+    ]
+  },
+  "checkout": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "states": [
+      {
+        "path": "/home/me/code/shop",
+        "branch": "main"
+      },
+      {
+        "path": "/home/me",
+        "isNotARepository": true
+      }
+    ],
+    "events": [
+      {
+        "type": "files",
+        "folders": [
+          "",
+          "src"
+        ]
+      },
+      {
+        "type": "files"
+      },
+      {
+        "type": "git",
+        "checkout": {
+          "path": "/home/me/code/shop",
+          "branch": "main"
+        }
+      }
+    ]
+  },
+  "review_comments": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "states": [
+      {
+        "comments": [
+          {
+            "id": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "path": "src/cart.ts",
+            "startLine": 3,
+            "endLine": 4,
+            "snippet": "let total = 0;\ntotal += tax;",
+            "body": "Why twice?",
+            "isCut": true,
+            "isSnippetCut": true,
+            "createdAtMs": 1766700100000,
+            "anchor": {
+              "startLine": 5,
+              "endLine": 6
+            }
+          },
+          {
+            "id": "d1b9e4cf-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+            "path": "src/cart.ts",
+            "startLine": 9,
+            "endLine": 9,
+            "snippet": "old();",
+            "body": "Keep this",
+            "isRemoved": true,
+            "createdAtMs": 1766700200000,
+            "anchor": {
+              "startLine": 9,
+              "endLine": 9,
+              "isOutdated": true
+            }
+          }
+        ]
+      },
+      {
+        "comments": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "comments": [
+          {
+            "id": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "path": "src/cart.ts",
+            "startLine": 3,
+            "endLine": 4,
+            "snippet": "let total = 0;\ntotal += tax;",
+            "body": "Why twice?",
+            "isCut": true,
+            "createdAtMs": 1766700100000,
+            "anchor": {
+              "startLine": 5,
+              "endLine": 6
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "actions": {
+    "params": [
+      {
+        "projectId": "p-shop"
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "states": [
+      {
+        "actions": [
+          {
+            "id": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "name": "dev",
+            "command": "npm run dev",
+            "run": {
+              "terminalId": "b2f1d4ef-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+              "status": "running",
+              "startedAt": 1766700100
+            },
+            "isLastRun": true
+          },
+          {
+            "id": "b",
+            "name": "test",
+            "command": "npm test",
+            "run": {
+              "terminalId": "d4",
+              "status": "exited",
+              "exitCode": 1,
+              "startedAt": 1766700000,
+              "endedAt": 1766700060
+            }
+          }
+        ]
+      },
+      {
+        "actions": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "actions": [
+          {
+            "id": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+            "name": "dev",
+            "command": "npm run dev"
+          }
+        ]
+      }
+    ]
+  },
+  "terminal": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23"
+      },
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "have": {
+          "runId": "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+          "offset": 4096
+        }
+      }
+    ],
+    "states": [
+      {
+        "info": {
+          "title": "Server",
+          "status": "running",
+          "runId": "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+          "startedAt": 1766700000,
+          "cols": 80,
+          "rows": 24,
+          "isBusy": true,
+          "program": "npm run dev",
+          "cwd": "~/code/shop",
+          "name": "API",
+          "number": 1,
+          "osc": "shop: npm",
+          "sizedBy": "window-6f1d"
+        },
+        "earlier": {
+          "text": "$ ls\r\nREADME.md\r\n",
+          "endedAt": 1766600000,
+          "isCut": true
+        },
+        "output": {
+          "offset": 0,
+          "data": "JCBucG0gcnVuIGRldg0K"
+        }
+      },
+      {
+        "info": {
+          "title": "Server",
+          "status": "running",
+          "runId": "0d1e2f3a-4b5c-4d6e-8f70-8192a3b4c5d6",
+          "startedAt": 1766700000,
+          "cols": 80,
+          "rows": 24,
+          "isBusy": true,
+          "program": "npm run dev",
+          "cwd": "~/code/shop",
+          "name": "API",
+          "number": 1,
+          "osc": "shop: npm",
+          "sizedBy": "window-6f1d"
+        },
+        "screen": "$ npm run dev\r\n\u001b[0;32mready\u001b[0m\u001b[2;1H",
+        "output": {
+          "offset": 4096,
+          "data": ""
+        }
+      },
+      {
+        "info": {
+          "command": "npm test",
+          "status": "exited",
+          "exitCode": 1,
+          "runId": "1e2f3a4b-5c6d-4e7f-9081-92a3b4c5d6e7",
+          "startedAt": 1766700000,
+          "cols": 120,
+          "rows": 30
+        },
+        "output": {
+          "offset": 4096,
+          "data": "MSBmYWlsZWQNCg=="
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "output",
+        "output": {
+          "offset": 4106,
+          "data": "4pyT"
+        }
+      },
+      {
+        "type": "info",
+        "info": {
+          "command": "npm test",
+          "status": "exited",
+          "exitCode": 1,
+          "runId": "1e2f3a4b-5c6d-4e7f-9081-92a3b4c5d6e7",
+          "startedAt": 1766700000,
+          "cols": 120,
+          "rows": 30
+        }
+      }
+    ]
+  },
+  "terminals": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      },
+      {}
+    ],
+    "states": [
+      {
+        "terminals": [
+          {
+            "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "status": "running",
+            "name": "API",
+            "number": 1,
+            "title": "npm run dev",
+            "osc": "shop: npm",
+            "isBusy": true,
+            "program": "npm run dev",
+            "cwd": "~/code/shop"
+          },
+          {
+            "terminalId": "7d8e9f0a-1b23-4c3a-8e5f-a3d4e4f5a8b6",
+            "openedOn": "Pixel 9",
+            "status": "exited",
+            "number": 2
+          }
+        ]
+      },
+      {
+        "terminals": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "terminals": [
+          {
+            "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "status": "running",
+            "name": "API",
+            "number": 1,
+            "title": "npm run dev",
+            "osc": "shop: npm",
+            "isBusy": true,
+            "program": "npm run dev",
+            "cwd": "~/code/shop"
+          },
+          {
+            "terminalId": "7d8e9f0a-1b23-4c3a-8e5f-a3d4e4f5a8b6",
+            "openedOn": "Pixel 9",
+            "status": "exited",
+            "number": 2
+          }
+        ]
+      }
+    ]
+  },
+  "background_terminals": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "states": [
+      {
+        "terminals": [
+          {
+            "id": "3f9a0c1b",
+            "threadId": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "command": "npm run dev",
+            "title": "Dev server",
+            "cwd": "/home/me/code/shop",
+            "status": "running",
+            "startedAt": 1766700100
+          },
+          {
+            "id": "7c1d2e3f",
+            "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "command": "npm test",
+            "cwd": "/home/me/code/shop",
+            "status": "stopped",
+            "exitCode": 137,
+            "startedAt": 1766700000,
+            "endedAt": 1766700060
+          }
+        ]
+      },
+      {
+        "terminals": []
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "terminals": [
+          {
+            "id": "3f9a0c1b",
+            "threadId": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "command": "npm run dev",
+            "title": "Dev server",
+            "cwd": "/home/me/code/shop",
+            "status": "running",
+            "startedAt": 1766700100
+          }
+        ]
+      }
+    ]
+  },
+  "sub_agents": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "states": [
+      {
+        "subAgents": [
+          {
+            "id": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "",
+            "state": "running",
+            "model": "claude-haiku-5-5",
+            "startedAt": 1766700020
+          },
+          {
+            "id": "77aa10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "Look at the tests",
+            "state": "failed",
+            "model": "claude-haiku-5-5",
+            "effort": "low",
+            "startedAt": 1766700010,
+            "finishedAt": 1766700040,
+            "limitResetsAt": 1766710000
+          }
+        ]
+      },
+      {
+        "subAgents": []
+      },
+      {
+        "subAgents": [
+          {
+            "id": "99cc10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "Fix the login",
+            "state": "running",
+            "model": "claude-haiku-5-5",
+            "startedAt": 1766700050,
+            "worktree": {
+              "path": "/home/me/shop.worktrees/fix-login",
+              "branch": "fix/login"
+            }
+          },
+          {
+            "id": "99cd10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "Build main",
+            "state": "running",
+            "model": "claude-haiku-5-5",
+            "startedAt": 1766700050,
+            "worktree": {
+              "path": "/home/me/shop",
+              "branch": "main",
+              "isPrimary": true
+            }
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "subAgents": [
+          {
+            "id": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "",
+            "state": "running",
+            "model": "claude-haiku-5-5",
+            "startedAt": 1766700020
+          },
+          {
+            "id": "77aa10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+            "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "description": "Look at the tests",
+            "state": "failed",
+            "model": "claude-haiku-5-5",
+            "effort": "low",
+            "startedAt": 1766700010,
+            "finishedAt": 1766700040,
+            "limitResetsAt": 1766710000
+          }
+        ]
+      }
+    ]
+  },
+  "usage": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "quotas": [
+          {
+            "agent": {
+              "id": "claude",
+              "name": "Claude Code"
+            },
+            "asOf": 1766699400,
+            "pools": [
+              {
+                "id": "plan",
+                "label": "Max plan",
+                "description": "Shared by every session of this account",
+                "url": "https://example.com/usage",
+                "state": "available",
+                "meters": [
+                  {
+                    "id": "five_hour",
+                    "label": "Session",
+                    "usedPercent": 38.5,
+                    "window": "PT5H",
+                    "resetsAt": 1766707200,
+                    "status": "ok",
+                    "isPrimary": true
+                  },
+                  {
+                    "id": "seven_day"
+                  }
+                ]
+              },
+              {
+                "id": "extra",
+                "meters": [
+                  {
+                    "id": "credits",
+                    "used": 12.5,
+                    "limit": 50.0,
+                    "remaining": 37.5,
+                    "unit": "USD"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "quotas": []
+      }
+    ],
+    "events": [
+      {
+        "type": "quota",
+        "quota": {
+          "agent": {
+            "id": "claude",
+            "name": "Claude Code"
+          },
+          "asOf": 1766699400,
+          "pools": [
+            {
+              "id": "plan",
+              "label": "Max plan",
+              "description": "Shared by every session of this account",
+              "url": "https://example.com/usage",
+              "state": "available",
+              "meters": [
+                {
+                  "id": "five_hour",
+                  "label": "Session",
+                  "usedPercent": 38.5,
+                  "window": "PT5H",
+                  "resetsAt": 1766707200,
+                  "status": "ok",
+                  "isPrimary": true
+                },
+                {
+                  "id": "seven_day"
+                }
+              ]
+            },
+            {
+              "id": "extra",
+              "meters": [
+                {
+                  "id": "credits",
+                  "used": 12.5,
+                  "limit": 50.0,
+                  "remaining": 37.5,
+                  "unit": "USD"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "type": "spent",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ]
+  },
+  "preferences": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {
+        "sideThreads": {
+          "permission": "ask_first"
+        },
+        "projectThreads": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "auto_review"
+        },
+        "taskThreads": {
+          "permission": "ask_first"
+        },
+        "autoResumeOnLimit": true,
+        "pickedWorktrees": "ask",
+        "ideCommand": "code",
+        "watcherExclude": [
+          ".git/objects/**"
+        ],
+        "onboardingDone": true,
+        "sends": {
+          "finished": true,
+          "failed": true,
+          "usageLimit": true,
+          "prompts": true
+        },
+        "character": "kuromi"
+      },
+      {
+        "sideThreads": {},
+        "projectThreads": {},
+        "taskThreads": {},
+        "sends": {}
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "preferences": {
+          "sideThreads": {
+            "permission": "ask_first"
+          },
+          "projectThreads": {
+            "agent": "claude",
+            "model": "opus",
+            "effort": "high",
+            "mode": "plan",
+            "permission": "auto_review"
+          },
+          "taskThreads": {
+            "permission": "ask_first"
+          },
+          "autoResumeOnLimit": true,
+          "pickedWorktrees": "ask",
+          "ideCommand": "code",
+          "watcherExclude": [
+            ".git/objects/**"
+          ],
+          "onboardingDone": true,
+          "sends": {
+            "finished": true,
+            "failed": true,
+            "usageLimit": true,
+            "prompts": true
+          },
+          "character": "kuromi"
+        }
+      }
+    ]
+  },
+  "draft": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "states": [
+      {
+        "draft": {
+          "text": "Also check the",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ],
+          "updatedAtMs": 1766700000123
+        }
+      },
+      {},
+      {
+        "draft": {
+          "text": "",
+          "newWorktree": {
+            "branch": "fix/login"
+          },
+          "updatedAtMs": 1766700000789
+        }
+      }
+    ],
+    "events": [
+      {
+        "type": "changed",
+        "draft": {
+          "text": "Also check the",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ],
+          "updatedAtMs": 1766700000123
+        }
+      },
+      {
+        "type": "changed",
+        "draft": {
+          "text": "A very long",
+          "updatedAtMs": 1766700000456,
+          "isCut": true
+        }
+      }
+    ]
+  },
+  "opened_files": {
+    "params": [
+      {}
+    ],
+    "states": [
+      {}
+    ],
+    "events": [
+      {
+        "type": "opened",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "path": "/home/me/code/shop/docs/spec.md",
+        "line": 12
+      },
+      {
+        "type": "opened",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "path": "/home/me/code/shop/docs/spec.md"
+      }
+    ]
+  }
+}

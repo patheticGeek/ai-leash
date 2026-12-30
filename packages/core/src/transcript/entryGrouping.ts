@@ -1,5 +1,4 @@
-import type { TurnReport } from "../types/generated/threadEvents.ts";
-import type { PanelEntry } from "./panelEntry.ts";
+import type { PanelEntry, TurnFigures } from "./panelEntry.ts";
 
 // The assistant text entries that are the last chunk of their reply group,
 // and so show the copy/timestamp/"Worked for" footer — a turn's reply can be
@@ -37,56 +36,61 @@ export function visibleFinalChunks(
   return finals;
 }
 
-// Where each finished turn's figures (`TurnReport`: cost, permission
-// denials, compactions) show: kept on the entry that opened the turn (a user
-// message or an agent-started `turn_start`), shown in the footer of the
-// turn's last text chunk (`finalChunks`), keyed by its index in `footers`.
-// A turn with no closing text has its last "Worked for" row stand in, in
-// `works`, keyed by that row's first index: the row gets the turn's figures
-// and, since there's no reply to key it on, the turn's time, which
-// `useTurnDurations` keys on the turn's opener (`opener`). A turn with
-// neither shows no figures.
-export function turnReportPlacement(
+// Where each finished turn's figures show (its report: cost, permission
+// denials, compactions, and its time): kept on the entry that opened the turn
+// (a user message or an agent-started `turn_start`), shown in the footer of the
+// turn's last text chunk (`finalChunks`), keyed by its index in `footers`; its
+// time goes on the "Worked for" row that text closes instead, if there's one,
+// in `works`, keyed by that row's first index. A turn with no closing text has
+// its last "Worked for" row stand in for all of them. A turn with neither shows
+// no figures.
+export function turnFigurePlacement(
   entries: PanelEntry[],
   finalChunks: Set<number>,
   items: RenderItem[],
 ): {
-  footers: Map<number, TurnReport>;
-  works: Map<number, { opener: number; report: TurnReport | undefined }>;
+  footers: Map<number, TurnFigures>;
+  works: Map<number, TurnFigures>;
 } {
-  const footers = new Map<number, TurnReport>();
-  const works = new Map<
-    number,
-    { opener: number; report: TurnReport | undefined }
-  >();
-  const openers: number[] = [];
-  entries.forEach((e, i) => {
-    if (e.kind === "turn_start" || (e.kind === "text" && e.role === "user"))
-      openers.push(i);
-  });
-  openers.forEach((start, n) => {
+  const footers = new Map<number, TurnFigures>();
+  const works = new Map<number, TurnFigures>();
+  // The first index of each "Worked for" row, by the reply that closes it.
+  const closedBy = new Map<number, number>();
+  for (const item of items) {
+    if (item.kind === "work" && item.replyIndex !== null) {
+      closedBy.set(item.replyIndex, item.indices[0]);
+    }
+  }
+  let end = entries.length;
+  for (let start = entries.length - 1; start >= 0; start--) {
     const opener = entries[start];
-    const report =
-      opener.kind === "turn_start" || opener.kind === "text"
-        ? opener.report
-        : undefined;
-    const end = openers[n + 1] ?? entries.length;
+    const isOpener =
+      opener.kind === "turn_start" ||
+      (opener.kind === "text" && opener.role === "user");
+    if (!isOpener) continue;
+    if (opener.turn) place(opener.turn, start, end);
+    end = start;
+  }
+  function place(turn: TurnFigures, start: number, end: number) {
     for (let i = end - 1; i > start; i--) {
-      if (finalChunks.has(i)) {
-        if (report) footers.set(i, report);
-        return;
+      if (!finalChunks.has(i)) continue;
+      const work = closedBy.get(i);
+      if (work === undefined) {
+        footers.set(i, turn);
+      } else {
+        footers.set(i, { report: turn.report });
+        works.set(work, { seconds: turn.seconds });
       }
+      return;
     }
-    for (let k = items.length - 1; k >= 0; k--) {
-      const item = items[k];
-      if (item.kind !== "work") continue;
-      const first = item.indices[0];
-      if (first > start && first < end) {
-        works.set(first, { opener: start, report });
-        return;
-      }
-    }
-  });
+    const last = items.findLast(
+      (item) =>
+        item.kind === "work" &&
+        item.indices[0] > start &&
+        item.indices[0] < end,
+    );
+    if (last) works.set(firstIndex(last), turn);
+  }
   return { footers, works };
 }
 
@@ -99,9 +103,8 @@ export type ActivityItem =
 
 export type RenderItem =
   | ActivityItem
-  // `replyIndex` is the reply text that closes the folded work, where
-  // `turnDurations` keys the turn's time; null for work a background result
-  // cut short before any reply (see `groupEntries`). `isRunning`: the turn is
+  // `replyIndex` is the reply text that closes the folded work; null for work
+  // a background result cut short before any reply (see `groupEntries`). `isRunning`: the turn is
   // still going, and this is what it has done so far; `start` is then the
   // index its fold will start at once the turn ends. The steps in it can come
   // to start earlier than they did (the message a turn opens with joins them
@@ -188,6 +191,13 @@ export function isSubAgentSpawn(entry: PanelEntry): boolean {
   return isSubAgentEntry(entry) && !isSubAgentResult(entry);
 }
 
+// Something this thread's agent did with its browser page (`BROWSER_TOOLS`).
+const BROWSER_CALL = ourTool("browser_\\w+");
+
+export function isBrowserCall(entry: PanelEntry): boolean {
+  return entry.kind === "tool" && BROWSER_CALL.test(entry.name);
+}
+
 // What this thread sends elsewhere — a message to another thread, sub-agents'
 // jobs, a message continuing a sub-agent — shown as lines of their own on
 // the left (`Outgoing.tsx`), never inside a group or a fold.
@@ -253,10 +263,9 @@ export function hiddenSteps(length: number): number {
   return length >= GROUP_MIN ? length - 1 : 0;
 }
 
-// The entry an item starts at; `entries` only ever grows, so this stays put
-// while the item grows or changes kind (a finished turn's work folding into
-// `work`), which makes it the key for a transcript row that must not
-// remount when that happens.
+// The entry an item starts at. That entry stays the same while the item grows
+// or changes kind (a finished turn's work folding into `work`), so its id is the
+// key for a transcript row that must not remount when that happens.
 export function firstIndex(item: RenderItem): number {
   return item.kind === "single" ? item.index : item.indices[0];
 }
@@ -271,11 +280,14 @@ function isRunningStep(entry: PanelEntry, isLast: boolean): boolean {
   return entry.kind === "thinking" && isLast && !entry.done;
 }
 
-// A stretch of the running turn, cut down to what the agent is up to: its
-// latest message (`message`, the whole turn's: a compaction can split a turn,
-// and the stretch before it has nothing current to say), the steps running now (or, between steps, the latest one),
-// and what it sent elsewhere, in order. Everything else is one `work` item
-// before them, which the finished turn's fold then takes over from in place.
+// A stretch of the running turn, cut down to what the agent is up to: the
+// steps running now (or, between steps, the latest one) and what it sent
+// elsewhere, in order, then its latest message (`message`, the whole turn's: a
+// compaction can split a turn, and the stretch before it has nothing current
+// to say). The message is last, whenever it was said, so it stays put at the
+// end of the transcript while the steps over it come and go. Everything else
+// is one `work` item before them, which the finished turn's fold then takes
+// over from in place.
 function groupRunning(
   entries: PanelEntry[],
   turn: number[],
@@ -296,9 +308,9 @@ function groupRunning(
     running.push(latest);
   }
   const runningNow = new Set(running);
-  const isShown = (i: number) =>
-    i === message || runningNow.has(i) || isOutgoing(entries[i]);
-  const work = turn.filter((i) => !isShown(i));
+  const isShown = (i: number) => runningNow.has(i) || isOutgoing(entries[i]);
+  const steps = turn.filter((i) => i !== message);
+  const work = steps.filter((i) => !isShown(i));
   const hasWork = work.some(
     (i) => entries[i].kind === "thinking" || entries[i].kind === "tool",
   );
@@ -316,12 +328,13 @@ function groupRunning(
   let live = 0;
   for (const item of groupActivity(
     entries,
-    hasWork ? turn.filter(isShown) : turn,
+    hasWork ? steps.filter(isShown) : steps,
   )) {
     items.push(
       item.kind === "activitygroup" ? { ...item, live: live++ } : item,
     );
   }
+  if (turn.includes(message)) items.push({ kind: "single", index: message });
   return items;
 }
 
@@ -441,31 +454,35 @@ export function groupEntries(
 }
 
 // Puts the running turn's latest message back among its steps once its
-// "Earlier steps" are open: under the fold it's there to be read on its own,
-// but with the steps on show it reads best where it was said. `openWorks` holds
-// the `start` of each opened fold. A message with no folded step after it is
-// in its place already, below them, and stays there.
+// "Earlier steps" are open: at the end it's there to be read on its own, but
+// with the steps on show it reads best where it was said, inside the fold or,
+// with no folded step after it, between the fold and what came after.
+// `openWorks` holds the id of the entry each opened fold starts at.
 export function placeMessageInOpenWork(
   entries: PanelEntry[],
   items: RenderItem[],
-  openWorks: ReadonlySet<number>,
+  openWorks: ReadonlySet<string>,
 ): RenderItem[] {
   const work = items.filter((item) => item.kind === "work").pop();
   if (work?.kind !== "work" || !work.isRunning) return items;
   const start = work.start ?? work.indices[0];
-  if (!openWorks.has(start)) return items;
-  const lastStep = work.indices[work.indices.length - 1];
+  if (!openWorks.has(entries[start].id)) return items;
   const message = items.find((item) => {
     if (item.kind !== "single") return false;
     const entry = entries[item.index];
     return (
-      item.index >= start &&
-      item.index < lastStep &&
-      entry.kind === "text" &&
-      entry.role === "assistant"
+      item.index >= start && entry.kind === "text" && entry.role === "assistant"
     );
   });
   if (message?.kind !== "single") return items;
+  if (message.index > work.indices[work.indices.length - 1]) {
+    const rest = items.filter((item) => item !== message);
+    const next = rest.findIndex(
+      (item, i) => i > rest.indexOf(work) && firstIndex(item) > message.index,
+    );
+    rest.splice(next < 0 ? rest.length : next, 0, message);
+    return rest;
+  }
   const indices = [...work.indices, message.index].sort((a, b) => a - b);
   return items.flatMap((item) => {
     if (item === message) return [];
@@ -495,20 +512,27 @@ export function hasTurnActivity(entries: PanelEntry[]): boolean {
 // row, on the right with the user's; a compaction its own system row;
 // and everything the agent did in
 // between (activity, folded work, reply text) one assistant `ThreadMessage`,
-// so a turn's tool rows, prose and footer share one left edge.
+// so a turn's tool rows, prose and footer share one left edge. A turn the agent
+// starts on its own (`turn_start`) is a row of its own too, set apart from the
+// one before it like any other turn.
 export type Row =
   | { kind: "user"; key: string; item: RenderItem }
   | { kind: "incoming"; key: string; item: RenderItem }
   | { kind: "system"; key: string; item: RenderItem }
   | { kind: "assistant"; key: string; items: RenderItem[] };
 
+function isTurnStart(entries: PanelEntry[], item: RenderItem): boolean {
+  return item.kind === "single" && entries[item.index].kind === "turn_start";
+}
+
 export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
   const rows: Row[] = [];
+  const idAt = (index: number) => entries[index].id;
   for (const item of items) {
     if (item.kind === "single") {
       const entry = entries[item.index];
       if (entry.kind === "text" && entry.role === "user" && !entry.from) {
-        rows.push({ kind: "user", key: String(item.index), item });
+        rows.push({ kind: "user", key: entry.id, item });
         continue;
       }
       // Another thread's message or note, or a background result: a row of
@@ -518,20 +542,36 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
         entry.kind === "note" ||
         isBackgroundResult(entry)
       ) {
-        rows.push({ kind: "incoming", key: String(item.index), item });
+        rows.push({ kind: "incoming", key: entry.id, item });
         continue;
       }
       // A compaction or an agent switch: a divider of its own across the
       // transcript.
       if (entry.kind === "compaction" || entry.kind === "agent_switch") {
-        rows.push({ kind: "system", key: String(item.index), item });
+        rows.push({ kind: "system", key: entry.id, item });
         continue;
       }
     }
     const last = rows[rows.length - 1];
+    if (isTurnStart(entries, item) && last?.kind === "assistant") {
+      // What set it off ("Background task completed") comes right before it,
+      // and belongs with it.
+      const cause = last.items[last.items.length - 1];
+      const isCause =
+        last.items.length > 1 &&
+        cause.kind === "activitygroup" &&
+        cause.indices.every((i) => entries[i].kind === "status");
+      const opening = isCause ? last.items.splice(-1) : [];
+      rows.push({
+        kind: "assistant",
+        key: idAt(firstIndex(opening[0] ?? item)),
+        items: [...opening, item],
+      });
+      continue;
+    }
     if (last?.kind === "assistant") {
       last.items.push(item);
-      last.key = String(Math.min(Number(last.key), firstIndex(item)));
+      last.key = idAt(Math.min(...last.items.map(firstIndex)));
     }
     // Keyed on the turn's first entry whatever its first item is, since
     // that item changes kind as the turn finishes (its work folding into
@@ -540,10 +580,16 @@ export function toRows(entries: PanelEntry[], items: RenderItem[]): Row[] {
     else {
       rows.push({
         kind: "assistant",
-        key: String(firstIndex(item)),
+        key: idAt(firstIndex(item)),
         items: [item],
       });
     }
   }
-  return rows;
+  // One that came to nothing has nothing to show; the last may still.
+  return rows.filter(
+    (row, r) =>
+      r === rows.length - 1 ||
+      row.kind !== "assistant" ||
+      !row.items.every((item) => isTurnStart(entries, item)),
+  );
 }

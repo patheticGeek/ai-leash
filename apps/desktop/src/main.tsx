@@ -7,8 +7,13 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./app/App";
 import DesktopUiRoot from "./app/DesktopUiRoot";
-import { bootBackends } from "./data/backends";
+import { bootAgentSettings } from "./data/agentSettings";
+import { bootAgents } from "./data/agents";
+import { bootDrafts } from "./data/drafts";
 import { bootPreferences } from "./data/preferences";
+import { bootProjects } from "./data/projects";
+import { importOldReviewComments } from "./data/review";
+import { bootThreads } from "./data/threads";
 import { bootCharacter } from "./lib/character";
 import { installCrashReporting } from "./lib/crashReporting";
 import { installFontPreferences } from "./lib/fontPreferences";
@@ -16,11 +21,22 @@ import { queryClient } from "./lib/queryClient";
 
 installCrashReporting();
 
-// Preferences live in Rust; load them first so the first paint already has the
+// The host keeps the preferences; load them first so the first paint already has the
 // saved fonts and toggles.
-// Same for the backend registry, so the thread bar never renders without it.
-await Promise.all([bootPreferences(), bootBackends(), bootCharacter()]);
+// Same for the agents, the projects and the threads, so the thread bar and the
+// nav panel never render without them.
+await Promise.all([
+  bootPreferences(),
+  bootAgentSettings(),
+  bootAgents(),
+  bootProjects(),
+  bootThreads(),
+]);
+// What can't be handed over is tried again next time.
+importOldReviewComments().catch(console.error);
+bootDrafts().catch(console.error);
 installFontPreferences();
+bootCharacter();
 // Thread's common code languages, so its first code blocks are highlighted
 // (@ai-leash/ui's `codeHighlight.ts`).
 preloadCodeLanguages();

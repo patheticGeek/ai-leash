@@ -1,8 +1,8 @@
 import type {
-  Epic,
+  BoardEpic,
   NewTask,
-  TaskAgentSettings,
   TaskStatus,
+  ThreadPick,
 } from "@ai-leash/core/types";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -13,6 +13,8 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { type ReactNode, useEffect, useState } from "react";
 import { isEdited } from "../primitives/useDiscardGuard";
+import { TaskLinkDraftFields } from "./TaskLinkFields";
+import { hasLinkProblem, NO_LINKS, type TaskLinkDraft } from "./taskLinks";
 import {
   CheckoutSection,
   ModalSection,
@@ -21,11 +23,11 @@ import {
   TaskModalFrame,
 } from "./taskModal";
 
-interface Draft extends TaskFields {
+interface Draft extends TaskFields, TaskLinkDraft {
   title: string;
   description: string;
   // Model, effort and permission overrides; unset parts use Settings.
-  agent: TaskAgentSettings;
+  pick: ThreadPick;
 }
 
 const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
@@ -35,7 +37,8 @@ const emptyDraft = (status: TaskStatus, epicId: string | null): Draft => ({
   priority: null,
   size: null,
   epicId,
-  agent: {},
+  pick: {},
+  ...NO_LINKS,
 });
 
 export interface NewTaskDialogProps {
@@ -43,7 +46,7 @@ export interface NewTaskDialogProps {
   onOpenChange: (open: boolean) => void;
   // Names the board in the header ("website").
   projectName: string;
-  epics: Epic[];
+  epics: BoardEpic[];
   // The column (and epic lane) it was opened from.
   status?: TaskStatus;
   epicId?: string | null;
@@ -56,8 +59,8 @@ export interface NewTaskDialogProps {
   // The model, effort and permission rows (`TaskAgentFields`), whose
   // options are the app's.
   renderAgentFields: (
-    agent: TaskAgentSettings,
-    onChange: (agent: TaskAgentSettings) => void,
+    pick: ThreadPick,
+    onChange: (pick: ThreadPick) => void,
   ) => ReactNode;
 }
 
@@ -93,12 +96,24 @@ export default function NewTaskDialog({
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
+  const canCreate =
+    draft.title.trim() !== "" && !hasLinkProblem(draft) && !saving;
+
   async function create() {
-    if (!draft.title.trim() || saving) return;
+    if (!canCreate) return;
     setSaving(true);
     setError(null);
-    const { priority, ...rest } = draft;
-    const fields = { ...rest, priority: priority ?? undefined };
+    const { priority, size, epicId, label, issueUrl, pullRequestUrl, ...rest } =
+      draft;
+    const fields: NewTask = {
+      ...rest,
+      priority: priority ?? undefined,
+      size: size ?? undefined,
+      epicId: epicId ?? undefined,
+      label: label.trim() || undefined,
+      issueUrl: issueUrl.trim() || undefined,
+      pullRequestUrl: pullRequestUrl.trim() || undefined,
+    };
     try {
       await onCreate(fields, startNow);
     } catch (err) {
@@ -154,12 +169,13 @@ export default function NewTaskDialog({
       rail={
         <>
           <ModalSection title="Task thread">
-            {renderAgentFields(draft.agent, (agent) => set({ agent }))}
+            {renderAgentFields(draft.pick, (pick) => set({ pick }))}
             <Text type="supporting" color="secondary">
               Unset values use Settings &gt; Threads &gt; Task thread defaults.
             </Text>
           </ModalSection>
           <CheckoutSection checkout={null} isShared={sharedCheckout} />
+          <TaskLinkDraftFields value={draft} onChange={set} />
         </>
       }
       footer={
@@ -179,7 +195,7 @@ export default function NewTaskDialog({
               type="submit"
               variant="primary"
               label={saving ? "Creating…" : "Create task"}
-              isDisabled={!draft.title.trim() || saving}
+              isDisabled={!canCreate}
             />
           </HStack>
         </HStack>

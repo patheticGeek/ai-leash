@@ -9,6 +9,7 @@
 
 import {
   PRIORITY_LABELS,
+  pickableEpics,
   STATUS_LABELS,
   TASK_PRIORITIES,
   TASK_SIZES,
@@ -16,7 +17,7 @@ import {
 } from "@ai-leash/core/board";
 import { folderName } from "@ai-leash/core/text";
 import type {
-  Epic,
+  BoardEpic,
   TaskPriority,
   TaskSize,
   TaskStatus,
@@ -167,8 +168,8 @@ export function ModalSection({
 export interface TaskFields {
   status: TaskStatus;
   priority: TaskPriority | null;
-  size: TaskSize | null;
-  epicId: string | null;
+  size?: TaskSize | null;
+  epicId?: string | null;
 }
 
 const STATUS_OPTIONS = TASK_STATUSES.map((s) => ({
@@ -197,19 +198,22 @@ export function TaskFieldRow({
   onChange,
   epics,
   canClearPriority,
+  size,
 }: {
   value: TaskFields;
   onChange: (patch: Partial<TaskFields>) => void;
-  epics: Epic[];
+  epics: BoardEpic[];
   canClearPriority: boolean;
+  size?: "md" | "lg";
 }) {
-  const selectable = epics.filter((e) => !e.archived || e.id === value.epicId);
+  const selectable = pickableEpics(epics, value.epicId);
   const epicById = (id: string) => selectable.find((e) => e.id === id);
   return (
     <HStack gap={1} vAlign="center" wrap="wrap">
       <Selector
         label="Status"
         isLabelHidden
+        size={size}
         value={value.status}
         onChange={(v) => onChange({ status: v as TaskStatus })}
         options={STATUS_OPTIONS}
@@ -218,6 +222,7 @@ export function TaskFieldRow({
         <Selector
           label="Priority"
           isLabelHidden
+          size={size}
           hasClear
           placeholder="Priority"
           startIcon={value.priority ? undefined : Flag}
@@ -235,6 +240,7 @@ export function TaskFieldRow({
         <Selector
           label="Priority"
           isLabelHidden
+          size={size}
           value={value.priority ?? "medium"}
           onChange={(v) => onChange({ priority: v as TaskPriority })}
           options={PRIORITY_OPTIONS}
@@ -249,20 +255,22 @@ export function TaskFieldRow({
       <Selector
         label="Size"
         isLabelHidden
+        size={size}
         hasClear
         placeholder="Size"
         startIcon={Scale}
-        value={value.size}
+        value={value.size ?? null}
         onChange={(v) => onChange({ size: v as TaskSize | null })}
         options={SIZE_OPTIONS}
       />
       <Selector
         label="Epic"
         isLabelHidden
+        size={size}
         hasClear
         placeholder="Epic"
         startIcon={value.epicId ? undefined : Layers}
-        value={value.epicId}
+        value={value.epicId ?? null}
         onChange={(v) => onChange({ epicId: v })}
         options={selectable.map((e) => ({ value: e.id, label: e.title }))}
         emptyText="No epics yet — add them from the board's Epics"
@@ -277,7 +285,15 @@ export function TaskFieldRow({
 
 // A value with a small copy button after it (`text` is what's copied, when
 // it's more than what's shown, like a worktree's full path).
-function Copyable({ text, children }: { text: string; children: ReactNode }) {
+export function Copyable({
+  text,
+  size = "sm",
+  children,
+}: {
+  text: string;
+  size?: "sm" | "lg";
+  children: ReactNode;
+}) {
   const { copy, copied } = useCopyToClipboard();
   return (
     // A long value (a branch name has no spaces) breaks anywhere inside the
@@ -289,7 +305,7 @@ function Copyable({ text, children }: { text: string; children: ReactNode }) {
       <StackItem>
         <IconButton
           variant="ghost"
-          size="sm"
+          size={size}
           label={copied ? "Copied" : `Copy ${text}`}
           tooltip={copied ? "Copied" : "Copy"}
           icon={<Icon icon={copied ? Check : Copy} size="sm" />}

@@ -1,20 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isDiffSourceKind, splitPath } from "./diffModel.ts";
-
-describe("splitPath", () => {
-  it("splits a checkout path into name and folder", () => {
-    expect(splitPath("/r", "/r/src/lib/a b.ts")).toEqual({
-      name: "a b.ts",
-      dir: "src/lib",
-      rel: "src/lib/a b.ts",
-    });
-    expect(splitPath("/r", "/r/top.md")).toEqual({
-      name: "top.md",
-      dir: "",
-      rel: "top.md",
-    });
-  });
-});
+import { isDiffSourceKind } from "./diffModel.ts";
 
 describe("isDiffSourceKind", () => {
   it("accepts only known sources", () => {

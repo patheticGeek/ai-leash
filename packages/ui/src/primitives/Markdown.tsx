@@ -1,6 +1,8 @@
 import {
   type InlineMention,
+  type InlineTabMention,
   type InlineThreadMention,
+  isInlineTabMention,
   isInlineThreadMention,
   remarkThreadMentionTokens,
   splitInlineMentions,
@@ -26,6 +28,7 @@ import {
   type ReactNode,
   useContext,
   useMemo,
+  useState,
 } from "react";
 import ReactMarkdown, {
   type Components,
@@ -40,10 +43,12 @@ import {
   type SourcePosition,
   useHtmlCodeBlock,
 } from "./HtmlCodeBlock";
+import { createBlockSplitter } from "./markdownBlocks";
 import {
   LinkBaseContext,
   MentionBadgeContext,
   RunCommandContext,
+  TabMentionBadgeContext,
   ThreadMentionBadgeContext,
   ThreadMentionTokenContext,
 } from "./markdownContexts";
@@ -78,11 +83,12 @@ function languageOf(children: ReactNode): string | undefined {
 const SHELL_LANGUAGES = new Set(["bash", "sh", "shell", "zsh"]);
 
 // Block spacing: a gap below each block (paragraphs, lists, code, quotes,
-// tables), none after the last one. Headings add more room above them, so a
+// tables), none after the last one, not counting the popovers that chips in the
+// text leave after their block (a thread chip's tooltip). Headings add more room above them, so a
 // section break reads as one; see `heading`.
 const blockGap = {
   default: spacingVars["--spacing-3"],
-  ":last-child": 0,
+  ":nth-last-child(1 of :not([popover]))": 0,
 };
 
 // The user's code font size (Settings → Preferences, `fontPreferences`).
@@ -319,7 +325,7 @@ function UiFence({
 }
 
 // A link: the host's `openLink` handles what it opens in the app (the
-// desktop app routes local files with its `lib/markdownLinks.ts`); anything
+// desktop app routes local files with its `fileLinks.ts` in `@ai-leash/core/workspace`); anything
 // it leaves opens in a new window — the system browser.
 function Link({ href, children, ...props }: ComponentProps<"a">) {
   const { openLink } = useUiHost();
@@ -460,17 +466,23 @@ interface MdNode {
   children?: MdNode[];
   data?: {
     hName: string;
-    hProperties: InlineMention | InlineThreadMention | { command: string };
+    hProperties:
+      | InlineMention
+      | InlineThreadMention
+      | InlineTabMention
+      | { command: string };
   };
 }
 
 // Remark step: the `@path` tokens in plain text (not code) that name one
 // of `mentions` become `mention` elements, drawn by `MentionBadge`, and the
 // `@thread:<handle>` ones naming one of `threads` become `threadmention` elements,
-// drawn by `ThreadMentionBadge`.
+// drawn by `ThreadMentionBadge`, and the `@terminal:` and `@browser:` ones naming
+// one of `tabs` become `tabmention` elements, drawn by `TabMentionBadge`.
 function remarkMentions(
   mentions: readonly string[],
   threads: readonly string[],
+  tabs: readonly InlineTabMention[],
 ) {
   function walk(node: MdNode) {
     if (!node.children) return;
@@ -479,9 +491,14 @@ function remarkMentions(
         walk(child);
         return [child];
       }
-      return splitInlineMentions(child.value, mentions, threads).map((part) => {
+      const parts = splitInlineMentions(child.value, mentions, threads, tabs);
+      return parts.map((part) => {
         if (typeof part === "string") return { type: "text", value: part };
-        const name = isInlineThreadMention(part) ? "threadmention" : "mention";
+        const name = isInlineThreadMention(part)
+          ? "threadmention"
+          : isInlineTabMention(part)
+            ? "tabmention"
+            : "mention";
         return {
           type: name,
           children: [],
@@ -503,6 +520,12 @@ function ThreadMentionBadge({ node }: { node?: { properties?: unknown } }) {
   const render = useContext(ThreadMentionBadgeContext);
   const ref = node?.properties as InlineThreadMention | undefined;
   return ref && render ? render(ref) : null;
+}
+
+function TabMentionBadge({ node }: { node?: { properties?: unknown } }) {
+  const render = useContext(TabMentionBadgeContext);
+  const mention = node?.properties as InlineTabMention | undefined;
+  return mention && render ? render(mention) : null;
 }
 
 // An `@thread:<handle>` token in an agent's text (`remarkThreadMentionTokens`), drawn by
@@ -562,15 +585,52 @@ function CommandToken({ node }: { node?: { properties?: unknown } }) {
   );
 }
 
-// `mention`, `threadmention` and `command` aren't HTML tags, so they're outside
+// `mention`, `threadmention`, `tabmention` and `command` aren't HTML tags, so they're outside
 // `Components`' keys.
 const tokenComponents = {
   ...components,
   mention: MentionBadge,
   threadmention: ThreadMentionBadge,
+  tabmention: TabMentionBadge,
   threadmentiontoken: ThreadMentionTokenBadge,
   command: CommandToken,
 } as Components;
+
+// One parse of one stretch of Markdown: a whole text, or one block of a reply
+// that's streaming. Its elements come without a wrapper, so blocks drawn one
+// after another lay out as the whole text does. `memo`'d, so a block that's
+// done isn't parsed again.
+const MarkdownPart = memo(function MarkdownPart({
+  content,
+  isStreaming,
+  plugins,
+}: {
+  content: string;
+  isStreaming: boolean;
+  plugins: ComponentProps<typeof ReactMarkdown>["remarkPlugins"];
+}) {
+  const source = useMemo(
+    () => ({ content, isStreaming }),
+    [content, isStreaming],
+  );
+  return (
+    <SourceContext.Provider value={source}>
+      <MarkdownSourceContext.Provider value={content}>
+        <ReactMarkdown
+          remarkPlugins={plugins}
+          urlTransform={urlTransform}
+          components={
+            plugins === remarkPlugins || plugins === documentPlugins
+              ? components
+              : tokenComponents
+          }
+        >
+          {content}
+        </ReactMarkdown>
+      </MarkdownSourceContext.Provider>
+    </SourceContext.Provider>
+  );
+});
 
 // A fenced ```ui block is rendered as rich UI (`UiBlock`, spec in
 // `@ai-leash/core/text`'s `uiSpec.ts`). `isStreaming` says the text is still
@@ -580,6 +640,8 @@ const tokenComponents = {
 // badges (via `MentionBadgeContext`) where the text tags them.
 // `threads`: the threads it mentions (`@thread:<handle>`), likewise drawn inline
 // as chips (via `ThreadMentionBadgeContext`).
+// `tabs`: the terminals and Browser tabs it mentions (`tabMentionsOf`), the same
+// way (via `TabMentionBadgeContext`).
 // Agent-written text, under a `ThreadMentionTokenContext` provider: its
 // `@thread:<handle>` tokens, bare or as a code span of their own, are drawn
 // through it (`remarkThreadMentionTokens`), as chips for the threads it resolves.
@@ -587,11 +649,16 @@ const tokenComponents = {
 // highlighted as a token (`CommandToken`).
 // `isDocument`: a Markdown file's contents (the file viewer's Preview),
 // where a single newline is a soft wrap, not a line break.
+//
+// A reply that streams is drawn block by block (`createBlockSplitter`), so a
+// chunk costs what its last block does, not the whole reply. It stays that
+// way once it's done, so nothing in it is drawn anew then.
 function Markdown({
   content,
   isStreaming = false,
   mentions,
   threads,
+  tabs,
   command,
   isDocument = false,
 }: {
@@ -599,26 +666,28 @@ function Markdown({
   isStreaming?: boolean;
   mentions?: readonly string[];
   threads?: readonly string[];
+  tabs?: readonly InlineTabMention[];
   command?: string;
   isDocument?: boolean;
 }) {
-  const source = useMemo(
-    () => ({ content, isStreaming }),
-    [content, isStreaming],
+  const [split, setSplit] = useState(() =>
+    isStreaming ? createBlockSplitter() : null,
   );
-  // Memoized on `mentions`, `threads` and `command` by the React Compiler (a
+  if (isStreaming && !split) setSplit(() => createBlockSplitter());
+  // Memoized on `mentions`, `threads`, `tabs` and `command` by the React Compiler (a
   // sent message's lists are stable while it's on screen).
   const hasThreadMentionTokens = useContext(ThreadMentionTokenContext) !== null;
   const hasMentions =
     (mentions !== undefined && mentions.length > 0) ||
-    (threads !== undefined && threads.length > 0);
+    (threads !== undefined && threads.length > 0) ||
+    (tabs !== undefined && tabs.length > 0);
   const plugins = isDocument
     ? documentPlugins
     : hasMentions || command
       ? [
           ...remarkPlugins,
           ...(hasMentions
-            ? [remarkMentions(mentions ?? NONE, threads ?? NONE)]
+            ? [remarkMentions(mentions ?? NONE, threads ?? NONE, tabs ?? [])]
             : []),
           ...(command ? [remarkLeadingCommand(command)] : []),
           ...(hasThreadMentionTokens ? [remarkThreadMentionTokens] : []),
@@ -629,21 +698,25 @@ function Markdown({
   return (
     <div {...stylex.props(styles.root)}>
       <DocumentContext.Provider value={isDocument}>
-        <SourceContext.Provider value={source}>
-          <MarkdownSourceContext.Provider value={content}>
-            <ReactMarkdown
-              remarkPlugins={plugins}
-              urlTransform={urlTransform}
-              components={
-                plugins === remarkPlugins || plugins === documentPlugins
-                  ? components
-                  : tokenComponents
-              }
-            >
-              {content}
-            </ReactMarkdown>
-          </MarkdownSourceContext.Provider>
-        </SourceContext.Provider>
+        {/* A message with tokens of its own is typed, not streamed. */}
+        {split && !hasMentions && !command ? (
+          split(content).map((block, i) => (
+            <MarkdownPart
+              // biome-ignore lint/suspicious/noArrayIndexKey: blocks are only added at the end
+              key={i}
+              content={block}
+              // Only the last one can still be growing.
+              isStreaming={isStreaming}
+              plugins={plugins}
+            />
+          ))
+        ) : (
+          <MarkdownPart
+            content={content}
+            isStreaming={isStreaming}
+            plugins={plugins}
+          />
+        )}
       </DocumentContext.Provider>
     </div>
   );

@@ -35,8 +35,10 @@ Its position and size are remembered across restarts.
 Events are kept only in memory for as long as debug mode stays on. Closing
 the panel does not lose anything already captured; turning debug mode off
 does — nothing here is written to disk or included in thread history.
-With debug mode off the backend doesn't produce these events at all, so it
-costs nothing while you aren't using it.
+They're told on the topic `agent_messages`, which the window follows only while
+debug mode is on. With nobody following, the backend doesn't produce these
+events at all, so it costs nothing while you aren't using it. If more than
+256 messages wait for the window at once, those are left out.
 
 ## Showing IDs in the top bar
 
@@ -68,14 +70,14 @@ With debug mode on, a thread's menu in the nav panel (right-click it, or its
 
 Either asks where to save (a native Save dialog, `<title>.scenario.json`)
 and writes the thread as a demo scenario: the format the web demo replays
-(`@ai-leash/core/demo`, version 1). A scenario is a list of scenes, each a
-thread and a timeline of steps `{ at, kind, … }`: the backend's own
-`thread://` events (`{ at: 1200, kind: "event", event: { type: "chunk",
-payload: "On it" } }`) and the user's actions between them (`type`,
+(`@ai-leash/core/demo`, version 2). A scenario is a list of scenes, each a
+thread and a timeline of steps `{ at, kind, … }`: what happens in the
+thread (`{ at: 1200, kind: "event", event: { type: "chunk",
+payload: "On it" } }`; `ScriptEvent` in `demo/script.ts` has them all) and the user's actions between them (`type`,
 `send`, `answer_permission`, `answer_elicitation`, `move_card`,
-`open_side_thread`, `select_text`, `open_palette`, `close_palette`). The demo plays the
-events through the same `applyThreadEvent` the app uses, so a scenario
-shows what the app showed. An export is one scene; trim it and combine
+`open_side_thread`, `select_text`, `open_palette`, `close_palette`). The demo tells
+them as the host would and shows them through the same `applyThreadEvents` the
+app uses, so a scenario shows what the app showed. An export is one scene; trim it and combine
 scenes by hand, then check it with `parseScenario`, which says where a
 file is wrong (`scenes[0].steps[3].event.type: unknown event type
 "chunkk"`).
@@ -91,7 +93,7 @@ anyway: a name or secret written in plain words isn't a path.
 
 **Timings.** The saved transcript keeps when each message was written, in
 whole seconds, not when each chunk or tool call arrived, so the export
-makes the times up by one rule (`scenarioFromMessages`, `demo/record.ts`
+makes the times up by one rule (`scenarioFromThread`, `demo/record.ts`
 in `packages/core`):
 
 - each message gets a slot: the time since the message before it

@@ -18,7 +18,8 @@ demo, its scenes and its embed API; `apps/mobile/AGENTS.md`: the Android
 app and its Kotlin plugin;
 `packages/theme/AGENTS.md`: the theme editor and the logos;
 `packages/core/AGENTS.md`: the pure shared types and logic and their
-boundary rules; `packages/ui/AGENTS.md`: the shared Astryx views, their
+boundary rules; `packages/client/AGENTS.md`: the shared data side, over
+the host API; `packages/ui/AGENTS.md`: the shared Astryx views, their
 stories and play tests, and the "no markup in apps" rule); this file holds
 what applies repo-wide.
 
@@ -27,12 +28,11 @@ what applies repo-wide.
 ```
 apps/desktop/     the Tauri app (@ai-leash/desktop)
   src-tauri/src/  the Tauri shell: lib.rs (startup, exit), commands/ (thin
-                  #[tauri::command] wrappers), shell.rs, os_notifications.rs,
-                  updates.rs
+                  #[tauri::command] wrappers), os_notifications.rs, updates.rs
   src/            React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 crates/core/      ai-leash-core: the Rust backend, with no tauri dependency:
-                  thread/, tools/, provider/, acp/, backend/, board/, db/,
+                  thread/, tools/, provider/, acp/, backend/, board/, browser/, db/,
                   mcp_bridge/, remote/, actions.rs, commands.rs, context.rs,
                   pty.rs, state.rs, app_context.rs (what a host builds and passes in),
                   guides/ (the agents' built-in guides)
@@ -55,8 +55,13 @@ packages/core/    @ai-leash/core: pure TypeScript shared by every app,
                   incl. the ts-rs types generated from the Rust events),
                   transcript/ (the transcript reducer, grouping, usage)
                   and text/ (mentions, links, quotes, slash commands,
-                  the ```ui spec, labels, formatting, fuzzy matching).
+                  the ```ui spec, labels, formatting, fuzzy matching)
+                  and host/ (the client of the host API, what an app asks of
+                  the AI Leash that runs the threads: crates/AGENTS.md).
                   No React, DOM, Node or Tauri
+packages/client/  @ai-leash/client: the data side the desktop and the phone
+                  share, over the host API: an open thread's live state and its
+                  hooks, and a fake host for tests. No Tauri, no markup
 packages/ui/      @ai-leash/ui: the shared presentational React layer
                   (Astryx + StyleX), shipped as .tsx source that each
                   app compiles with @ai-leash/ui/vite: primitives/

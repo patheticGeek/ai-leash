@@ -1,5 +1,5 @@
 import { PRIORITY_LABELS } from "@ai-leash/core/board";
-import type { Epic, TaskPriority } from "@ai-leash/core/types";
+import type { BoardEpic, TaskPriority } from "@ai-leash/core/types";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Token } from "@astryxdesign/core/Token";
 import type { ComponentProps } from "react";
@@ -11,6 +11,7 @@ const PRIORITY_BADGE = {
   high: "orange",
   medium: "warning",
   low: "teal",
+  unknown: "neutral",
 } as const satisfies Record<
   TaskPriority,
   ComponentProps<typeof Badge>["variant"]
@@ -25,11 +26,14 @@ export function PriorityBadge({ priority }: { priority: TaskPriority }) {
   );
 }
 
+// In place of its priority, which doesn't matter any more.
+export const DroppedBadge = () => <Badge label="Dropped" variant="neutral" />;
+
 export function EpicToken({
   epic,
   size = "sm",
 }: {
-  epic: Epic;
+  epic: BoardEpic;
   size?: "sm" | "md";
 }) {
   return (

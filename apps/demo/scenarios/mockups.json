@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Mockups",
   "scenes": [
     {
@@ -360,14 +360,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "name": "Write src/projects/EmptyProjects.tsx",
               "arguments": {
                 "file_path": "src/projects/EmptyProjects.tsx",
                 "content": "import { useState } from \"react\";\nimport { STARTERS } from \"./starters\";\n\nexport function EmptyProjects({ onStart }: EmptyProjectsProps) {\n  const [starter, setStarter] = useState(STARTERS[1]);\n\n  return (\n    <section className=\"starters\">\n      <header>\n        <h2>What are you making?</h2>\n        <button onClick={() => onStart(starter)}>{starter.action}</button>\n      </header>\n      <StarterPicker value={starter} onChange={setStarter} />\n    </section>\n  );\n}\n"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -377,7 +376,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "result": "Created src/projects/EmptyProjects.tsx"
             }
           }
@@ -388,15 +387,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "name": "Edit src/projects/Projects.tsx",
               "arguments": {
                 "file_path": "src/projects/Projects.tsx",
                 "old_string": "  return <ProjectGrid projects={projects} />;",
                 "new_string": "  if (projects.length === 0) return <EmptyProjects onStart={create} />;\n  return <ProjectGrid projects={projects} />;"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -406,7 +404,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "result": "Edited src/projects/Projects.tsx"
             }
           }

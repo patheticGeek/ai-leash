@@ -1,5 +1,6 @@
 import { isAbsolute, relative } from "node:path";
 import {
+  commandTitle,
   type PlanEntry,
   TODO_PRIORITY,
   type ToolKind,
@@ -142,9 +143,9 @@ export function onlyTodoSql(query: unknown): boolean {
 /**
  * A human title for a Copilot tool call, from its name and arguments. The
  * SDK's own `toolTitle` is generic ("Running command", "Viewing file"), so
- * the title names the command, file or URL instead, like Claude Code's
- * adapter does. Only tools seen in the SDK probes get a tailored title;
- * any other falls back to the model's `description` argument, then the
+ * the title names the file or URL instead, or says what a command is for
+ * (`commandTitle`), like Claude Code's adapter does. Only tools seen in the SDK
+ * probes get a tailored title; any other falls back to the model's `description` argument, then the
  * SDK's title, then the tool's name.
  */
 export function describeTool(start: ToolStart, cwd: string): ToolDescription {
@@ -165,7 +166,8 @@ export function describeTool(start: ToolStart, cwd: string): ToolDescription {
   switch (start.toolName) {
     case "bash": {
       const command = str("command");
-      if (command) return { title: `\`${oneLine(command)}\``, kind: "execute" };
+      if (command)
+        return { title: commandTitle(args.description), kind: "execute" };
       break;
     }
     case "view": {
@@ -246,9 +248,4 @@ export function shortPath(path: string, cwd: string): string {
   if (!isAbsolute(path)) return path;
   const r = relative(cwd, path);
   return r && !r.startsWith("..") && !isAbsolute(r) ? r : path;
-}
-
-function oneLine(s: string): string {
-  const line = s.split("\n")[0] ?? "";
-  return line.length < s.length ? `${line} …` : line;
 }

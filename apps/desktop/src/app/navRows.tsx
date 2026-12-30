@@ -1,3 +1,4 @@
+import { runningSummary } from "@ai-leash/core/workspace";
 import {
   BoardRow,
   type BoardRowProps,
@@ -11,24 +12,19 @@ import {
   type ThreadRowProps,
 } from "@ai-leash/ui/nav";
 import { memo } from "react";
-import { useBoard, useBoardSummaries } from "../data/board";
-import { useProjectIcon } from "../data/projects";
-import { useRunningUnder } from "../data/runningUnder";
+import { useBoardSummaries } from "../data/board";
 import {
-  needsHistoryPrefetch,
-  PRESS_REUSE_MS,
-  prefetchThreadHistory,
-} from "../data/threadHistory";
-import { useThreadSummary, useThreads } from "../data/threads";
+  useBranchOf,
+  useProject,
+  useProjectIcon,
+  useProjects,
+} from "../data/projects";
+import { useThreadAttention } from "../data/threadAttention";
+import { threadStreams } from "../data/threadStreams";
+import { runningSinceMs, useThreadRow, useThreads } from "../data/threads";
 import { useOwnerUsage } from "../data/usage";
-import { useGenerating } from "../lib/generatingQuery";
 import { threadDragSource } from "../lib/threadDrop";
-import { useCurrentGitBranch } from "../lib/useCurrentGitBranch";
-import {
-  elicitationForThread,
-  permissionForThread,
-  useAppStore,
-} from "../store";
+import { useAppStore } from "../store";
 
 // The nav panel's rows with their live data, one subscription each, so a turn
 // starting in one thread re-renders that thread's row only.
@@ -36,43 +32,24 @@ import {
 // What a thread is doing now: its running turn, what runs under it, and
 // whether it waits for the user.
 function useThreadActivity(threadId: string | undefined): ThreadActivity {
-  const id = threadId ?? "";
-  const { active, startedAtMs } = useGenerating(id);
-  const runningUnder = useRunningUnder(threadId);
-  const awaitingApproval = useAppStore(
-    (s) => !!permissionForThread(s.pendingPermissions, id),
-  );
-  const awaitingAnswer = useAppStore(
-    (s) => !!elicitationForThread(s.pendingElicitations, id),
-  );
+  const row = useThreadRow(threadId);
+  const attention = useThreadAttention(threadId);
   return {
-    startedAtMs: active ? startedAtMs : null,
-    runningUnder,
-    attention: awaitingApproval
-      ? "approval"
-      : awaitingAnswer
-        ? "question"
-        : null,
+    startedAtMs: runningSinceMs(row),
+    runningUnder: runningSummary({
+      subAgents: row?.runningSubAgents ?? 0,
+      commands: row?.runningTerminals ?? 0,
+      limited: 0,
+    }),
+    attention,
   };
-}
-
-// Start reading the transcript on press, ahead of the click (see
-// `PRESS_REUSE_MS`).
-function prefetchOnPress(id: string) {
-  if (needsHistoryPrefetch(id)) {
-    prefetchThreadHistory(id, PRESS_REUSE_MS).catch(() => {});
-  }
 }
 
 export const LiveThreadRow = memo(function LiveThreadRow(
   props: ThreadRowProps,
 ) {
   const { thread, projectName, isSelected } = props;
-  // Live: the same watcher-backed hook `CheckoutBar` uses, so a branch switch
-  // made from there (or from outside the app entirely) shows up here too.
-  const branchName = useCurrentGitBranch(
-    thread.worktreePath ?? thread.projectRoot,
-  );
+  const branchName = useBranchOf(thread);
   const activity = useThreadActivity(thread.id);
   return (
     <ThreadRow
@@ -88,27 +65,29 @@ export const LiveThreadRow = memo(function LiveThreadRow(
         />
       }
       // Not the open thread's: it's already on screen.
-      onPress={isSelected ? undefined : prefetchOnPress}
+      onPress={isSelected ? undefined : threadStreams.load}
       dragProps={threadDragSource(thread.id)}
     />
   );
 });
 
-// Mounted only while the card is open, so the thread's spend and its task are
-// read then.
+// Mounted only while the card is open, so the thread's spend is read then.
 function LiveThreadHoverCard(
-  props: Omit<ThreadHoverCardProps, "usage" | "task">,
+  props: Omit<ThreadHoverCardProps, "usage" | "onOpenTask">,
 ) {
-  const { projectRoot, taskId } = props.thread;
-  const usage = useOwnerUsage(props.thread.id);
-  // Cached with the board view's query.
-  const board = useBoard(
-    projectRoot ?? "",
-    false,
-    projectRoot !== null && taskId !== null,
+  const { id, projectId } = props.thread;
+  const usage = useOwnerUsage(id);
+  const projectRoot = useProjects().find((p) => p.id === projectId)?.rootPath;
+  const openTask = useAppStore((s) => s.openTask);
+  return (
+    <ThreadHoverCard
+      {...props}
+      usage={usage}
+      onOpenTask={(taskId) => {
+        if (projectRoot) void openTask(projectRoot, taskId);
+      }}
+    />
   );
-  const task = taskId ? board?.tasks.find((t) => t.id === taskId) : undefined;
-  return <ThreadHoverCard {...props} usage={usage} task={task} />;
 }
 
 // Mounted only while the card is open, so none of it is read before.
@@ -123,17 +102,18 @@ function LiveProjectHoverCard({
   threadId: string | undefined;
   activity: ThreadActivity;
 }) {
+  const { id: projectId, branch } = useProject(path) ?? {};
   const openThreadCount = useThreads().filter(
-    (t) => t.projectRoot === path && !t.done && t.role !== "project",
+    (t) => t.projectId === projectId && !t.isDone && !t.isBoard,
   ).length;
   return (
     <ProjectHoverCard
       name={name}
       path={path}
-      branchName={useCurrentGitBranch(path)}
+      branchName={branch}
       openThreadCount={openThreadCount}
-      tasks={useBoardSummaries().find((b) => b.projectRoot === path)}
-      thread={useThreadSummary(threadId)}
+      tasks={useBoardSummaries().find((b) => b.projectId === projectId)}
+      thread={useThreadRow(threadId)}
       activity={activity}
       usage={useOwnerUsage(threadId ?? null)}
     />

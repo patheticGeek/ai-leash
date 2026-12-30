@@ -15,7 +15,7 @@ anything that looks like an email address.
 
 **It never pretends to run an agent.** What the script did, a visitor may
 also do (allow the command, send the review, start the task, mention the
-thread, pick a choice, open the side thread, arm auto-resume): that jumps to
+thread, pick a model or a choice, answer on the phone, open the side thread, arm auto-resume): that jumps to
 the step. Anything else that needs a backend shows a toast saying what the app
 would do. Local things just work (drafts, tabs, menus, moving cards, the
 palette, resizing, the previews).
@@ -34,6 +34,8 @@ cd apps/demo && pnpm exec astryx doctor --built dist   # after a build
 ```
 scenarios/            a scene each, in the recorded format
 src/main.tsx          the page: CSS first, the director, what pauses it
+src/scrollbars.*      slim scrollbars, as the app's webview has, where the
+                      browser's own take up room
 src/Root.tsx          the providers (host, theme, toasts); the only file that
                       may import Astryx
 src/App.tsx           the workspace, plus the scene switcher when not framed
@@ -43,7 +45,8 @@ src/playback/         no React: scenes (loads the files, EPOCH), director
 src/workspace/        a scene's state as the views' props: Workspace (the
                       layout), ThreadView, NavPane, BoardPane, SidePane,
                       Palette, Running; useDemo (what the visitor changed and
-                      can do); project (threads, epics, Actions, models);
+                      can do); answers (what answering an agent does);
+                      Phone (the phone on its video feed); project (threads, epics, Actions, models);
                       files + diff + review (the Diff tab and its comments);
                       quota + Usage (the nav panel's usage cards); sceneData
 ```
@@ -98,7 +101,8 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
 - Set `duration` a few seconds past the last step, to hold the end. The next
   scene starts in the same tick.
 - Finish everything: every tool call has a result, every turn a `done`. The
-  test checks.
+  test checks. It also has a snapshot of every scene's transcripts at its end:
+  update it (`vitest -u`) only for a change you meant.
 - An `edit_file`'s `old_string` must be in `workspace/files.ts` as the
   earlier edits left it, and a new thread, epic or worktree goes into
   `workspace/project.ts`.
@@ -113,9 +117,11 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   shortly before each `start_task` or `move_card` (`BoardPane.tsx`). At
   1440px, the width the website frames, check that no column is cut off at
   the left.
-- `resetAt` is absolute. Count it from `EPOCH`, well past the scene's end.
-- A sub-agent is `sub_agent_start`, its own events with `thread` set to its
-  id, and a `sub_agent_result` call in the parent, which is when it's done.
+- `resetsAt` is absolute, in epoch seconds. Count it from `EPOCH`, well past
+  the scene's end.
+- A sub-agent is `sub_agent_start` (its `callId` is the call that started it),
+  its own events with `thread` set to its id, ending in a `done`, and a
+  `sub_agent_result` call in the parent, which is when it's done.
 - A thread that another mentions (`mention_thread`) is one of the scene's
   `sideThreads`, its id starts with eight hex digits (its handle), and it's in
   `THREADS` and `NAMED_THREADS` in `workspace/project.ts`. The drag needs its
@@ -125,13 +131,27 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   app's own sandboxed preview: no network, a fixed `height` on `body`, and it
   keeps to `prefers-reduced-motion`. Two of up to 180px fit at 1440 × 810.
   `pick_choice` names the `message` of an option in the reply's `choices`.
+- `open_model_picker` again with a longer `query` types in the picker;
+  `pick_model` takes a model of `MODELS` in `workspace/project.ts`. The
+  message after it needs an `agent_switch` event just after its `send`, as the
+  backend adds: `handoff: "seeded"` for Claude Code, Copilot and the native
+  agent, which take the thread's history; for any other agent `generating`,
+  then the event again as `handed_off` with the `note`, which `open_handoff`
+  shows.
+- `open_phone` puts a phone over the corner of the workspace (the middle on a
+  narrow page), on a feed of made-up videos that `scroll_phone` swipes on. While
+  it's out, a `permission_request` or `elicitation_request` takes its screen over
+  with the phone app's own `TakeoverScreen`, until the step that answers it or
+  the visitor's **Not now**. The end of the turn shows there as a notification.
+  A question's `default` is the option shown picked, so have the script answer
+  with that one.
 - Text copies the app's own wording. Stream it a few words per `chunk`.
 
 ## URL options
 
 - `?scene=<id>`: only this scene, again and again. Ids: `agent`,
-  `review`, `board`, `connected-threads`, `mockups`, `side-thread`,
-  `auto-resume`, `palette`. An unknown one starts the tour.
+  `review`, `board`, `connected-threads`, `switch-agents`, `mockups`, `side-thread`,
+  `auto-resume`, `distraction-killer`, `palette`. An unknown one starts the tour.
 - `?embed=1`: no scene switcher, for a page with its own.
 
 ## The postMessage API

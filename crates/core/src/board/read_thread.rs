@@ -173,8 +173,10 @@ pub(super) fn reach(db: &Db, from: &str, row: &db::ThreadSummary, viewer_root: &
 fn kind(db: &Db, row: &db::ThreadSummary, viewer_root: &str) -> String {
     if let Some(task) = db::task_for_thread(db, &row.id) {
         return format!(
-            "task thread (Task {}: {}; status {})",
-            task.number, task.title, task.status
+            "task thread ({}: {}; status {})",
+            task.name(),
+            task.title,
+            task.status
         );
     }
     match row.role.as_deref() {
@@ -259,7 +261,7 @@ fn transcript(messages: &[PersistedMessage], user: &str, label: impl Fn(&str) ->
                 if let Ok(switch) = serde_json::from_str::<crate::thread::events::AgentSwitchEvent>(
                     &message.content,
                 ) {
-                    let side = |s: &crate::thread::events::AgentSide| match &s.model {
+                    let side = |s: &ai_leash_protocol::transcript::AgentSide| match &s.model {
                         Some(model) => format!("{} ({model})", s.agent),
                         None => s.agent.clone(),
                     };
@@ -398,12 +400,15 @@ mod tests {
         );
         db::save_message(&db, PLAIN, "/proj", &message("tool", "fn main() {}"));
         db::save_message(&db, PLAIN, "/proj", &message("assistant", "It's fine."));
-        db::save_message_from(
+        db::save_message_with(
             &db,
             PLAIN,
             "/proj",
             &message("user", "Message from Task 1 (Fix the thing):\n\ndone"),
-            Some("task-thread"),
+            db::Beside {
+                from_thread_id: Some("task-thread"),
+                ..Default::default()
+            },
         );
         db::set_thread_title(&db, PLAIN, Some("Notes"));
 
@@ -462,7 +467,7 @@ mod tests {
             transcript,
             "### User\nlook at @src/a.rs\n\n\
              ### Agent\nReading it.\n\n→ read_file: src/a.rs\n→ list_tasks\n\nIt's fine.\n\n\
-             ### Message from Task 1 (Fix the thing)\nMessage from Task 1 (Fix the thing):\n\ndone"
+             ### Message from the thread \"go\"\nMessage from Task 1 (Fix the thing):\n\ndone"
         );
         assert!(!text.contains("ai-leash-mentions") && !text.contains("contents"));
         assert!(!text.contains("hmm") && !text.contains("fn main"));

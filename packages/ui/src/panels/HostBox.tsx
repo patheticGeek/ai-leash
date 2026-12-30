@@ -14,6 +14,7 @@ const styles = stylex.create({
     paddingBlock: spacingVars["--spacing-2"],
     paddingInline: spacingVars["--spacing-3"],
   },
+  sideways: { overflowX: "auto", overflowY: "hidden" },
 });
 
 // Boxes the app puts something of its own into, which isn't React's to draw:
@@ -32,7 +33,16 @@ export function TabSlotBox({
 }
 
 // An xterm: fills its tab, inset like a code block's body, on the code
-// background (see `terminalColors`).
-export function TerminalBox({ ref }: { ref: Ref<HTMLDivElement> }) {
-  return <VStack ref={ref} xstyle={styles.terminal} />;
+// background (see `terminalColors`). One that may be wider than it, with
+// another device's size, scrolls sideways.
+export function TerminalBox({
+  ref,
+  isWide,
+}: {
+  ref: Ref<HTMLDivElement>;
+  isWide?: boolean;
+}) {
+  return (
+    <VStack ref={ref} xstyle={[styles.terminal, isWide && styles.sideways]} />
+  );
 }

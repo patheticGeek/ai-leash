@@ -20,14 +20,16 @@ it.each([
   ["review", ["centre", "side", "centre"]],
   ["board", ["centre", "side", "centre"]],
   ["connected-threads", ["centre"]],
+  ["switch-agents", ["centre"]],
   ["mockups", ["centre"]],
   ["side-thread", ["centre", "side"]],
   ["auto-resume", ["centre"]],
+  ["distraction-killer", ["centre"]],
   ["palette", ["centre"]],
 ])("follows %s", (id, panes) => {
   expect(panesOf(id)).toEqual(panes);
 });
 
 it("covers every scene", () => {
-  expect(SCENES).toHaveLength(8);
+  expect(SCENES).toHaveLength(10);
 });

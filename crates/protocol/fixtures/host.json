@@ -14,8 +14,7 @@
     "features": [
       "projects",
       "thread_counts",
-      "send_to_phones",
-      "character_theme"
+      "send_to_phones"
     ],
     "host": {
       "id": "h1",
@@ -76,10 +75,6 @@
     ]
   },
   {
-    "type": "character_theme",
-    "character": "kuromi"
-  },
-  {
     "type": "projects",
     "projects": [
       {
@@ -136,12 +131,30 @@
         "id": "r2",
         "threadId": "sub2",
         "ownerThreadId": "t2",
+        "agentLabel": "Claude Code",
         "message": "Which one?",
         "schema": {
           "type": "object",
           "properties": {
             "which": {
-              "type": "string"
+              "type": "string",
+              "title": "Layout",
+              "oneOf": [
+                {
+                  "const": "Tabs",
+                  "title": "Tabs",
+                  "description": "One panel at a time.",
+                  "_meta": {
+                    "sh.pgd.ai-leash": {
+                      "preview": "[ One ][ Two ]"
+                    }
+                  }
+                },
+                {
+                  "const": "Split",
+                  "title": "Split"
+                }
+              ]
             }
           },
           "required": [
@@ -158,7 +171,8 @@
   {
     "type": "turn_finished",
     "threadId": "t1",
-    "outcome": "completed"
+    "outcome": "completed",
+    "reply": "Both payment tests pass now. Should I also run the slow ones?"
   },
   {
     "type": "turn_finished",
@@ -206,5 +220,37 @@
     "type": "refused",
     "reason": "protocol",
     "message": "studio-laptop declined"
+  },
+  {
+    "type": "welcome",
+    "protocol": 1,
+    "minProtocol": 1,
+    "features": [
+      "projects",
+      "thread_counts",
+      "send_to_phones"
+    ],
+    "host": {
+      "id": "h1",
+      "name": "studio-laptop",
+      "version": "0.2.0"
+    },
+    "methods": [
+      "projects.list",
+      "threads.send"
+    ],
+    "topics": [
+      "projects",
+      "thread"
+    ],
+    "access": {
+      "level": "read"
+    }
+  },
+  {
+    "type": "access",
+    "access": {
+      "level": "read_write"
+    }
   }
 ]

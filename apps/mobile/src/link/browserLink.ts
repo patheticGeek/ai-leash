@@ -4,11 +4,11 @@
 
 import {
   applyHostMessage,
-  type ClientMessage,
   EMPTY_REMOTE_STATE,
   type HostMessage,
 } from "@ai-leash/core/remote";
 import demoHost from "../../src-tauri/plugins/host-link/android/src/main/assets/demo-host.json";
+import { pickFiles } from "../pickFiles";
 import type { ComputerLink, DemoEvent, HostLink, LinkState } from "./hostLink";
 
 type ScriptEvent = keyof typeof demoHost;
@@ -24,9 +24,11 @@ const DEMO: ComputerLink = {
   isDemo: true,
   name: "the demo",
   phase: "connecting",
+  isEncrypted: false,
   detail: null,
   outdated: null,
   retryAt: null,
+  protocols: null,
   isTakeoverOn: false,
 };
 
@@ -36,6 +38,7 @@ const NONE: LinkState = {
   adding: null,
   isTakeoverPaused: false,
   isTakeoverAsked: false,
+  threadToOpen: null,
   found: [],
   access: {
     notifications: true,
@@ -52,6 +55,8 @@ export function createBrowserLink(): HostLink {
   // Goes up on every connection: a closed one's timers do nothing.
   let attempt = 0;
   const listeners = new Set<() => void>();
+  // For as long as the page: a browser has no cache folder of Android's.
+  const kept = new Map<string, string>();
 
   function set(changes: Partial<LinkState>) {
     state = { ...state, ...changes };
@@ -72,7 +77,13 @@ export function createBrowserLink(): HostLink {
 
   function receive(message: HostMessage) {
     if (message.type === "welcome") {
-      setDemo({ phase: "connected", name: message.host.name, detail: null });
+      setDemo({
+        ...applyHostMessage(demo(), message),
+        phase: "connected",
+        name: message.host.name,
+        detail: null,
+        protocols: { phone: message.protocol, computer: message.protocol },
+      });
       return;
     }
     setDemo(applyHostMessage(demo(), message));
@@ -148,7 +159,15 @@ export function createBrowserLink(): HostLink {
       open();
     },
     cancelAdding: async () => set({ adding: null }),
+    // No notifications to tap.
+    threadOpened: async () => set({ threadToOpen: null }),
+    readKept: async (computerId, name) =>
+      kept.get(`${computerId}/${name}`) ?? null,
+    writeKept: async (computerId, name, text) => {
+      kept.set(`${computerId}/${name}`, text);
+    },
     removeComputer: async () => {
+      kept.clear();
       attempt++;
       set(NONE);
     },
@@ -159,7 +178,7 @@ export function createBrowserLink(): HostLink {
     // A browser can't look around the network.
     startDiscovery: async () => {},
     stopDiscovery: async () => {},
-    send: async (_computerId, message: ClientMessage) => {
+    send: async (_computerId, message) => {
       if (demo()?.phase !== "connected") throw new Error("Not connected");
       if (
         message.type !== "answer_permission" &&
@@ -176,6 +195,8 @@ export function createBrowserLink(): HostLink {
         ),
       );
     },
+    // The demo's host API is in the page (`demoHost`).
+    onMessage: () => () => {},
     setTakeover: async (_computerId, isTakeoverOn) => {
       setDemo({ isTakeoverOn });
       if (isTakeoverOn) set({ isTakeoverPaused: false });
@@ -185,6 +206,9 @@ export function createBrowserLink(): HostLink {
     cancelTakeoverAsk: async () => {},
     requestAccess: async () => {},
     openSystemSetting: async () => {},
+    // One that's there already stands in for it.
+    takePhoto: async () =>
+      (await pickFiles({ accept: "image/*", isMultiple: false }))[0] ?? null,
     openTakeover,
     closeTakeover: async () => {
       if (window.location.hash === "#takeover") window.history.back();

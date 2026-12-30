@@ -57,9 +57,10 @@ and says nothing about the others:
   tests, or commit unless you ask it to. Task threads it starts report to it
   with `send_message`, and nothing else they say reaches it; you review
   and merge their work.
-- **Task thread**: it is Task N, with the task's title, and whether it works
+- **Task thread**: it is Task N (or the task's own ID), with the task's title, and whether it works
   in the task's own worktree and branch (where it commits its work) or in
-  the main checkout. The branch name and worktree path aren't given: the
+  the main checkout, or in another worktree it
+  [switched to](./tools.md#switch-to-another-worktree). The branch name and worktree path aren't given: the
   agent's working folder is the worktree, and git names the branch. It keeps the task's description current, and when it's done
   sets the task to **Review**, never **Done**, and summarises what it
   changed: if the project thread started the task, as a report to the
@@ -68,7 +69,8 @@ and says nothing about the others:
   anything bigger, and any blocker, goes to the project thread; work outside the task's scope goes on the
   board as new tasks instead of being done there.
 - **Sub-agent**: it's a job for the thread that spawned it, working in that
-  thread's worktree or the main checkout; its last message is the result
+  thread's worktree or the main checkout, or in another worktree it was given;
+  its last message is the result
   (ending with a question if it needs something), that thread may come back
   with a follow-up, and it can't message other threads or start sub-agents
   of its own.
@@ -96,7 +98,7 @@ isn't a project, so no `AGENTS.md`, project memory or `.skills` there is
 read, and its Actions and board tools are left out (asked for anyway, they
 say the thread has no project). The memory tools take only the `global`
 scope. The new-thread screen's **The agent starts with** row lists the
-same. In code, `ThreadContext::has_project` (false when the row's
+same (`composer.starting_context`). In code, `ThreadContext::has_project` (false when the row's
 `project_root` is empty) gates `context::build_system_prompt`, the native
 tool list (`tools::schema`) and the bridge's (`mcp_bridge::client`).
 
@@ -174,10 +176,11 @@ thread, reads the same facts live, plus the task's status; the always-sent guida
 points at it in one line.
 
 The selected character is separate presentation guidance, not a change to
-permissions or tools. The backend persists the selection for background
-turns (`crates/core/src/character.rs`) and exposes `get_character_theme`
-and `set_character_theme` to the frontend. On first migration the frontend sends its local-storage selection;
-afterwards the backend is authoritative. The native system prompt reads it
+permissions or tools. It's one of the computer's preferences
+(`HostPreferences.character`, changed with `preferences.update`), so background
+turns and paired phones have it too (`crates/core/src/character.rs`). A window
+that kept a selection in local storage hands it over once, unless the computer
+has one already. The native system prompt reads it
 each turn and adds nothing when no character is selected. An ACP agent whose
 protocol has a setup system prompt (`session.systemPrompt`) gets the
 selection there; otherwise it rides on the connection's first prompt as an
@@ -200,6 +203,7 @@ when it's about to use the feature:
 | `html-previews` | showing a prototype or mockup as a ` ```html ` block or `.html` file |
 | `board` | planning work as tasks, starting tasks, or finishing one |
 | `actions` | running a dev server, watcher or other long-running command |
+| `browser` | opening or testing a web page |
 
 They're markdown files in `crates/core/guides/`, compiled into the app with
 `include_str!` and listed in `crates/core/src/tools/guides.rs`. Every agent
@@ -261,10 +265,12 @@ everyone working on it.
 In code: `context::memory_path` (location and the one-time move),
 `context::project_home` (main checkout via `git::main_checkout`), and
 `AppPaths::project_dir` (the folder name).
-The agent can update memory when it learns something worth keeping, and you
-can review or edit the saved text yourself. Memory is guidance, not a
-replacement for source code or project documentation: keep precise,
-authoritative information in the project where everyone can find it.
+The agent can update memory when it learns something worth keeping. AI Leash
+has no screen for memory: to read or change it, open its `MEMORY.md` file, at
+the path under [Where memory is kept](#where-memory-is-kept), and edit it
+there. Memory is guidance, not a replacement for source code or project
+documentation: keep precise, authoritative information in the project where
+everyone can find it.
 
 Because memory is included in the agent’s context on each turn, it can make
 better suggestions, follow established preferences, and avoid repeating

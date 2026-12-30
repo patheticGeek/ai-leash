@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Project board",
   "scenes": [
     {
@@ -109,8 +109,8 @@
           "event": {
             "type": "agent_message",
             "payload": {
-              "from": "studio-project",
-              "content": "Polish the welcome screen and make the first-run flow easier to navigate. Tell me when it's ready for review."
+              "fromThreadId": "studio-project",
+              "text": "Polish the welcome screen and make the first-run flow easier to navigate. Tell me when it's ready for review."
             }
           }
         },
@@ -121,15 +121,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t1a",
+              "callId": "t1a",
               "name": "edit_file",
               "arguments": {
                 "path": "src/components/Welcome.tsx",
                 "old_string": "<h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>",
                 "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour\n      </a>"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -140,7 +138,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t1a",
+              "callId": "t1a",
               "result": "Edited src/components/Welcome.tsx"
             }
           }
@@ -152,8 +150,8 @@
           "event": {
             "type": "agent_message",
             "payload": {
-              "from": "studio-project",
-              "content": "Review the onboarding screens for accessibility and fix what you find. Tell me when it's ready for review."
+              "fromThreadId": "studio-project",
+              "text": "Review the onboarding screens for accessibility and fix what you find. Tell me when it's ready for review."
             }
           }
         },
@@ -173,15 +171,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t2a",
+              "callId": "t2a",
               "name": "edit_file",
               "arguments": {
                 "path": "src/styles/onboarding.css",
                 "old_string": "  color: #8a8f98;",
                 "new_string": "  color: #b4b8c0;"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -192,7 +188,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t2a",
+              "callId": "t2a",
               "result": "Edited src/styles/onboarding.css"
             }
           }
@@ -268,14 +264,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "m1",
+              "callId": "m1",
               "name": "send_message",
               "arguments": {
                 "to": "Task 1",
                 "message": "How far along is the welcome flow? The aim is to have it in review today. Tell me what's left, and message me when it's ready."
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -285,7 +279,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "m1",
+              "callId": "m1",
               "result": "Sent to Task 1."
             }
           }
@@ -296,14 +290,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "m2",
+              "callId": "m2",
               "name": "send_message",
               "arguments": {
                 "to": "Task 2",
                 "message": "How far along is the accessibility review? The aim is to have it in review today. Tell me what's left, and message me when it's ready."
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -313,7 +305,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "m2",
+              "callId": "m2",
               "result": "Sent to Task 2."
             }
           }
@@ -324,13 +316,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "m3",
+              "callId": "m3",
               "name": "start_task",
               "arguments": {
                 "task": "Task 4"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -340,7 +330,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "m3",
+              "callId": "m3",
               "result": "Started Task 4 (Add keyboard shortcuts): it has its own thread now and is working on it. It reports back with send_message when it's done or needs you; nothing it says reaches you otherwise."
             }
           }
@@ -463,13 +453,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t2b",
+              "callId": "t2b",
               "name": "shell",
               "arguments": {
                 "command": "pnpm test onboarding"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -480,7 +468,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t2b",
+              "callId": "t2b",
               "result": " Test Files  2 passed (2)\n      Tests  11 passed (11)\n\n[exit code: 0]"
             }
           }
@@ -492,14 +480,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t4a",
+              "callId": "t4a",
               "name": "write_file",
               "arguments": {
                 "path": "src/shortcuts.ts",
                 "content": "export const SHORTCUTS = {\n  newProject: \"mod+n\",\n  search: \"mod+k\",\n  save: \"mod+s\",\n};\n"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -510,13 +496,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t2c",
+              "callId": "t2c",
               "name": "update_task",
               "arguments": {
                 "status": "review"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -527,7 +511,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t2c",
+              "callId": "t2c",
               "result": "Updated: Task 2 [review] medium · S · Onboarding — Review onboarding accessibility"
             }
           }
@@ -548,14 +532,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t2d",
+              "callId": "t2d",
               "name": "send_message",
               "arguments": {
                 "to": "project",
                 "message": "Task 2 is ready for review."
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -566,7 +548,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t2d",
+              "callId": "t2d",
               "result": "Sent to the project thread."
             }
           }
@@ -577,8 +559,8 @@
           "event": {
             "type": "agent_message",
             "payload": {
-              "from": "task-2",
-              "content": "Task 2 is ready for review.\n\n- Two text colours now meet 4.5:1 contrast.\n- Focus follows the page order on every onboarding step.\n- 11 tests pass, 3 of them new."
+              "fromThreadId": "task-2",
+              "text": "Task 2 is ready for review.\n\n- Two text colours now meet 4.5:1 contrast.\n- Focus follows the page order on every onboarding step.\n- 11 tests pass, 3 of them new."
             }
           }
         },
@@ -671,7 +653,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t4a",
+              "callId": "t4a",
               "result": "Wrote 89 bytes to src/shortcuts.ts"
             }
           }
@@ -683,13 +665,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t1b",
+              "callId": "t1b",
               "name": "shell",
               "arguments": {
                 "command": "pnpm test welcome"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -727,7 +707,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t1b",
+              "callId": "t1b",
               "result": " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow\n\n ✓ src/components/Welcome.test.tsx (3 tests) 212ms\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n\n[exit code: 0]"
             }
           }
@@ -739,13 +719,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t1c",
+              "callId": "t1c",
               "name": "update_task",
               "arguments": {
                 "status": "review"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -756,7 +734,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t1c",
+              "callId": "t1c",
               "result": "Updated: Task 1 [review] high · M · Onboarding — Polish the welcome flow"
             }
           }
@@ -777,14 +755,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t4b",
+              "callId": "t4b",
               "name": "write_file",
               "arguments": {
                 "path": "src/shortcuts.test.ts",
                 "content": "import { expect, it } from \"vitest\";\nimport { SHORTCUTS } from \"./shortcuts\";\n\nit(\"gives each shortcut its own keys\", () => {\n  const keys = Object.values(SHORTCUTS);\n  expect(new Set(keys).size).toBe(keys.length);\n});\n"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -795,14 +771,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "t1d",
+              "callId": "t1d",
               "name": "send_message",
               "arguments": {
                 "to": "project",
                 "message": "Task 1 is ready for review."
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -813,7 +787,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t1d",
+              "callId": "t1d",
               "result": "Sent to the project thread."
             }
           }
@@ -824,8 +798,8 @@
           "event": {
             "type": "agent_message",
             "payload": {
-              "from": "task-1",
-              "content": "Task 1 is ready for review.\n\nThe welcome screen has one main action, the tour is a link beside it, and the flow works from the keyboard. 3 tests pass."
+              "fromThreadId": "task-1",
+              "text": "Task 1 is ready for review.\n\nThe welcome screen has one main action, the tour is a link beside it, and the flow works from the keyboard. 3 tests pass."
             }
           }
         },
@@ -966,7 +940,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "t4b",
+              "callId": "t4b",
               "result": "Wrote 219 bytes to src/shortcuts.test.ts"
             }
           }

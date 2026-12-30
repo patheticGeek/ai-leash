@@ -1,7 +1,6 @@
-//! The Diff tab's data: what changed in a checkout, per file, against a
-//! chosen base (`DiffSource`). One refresh is a handful of `git diff`
-//! processes for the whole checkout — never one per file — run off the main
-//! thread, refreshed by the same triggers as the Files tab's git status.
+//! What changed in a checkout, per file, against a chosen base
+//! (`ReviewSource`): what `review.rs` answers with. One read is a handful of
+//! `git diff` processes for the whole checkout, never one per file.
 //!
 //! Each diff runs twice over the same arguments: `--numstat -z` gives the
 //! file list with exact paths and +/- counts (renames as separate NUL
@@ -12,121 +11,123 @@
 //! to its own files, with paths relative to it.
 //!
 //! Untracked files aren't in any `git diff`, so they are read directly and
-//! shown as all-added. A later source ("the last turn's edits") slots into
-//! `DiffSource` as one more variant.
+//! shown as all-added.
 
+use crate::host::Answer;
 use crate::platform::NoWindow;
-use serde::{Deserialize, Serialize};
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::files::FileChange;
+use ai_leash_protocol::review::{FileStaging, ReviewFile, ReviewSource};
+use std::collections::HashSet;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 
-use crate::git_status::FileChange;
-
-/// What to diff. Staged and unstaged work are one source, each file
-/// marked with its `Staging`. Tagged so later sources can carry their own arguments.
-#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum DiffSource {
-    /// Working tree and index vs `HEAD`, plus untracked files.
-    Uncommitted,
-    /// Working tree vs the merge base with the default branch, plus
-    /// untracked files: everything this branch would bring.
-    Branch,
-}
-
-/// For `Uncommitted`: whether a file's change is in the index.
-#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum Staging {
-    Staged,
-    Unstaged,
-    Partly,
-}
-
-#[derive(Serialize, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DiffHunk {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct DiffHunk {
     /// The `@@ -a,b +c,d @@ context` line.
     pub header: String,
     /// The hunk's lines, each with its ` `/`+`/`-` prefix.
     pub text: String,
 }
 
-#[derive(Serialize, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct DiffFile {
-    /// Absolute.
-    pub path: String,
-    pub orig_path: Option<String>,
-    pub change: FileChange,
-    pub additions: u32,
-    pub deletions: u32,
-    pub is_binary: bool,
-    /// Too big to show; counts are still right (except for an untracked
-    /// file past the read limit).
-    pub is_too_large: bool,
-    pub staging: Option<Staging>,
+/// A file with its lines: none when it's binary or too large.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct FileDiff {
+    /// The counts of one that's too large are still right (except for an
+    /// untracked file past the read limit).
+    pub file: ReviewFile,
     pub hunks: Vec<DiffHunk>,
 }
 
-#[derive(Serialize, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct GitDiff {
-    pub files: Vec<DiffFile>,
-    /// `Branch`: the ref the merge base was taken with (`origin/master`).
+#[derive(Debug, PartialEq)]
+pub(crate) struct GitDiff {
+    /// By path.
+    pub files: Vec<FileDiff>,
+    /// Of a branch: the ref the merge base was taken with (`origin/master`).
     pub base: Option<String>,
 }
 
 /// A file with more patch lines than this shows as too large.
-const MAX_FILE_LINES: usize = 3000;
+pub(crate) const MAX_FILE_LINES: usize = 3000;
 /// Untracked files bigger than this aren't read.
 const MAX_UNTRACKED_BYTES: u64 = 512 * 1024;
 /// Untracked files past this many are listed without content.
 const MAX_UNTRACKED_READ: usize = 300;
 
 /// `None` when the checkout isn't in a git repo.
-pub async fn git_diff(
-    checkout_path: String,
-    source: DiffSource,
-) -> Result<Option<GitDiff>, String> {
-    tokio::task::spawn_blocking(move || read_diff(Path::new(&checkout_path), source))
-        .await
-        .map_err(|e| e.to_string())?
+pub(crate) fn read(root: &Path, source: ReviewSource) -> Answer<Option<GitDiff>> {
+    read_only(root, source, &[])
 }
 
-fn read_diff(root: &Path, source: DiffSource) -> Result<Option<GitDiff>, String> {
+/// One file of `read`'s, without reading the rest. A renamed one needs
+/// `orig_path`, or it shows as a new one. `None` when nothing in it changed (any
+/// more).
+pub(crate) fn read_file(
+    root: &Path,
+    source: ReviewSource,
+    path: &str,
+    orig_path: Option<&str>,
+) -> Answer<Option<FileDiff>> {
+    let mut only = vec![path];
+    only.extend(orig_path);
+    let diff = read_only(root, source, &only)?;
+    let mut files = diff.into_iter().flat_map(|diff| diff.files);
+    Ok(files.find(|diff| diff.file.path == path))
+}
+
+/// `only`: just these files; all of them when empty.
+fn read_only(root: &Path, source: ReviewSource, only: &[&str]) -> Answer<Option<GitDiff>> {
     if git(root, &["rev-parse", "--git-dir"]).is_err() {
         return Ok(None);
     }
     let mut base = None;
     let mut files = match source {
-        DiffSource::Uncommitted => {
+        ReviewSource::Uncommitted => {
             let head = head_or_empty_tree(root)?;
-            let mut files = diff_files(root, &[&head])?;
-            let staged = name_set(root, &["--cached"])?;
-            let unstaged = name_set(root, &[])?;
-            for f in &mut files {
-                let rel = rel_of(root, &f.path);
-                f.staging = Some(match (staged.contains(&rel), unstaged.contains(&rel)) {
-                    (true, true) => Staging::Partly,
-                    (true, false) => Staging::Staged,
-                    _ => Staging::Unstaged,
+            let mut files = diff_files(root, &[&head], only)?;
+            let staged = name_set(root, &["--cached"], only)?;
+            let unstaged = name_set(root, &[], only)?;
+            for FileDiff { file, .. } in &mut files {
+                let is_in = |set: &HashSet<String>| set.contains(&file.path);
+                file.staging = Some(match (is_in(&staged), is_in(&unstaged)) {
+                    (true, true) => FileStaging::Partly,
+                    (true, false) => FileStaging::Staged,
+                    _ => FileStaging::Unstaged,
                 });
             }
-            files.extend(untracked_files(root)?);
             files
         }
-        DiffSource::Branch => {
+        ReviewSource::Branch => {
             let (base_ref, merge_base) = branch_base(root)?;
             base = Some(base_ref);
-            let mut files = diff_files(root, &[&merge_base])?;
-            files.extend(untracked_files(root)?);
-            files
+            diff_files(root, &[&merge_base], only)?
+        }
+        ReviewSource::Unknown => {
+            let unknown = "AI Leash on the computer can't compare with that. Update it there.";
+            return Err(HostError::invalid_params(unknown));
         }
     };
-    files.sort_by(|a, b| a.path.cmp(&b.path));
+    let mut untracked = untracked_files(root, only)?;
+    if source != ReviewSource::Uncommitted {
+        for FileDiff { file, .. } in &mut untracked {
+            file.staging = None;
+        }
+    }
+    files.extend(untracked);
+    for diff in &mut files {
+        diff.file.version = version(diff);
+    }
+    files.sort_by(|a, b| a.file.path.cmp(&b.file.path));
     Ok(Some(GitDiff { files, base }))
+}
+
+/// Of one without lines, all there is to tell by are the counts.
+fn version(FileDiff { file, hunks }: &FileDiff) -> String {
+    let mut version = DefaultHasher::new();
+    (hunks, file.additions, file.deletions, file.is_binary).hash(&mut version);
+    format!("{:016x}", version.finish())
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
@@ -159,37 +160,35 @@ fn head_or_empty_tree(root: &Path) -> Result<String, String> {
 
 const DIFF_FLAGS: [&str; 5] = ["diff", "--no-color", "--no-ext-diff", "-M", "--relative"];
 
-fn diff_files(root: &Path, args: &[&str]) -> Result<Vec<DiffFile>, String> {
-    let numstat = git(
-        root,
-        &[&DIFF_FLAGS[..], &["--numstat", "-z"], args].concat(),
-    )?;
-    let patch = git(root, &[&DIFF_FLAGS[..], args].concat())?;
+/// `args`, then `only` as the paths to stay with.
+fn with_paths<'a>(args: &[&[&'a str]], only: &[&'a str]) -> Vec<&'a str> {
+    // Paths as they are: one with a `*` or a leading `:` is no pattern.
+    let mut all = vec!["--literal-pathspecs"];
+    all.extend(args.concat());
+    all.push("--");
+    all.extend(only);
+    all
+}
+
+fn diff_files(root: &Path, args: &[&str], only: &[&str]) -> Result<Vec<FileDiff>, String> {
+    let numstat = with_paths(&[&DIFF_FLAGS, &["--numstat", "-z"], args], only);
+    let numstat = git(root, &numstat)?;
+    let patch = git(root, &with_paths(&[&DIFF_FLAGS, args], only))?;
     Ok(combine(
         parse_numstat(&numstat),
         split_patch(&String::from_utf8_lossy(&patch)),
-        root,
     ))
 }
 
 /// Checkout-relative paths `git diff --name-only` lists for `args`.
-fn name_set(root: &Path, args: &[&str]) -> Result<std::collections::HashSet<String>, String> {
-    let out = git(
-        root,
-        &[&DIFF_FLAGS[..], &["--name-only", "-z"], args].concat(),
-    )?;
+fn name_set(root: &Path, args: &[&str], only: &[&str]) -> Result<HashSet<String>, String> {
+    let names = with_paths(&[&DIFF_FLAGS, &["--name-only", "-z"], args], only);
+    let out = git(root, &names)?;
     Ok(out
         .split(|&b| b == 0)
         .filter(|p| !p.is_empty())
         .map(|p| String::from_utf8_lossy(p).into_owned())
         .collect())
-}
-
-fn rel_of(root: &Path, abs: &str) -> String {
-    Path::new(abs)
-        .strip_prefix(root)
-        .map(|p| p.to_string_lossy().replace('\\', "/"))
-        .unwrap_or_else(|_| abs.to_string())
 }
 
 /// The ref to compare a branch against and its merge base with `HEAD`. The
@@ -331,78 +330,70 @@ fn split_patch(patch: &str) -> Vec<PatchBlock> {
     blocks
 }
 
-fn combine(entries: Vec<NumstatEntry>, blocks: Vec<PatchBlock>, root: &Path) -> Vec<DiffFile> {
+fn combine(entries: Vec<NumstatEntry>, blocks: Vec<PatchBlock>) -> Vec<FileDiff> {
     let mut blocks = blocks.into_iter();
-    entries
-        .into_iter()
-        .map(|entry| {
-            let block = blocks.next().unwrap_or_default();
-            let is_too_large = block.lines > MAX_FILE_LINES;
-            let change = block.change.unwrap_or(if entry.orig_path.is_some() {
-                FileChange::Renamed
-            } else {
-                FileChange::Modified
-            });
-            DiffFile {
-                path: root.join(&entry.path).display().to_string(),
-                orig_path: entry.orig_path.map(|p| root.join(p).display().to_string()),
+    let files = entries.into_iter().map(|entry| {
+        let block = blocks.next().unwrap_or_default();
+        let is_too_large = block.lines > MAX_FILE_LINES;
+        let change = block.change.unwrap_or(match entry.orig_path {
+            Some(_) => FileChange::Renamed,
+            None => FileChange::Modified,
+        });
+        let has_lines = !is_too_large && !entry.is_binary;
+        FileDiff {
+            file: ReviewFile {
+                path: entry.path,
+                orig_path: entry.orig_path,
                 change,
                 additions: entry.additions,
                 deletions: entry.deletions,
                 is_binary: entry.is_binary,
                 is_too_large,
                 staging: None,
-                hunks: if is_too_large || entry.is_binary {
-                    vec![]
-                } else {
-                    block.hunks
-                },
-            }
-        })
-        .collect()
+                version: String::new(),
+            },
+            hunks: if has_lines { block.hunks } else { vec![] },
+        }
+    });
+    files.collect()
 }
 
 /// Untracked (not ignored) files under the checkout, each as all-added.
-fn untracked_files(root: &Path) -> Result<Vec<DiffFile>, String> {
-    let out = git(root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    Ok(out
-        .split(|&b| b == 0)
-        .filter(|p| !p.is_empty())
-        .enumerate()
-        .map(|(i, rel)| {
-            let rel = String::from_utf8_lossy(rel);
-            let path = root.join(rel.as_ref());
-            let mut file = DiffFile {
-                path: path.display().to_string(),
-                orig_path: None,
-                change: FileChange::Untracked,
-                additions: 0,
-                deletions: 0,
-                is_binary: false,
-                is_too_large: false,
-                staging: Some(Staging::Unstaged),
-                hunks: vec![],
-            };
-            if i >= MAX_UNTRACKED_READ {
-                file.is_too_large = true;
-                return file;
+fn untracked_files(root: &Path, only: &[&str]) -> Result<Vec<FileDiff>, String> {
+    let args = ["ls-files", "--others", "--exclude-standard", "-z"];
+    let out = git(root, &with_paths(&[&args], only))?;
+    let paths = out.split(|&b| b == 0).filter(|p| !p.is_empty());
+    let files = paths.enumerate().map(|(i, path)| {
+        let path = String::from_utf8_lossy(path).into_owned();
+        let content = match i < MAX_UNTRACKED_READ {
+            true => read_capped(&root.join(&path)),
+            false => None,
+        };
+        let mut file = ReviewFile {
+            path,
+            orig_path: None,
+            change: FileChange::Untracked,
+            additions: 0,
+            deletions: 0,
+            is_binary: false,
+            is_too_large: false,
+            staging: Some(FileStaging::Unstaged),
+            version: String::new(),
+        };
+        let mut hunks = vec![];
+        match content {
+            Some(Content::Text(text)) => {
+                let (hunk, lines) = added_hunk(&text);
+                file.additions = lines as u32;
+                file.is_too_large = lines > MAX_FILE_LINES;
+                hunks.extend(hunk.filter(|_| !file.is_too_large));
             }
-            match read_capped(&path) {
-                Some(Content::Text(text)) => {
-                    let (hunk, lines) = added_hunk(&text);
-                    file.additions = lines as u32;
-                    if lines > MAX_FILE_LINES {
-                        file.is_too_large = true;
-                    } else if let Some(hunk) = hunk {
-                        file.hunks.push(hunk);
-                    }
-                }
-                Some(Content::Binary) => file.is_binary = true,
-                None => file.is_too_large = true,
-            }
-            file
-        })
-        .collect())
+            Some(Content::Binary) => file.is_binary = true,
+            None => file.is_too_large = true,
+        }
+        FileDiff { file, hunks }
+    });
+    Ok(files.collect())
 }
 
 enum Content {
@@ -446,7 +437,7 @@ fn added_hunk(text: &str) -> (Option<DiffHunk>, usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
+    use crate::test_support::{git as run, scratch_dir, temp_repo};
 
     #[test]
     fn parses_numstat_with_renames_binaries_and_odd_paths() {
@@ -544,37 +535,27 @@ Binary files a/img.png and b/img.png differ
             deletions: 0,
             is_binary: false,
         }];
-        let files = combine(entries, split_patch(&patch), Path::new("/r"));
-        assert!(files[0].is_too_large);
+        let files = combine(entries, split_patch(&patch));
+        assert!(files[0].file.is_too_large);
         assert!(files[0].hunks.is_empty());
-        assert_eq!(files[0].path, "/r/big");
-    }
-
-    fn temp_repo() -> PathBuf {
-        let root = crate::test_support::scratch_dir()
-            .join(format!("ai-leash-diff-{}", uuid::Uuid::new_v4()));
-        std::fs::create_dir_all(&root).unwrap();
-        for args in [
-            &["init", "-q", "-b", "main"][..],
-            &["config", "user.email", "t@t"],
-            &["config", "user.name", "t"],
-            &["config", "commit.gpgsign", "false"],
-        ] {
-            git(&root, args).unwrap();
-        }
-        root
+        assert_eq!(files[0].file.path, "big");
     }
 
     fn commit_all(root: &Path, message: &str) {
-        git(root, &["add", "-A"]).unwrap();
-        git(root, &["commit", "-q", "-m", message]).unwrap();
+        run(root, &["add", "-A"]);
+        run(root, &["commit", "-q", "-m", message]);
     }
 
-    fn names(diff: &GitDiff, root: &Path) -> Vec<(String, FileChange, Option<Staging>)> {
-        diff.files
-            .iter()
-            .map(|f| (rel_of(root, &f.path), f.change, f.staging))
-            .collect()
+    fn uncommitted(root: &Path) -> Vec<FileDiff> {
+        read(root, ReviewSource::Uncommitted)
+            .unwrap()
+            .unwrap()
+            .files
+    }
+
+    fn names(files: &[FileDiff]) -> Vec<(&str, FileChange, Option<FileStaging>)> {
+        let files = files.iter().map(|diff| &diff.file);
+        files.map(|f| (&*f.path, f.change, f.staging)).collect()
     }
 
     #[test]
@@ -583,63 +564,87 @@ Binary files a/img.png and b/img.png differ
         std::fs::write(root.join("a.txt"), "one\ntwo\n").unwrap();
         std::fs::write(root.join("b.txt"), "b\n").unwrap();
         commit_all(&root, "init");
-        git(&root, &["checkout", "-q", "-b", "task"]).unwrap();
+        run(&root, &["checkout", "-q", "-b", "task"]);
         std::fs::write(root.join("c.txt"), "c\n").unwrap();
         commit_all(&root, "add c");
 
         // a: staged and then changed again; b: staged only; d: untracked.
         std::fs::write(root.join("a.txt"), "one\nTWO\n").unwrap();
-        git(&root, &["add", "a.txt"]).unwrap();
+        run(&root, &["add", "a.txt"]);
         std::fs::write(root.join("a.txt"), "ONE\nTWO\n").unwrap();
         std::fs::write(root.join("b.txt"), "B\n").unwrap();
-        git(&root, &["add", "b.txt"]).unwrap();
+        run(&root, &["add", "b.txt"]);
         std::fs::write(root.join("d file.txt"), "new\nlines\n").unwrap();
 
-        let uncommitted = read_diff(&root, DiffSource::Uncommitted).unwrap().unwrap();
+        let files = uncommitted(&root);
+        use FileStaging::{Partly, Staged, Unstaged};
         assert_eq!(
-            names(&uncommitted, &root),
+            names(&files),
             [
-                ("a.txt".into(), FileChange::Modified, Some(Staging::Partly)),
-                ("b.txt".into(), FileChange::Modified, Some(Staging::Staged)),
-                (
-                    "d file.txt".into(),
-                    FileChange::Untracked,
-                    Some(Staging::Unstaged)
-                ),
+                ("a.txt", FileChange::Modified, Some(Partly)),
+                ("b.txt", FileChange::Modified, Some(Staged)),
+                ("d file.txt", FileChange::Untracked, Some(Unstaged)),
             ]
         );
-        let a = &uncommitted.files[0];
+        let a = &files[0].file;
         assert_eq!((a.additions, a.deletions), (2, 2));
-        assert_eq!(uncommitted.files[2].additions, 2);
-        assert_eq!(uncommitted.files[2].hunks[0].text, "+new\n+lines");
+        assert_eq!(files[2].file.additions, 2);
+        assert_eq!(files[2].hunks[0].text, "+new\n+lines");
+        // It's another once its lines are, and only then.
+        std::fs::write(root.join("a.txt"), "One\nTWO\n").unwrap();
+        let after = uncommitted(&root);
+        assert_ne!(after[0].file.version, a.version);
+        assert_eq!(after[1], files[1]);
 
-        let branch = read_diff(&root, DiffSource::Branch).unwrap().unwrap();
+        let branch = read(&root, ReviewSource::Branch).unwrap().unwrap();
         assert_eq!(branch.base.as_deref(), Some("main"));
-        let branch_names: Vec<String> = names(&branch, &root).into_iter().map(|n| n.0).collect();
-        assert_eq!(branch_names, ["a.txt", "b.txt", "c.txt", "d file.txt"]);
-        assert_eq!(branch.files[2].change, FileChange::Added);
+        assert_eq!(
+            names(&branch.files),
+            [
+                ("a.txt", FileChange::Modified, None),
+                ("b.txt", FileChange::Modified, None),
+                ("c.txt", FileChange::Added, None),
+                ("d file.txt", FileChange::Untracked, None),
+            ]
+        );
+        assert!(read(&root, ReviewSource::Unknown).is_err());
 
-        let plain = crate::test_support::scratch_dir()
-            .join(format!("ai-leash-plain-{}", uuid::Uuid::new_v4()));
+        let plain = scratch_dir().join(uuid::Uuid::new_v4().to_string());
         std::fs::create_dir_all(&plain).unwrap();
-        assert!(read_diff(&plain, DiffSource::Uncommitted)
-            .unwrap()
-            .is_none());
-        let _ = std::fs::remove_dir_all(&root);
-        let _ = std::fs::remove_dir_all(&plain);
+        assert_eq!(read(&plain, ReviewSource::Uncommitted), Ok(None));
+    }
+
+    #[test]
+    fn one_file_reads_as_it_does_among_the_rest() {
+        let root = temp_repo();
+        for (name, text) in [("old.txt", "same\ncontent\nhere\n"), ("a[1].txt", "one\n")] {
+            std::fs::write(root.join(name), text).unwrap();
+        }
+        commit_all(&root, "init");
+        run(&root, &["mv", "old.txt", "new.txt"]);
+        std::fs::write(root.join("a[1].txt"), "two\n").unwrap();
+        std::fs::write(root.join("a1.txt"), "another\n").unwrap();
+
+        let source = ReviewSource::Uncommitted;
+        for diff in uncommitted(&root) {
+            let file = &diff.file;
+            let one = read_file(&root, source, &file.path, file.orig_path.as_deref());
+            assert_eq!(one, Ok(Some(diff)));
+        }
+        assert_eq!(read_file(&root, source, "gone.txt", None), Ok(None));
     }
 
     #[test]
     fn a_repo_with_no_commits_shows_everything_as_added() {
-        let root = temp_repo();
+        let root = scratch_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&root).unwrap();
+        run(&root, &["init", "-q", "-b", "main"]);
         std::fs::write(root.join("x.txt"), "x\n").unwrap();
-        git(&root, &["add", "x.txt"]).unwrap();
-        let diff = read_diff(&root, DiffSource::Uncommitted).unwrap().unwrap();
+        run(&root, &["add", "x.txt"]);
         assert_eq!(
-            names(&diff, &root),
-            [("x.txt".into(), FileChange::Added, Some(Staging::Staged))]
+            names(&uncommitted(&root)),
+            [("x.txt", FileChange::Added, Some(FileStaging::Staged))]
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -647,14 +652,10 @@ Binary files a/img.png and b/img.png differ
         let root = temp_repo();
         std::fs::write(root.join("old.txt"), "same\ncontent\nhere\n").unwrap();
         commit_all(&root, "init");
-        git(&root, &["mv", "old.txt", "new.txt"]).unwrap();
-        let diff = read_diff(&root, DiffSource::Uncommitted).unwrap().unwrap();
-        assert_eq!(diff.files.len(), 1);
-        assert_eq!(diff.files[0].change, FileChange::Renamed);
-        assert_eq!(
-            diff.files[0].orig_path.as_deref().map(|p| rel_of(&root, p)),
-            Some("old.txt".into())
-        );
-        let _ = std::fs::remove_dir_all(&root);
+        run(&root, &["mv", "old.txt", "new.txt"]);
+        let files = uncommitted(&root);
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].file.change, FileChange::Renamed);
+        assert_eq!(files[0].file.orig_path.as_deref(), Some("old.txt"));
     }
 }

@@ -4,6 +4,13 @@
 // scenarios' test checks).
 
 export const FILES: Readonly<Record<string, string>> = {
+  "package.json": `{
+  "name": "studio",
+  "version": "1.2.4",
+  "private": true,
+  "type": "module"
+}
+`,
   "src/components/Welcome.tsx": `interface WelcomeProps {
   onSetup: () => void;
   onTour: () => void;
@@ -38,6 +45,12 @@ export function Welcome({ onSetup, onTour }: WelcomeProps) {
 
 export function suggest(projects: Project[], query: string) {
   return projects.filter((p) => p.name.includes(query));
+}
+`,
+  "src/projects/sort.ts": `import type { Project } from "../projects";
+
+export function sortProjects(projects: Project[]) {
+  return projects.toSorted((a, b) => a.name.localeCompare(b.name));
 }
 `,
   "src/projects/Projects.tsx": `export function Projects({ projects }: ProjectsProps) {

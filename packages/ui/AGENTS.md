@@ -18,7 +18,7 @@ apps/desktop, apps/demo, apps/mobile   data, Tauri, stores; no markup
 **ui decides how things look and how the keyboard moves through them; the
 app decides where the data comes from.** A view's props are plain data
 (`@ai-leash/core` types) and callbacks. It reads nothing itself: no Tauri,
-no store, no React Query, no backend calls. Hooks in ui hold only UI state
+no store, no React Query, no backend calls, no `@ai-leash/client`. Hooks in ui hold only UI state
 (open/closed, focus, hover, drafts). A view you can't render from a fixture
 in a story isn't pure yet.
 
@@ -31,7 +31,7 @@ src/primitives/   the hand-written pieces Astryx has no component for, each
                   syntaxRoles: the editor's Lezer parsers and tag-to-role
                   map), HtmlPreview (+ htmlPreviewContext,
                   htmlPreviewDocument), UiBlock (+ uiBlockContext), Chart,
-                  MetaText, MeterBar, ProgressRing, ImageView, PdfView
+                  MetaText, MeterBar, MentionPill, ProgressRing, ImageView, PdfView
                   (+ pdfjs), MediaBar (+ zoom), json-viewer, Logo,
                   ErrorBoundary, useCopyToClipboard, and the list
                   primitives: RowList, TreeRows, ChipRows, useBoardGridFocus,
@@ -42,14 +42,22 @@ src/board/        a project's board: BoardView (toolbar, columns, swimlanes),
                   targets and the keyboard's drag); the dialogs it opens
                   (NewTaskDialog and TaskDetailsDialog on taskModal's frame,
                   StartTaskDialog, FinishTaskDialog, BoardSettingsDialog,
-                  EpicsDialog) and AgentFields, the agent rows in them;
+                  EpicsDialog, and CleanupDialog, which a thread's menu opens)
+                  and AgentFields, the agent rows in them; what
+                  the phone's board shares: EpicFilter, boardEpics (filter and
+                  lanes), columnMeta, cards, taskText (title and description
+                  fields);
                   boardFixture.ts is the stories' board
 src/composer/     the dock under a transcript ("Composer" below):
                   ComposerView and its drawers, menus and pickers,
                   checkout/ (CheckoutBar), the new-thread screen
                   (NewThreadHero, StartsWithRow)
 src/panels/       the side panel's tabs (SubAgentsPanel, ActionsPanel,
-                  FilesPanel, FileView, DiffPanel, HtmlPreviewPanel),
+                  FilesPanel (its rows in fileRows, for the phone too), FileView,
+                  DiffPanel, HtmlPreviewPanel, BrowserPanel with its
+                  PageView: a page's pictures, and the input over them,
+                  PageSizeMenu, and an agent's page's AgentLine and
+                  AgentMark),
                   TabStrip, RunningTree, the review drawer, the ACP Events
                   panel, usage cards, the top bar's split buttons and the
                   app's small dialogs. HostBox (TerminalBox, TabSlotBox)
@@ -63,8 +71,10 @@ src/host/         the UiHost context (decision 3 of the plan, "UiHost"
                   createStaticUiHost), UiHostProvider.tsx
 src/thread/       a thread's transcript and what sits around it ("Thread"
                   below): ThreadTranscript and its rows, ThreadBanners,
-                  the prompts, PlanView, QuoteSelection, ThreadPanel (the
-                  layout around the composer)
+                  the prompts (a question's: ElicitationPrompt, with
+                  QuestionOptions and OptionPreview; questionFixtures.ts is
+                  their stories' data), PlanView, QuoteSelection, ThreadPanel
+                  (the layout around the composer)
 src/nav/          the nav panel: NavPanel (projects, threads, Done, the icon
                   rail) and its rows ThreadRow, ProjectRow, BoardRow,
                   ThreadHoverCard, ProjectHoverCard; tones.ts holds the rows' text colours;
@@ -76,16 +86,49 @@ src/shell/        the window's frame: WorkspaceShell (slots: navPanel,
                   useNavPanelCollapse), and UiRoot, what an app renders
                   inside: host, ErrorBoundary, theme, toasts' layer
 src/mobile/       the phone app's screens (`apps/mobile`): ConnectScreen,
-                  ThreadsScreen, ComputersSheet, TakeoverScreen,
-                  MobileSettingsScreen, on
-                  MobileScreen's frame; ThreadLists (the nav panel for a
+                  ThreadsScreen, ComputersSheet, ThreadScreen (a transcript
+                  over its MessageBox, with UnderMessageBox, or what the thread waits for) and its
+                  sheets (ThreadToolsSheet, OptionsSheet with a page per
+                  setting, AttachSheet, QueueSheet, ReplySheet, ReviewSheet,
+                  LimitSheet, NoticeSheet), NewThreadScreen (the
+                  message first) and its ProjectSheet and CheckoutSheet (ThreadWorktrees
+                  opens it in a started thread, to move that),
+                  SearchSheet, FilterSheet; BoardScreen (a project's board, a column at a
+                  time: TouchTaskList, TouchTaskCard) and its sheets
+                  (TaskMenuSheet, StartTaskSheet, BoardFilterSheet, EpicsSheet,
+                  BoardToolsSheet), TaskScreen, NewTaskScreen, TaskFields and
+                  TaskAgent (what's set for a task, a row each); DiffScreen (what changed in a checkout, with
+                  comments: the Diff tab's DiffLines, with DiffNumbers and
+                  useLinePicker under TouchPromptsContext, and CommentSheets to write them); FilesScreen (a checkout's
+                  tree and search) and FileScreen (one file, with FileLines,
+                  Markdown, ImageView or PdfView); GitScreen (branches and worktrees; gitTool is
+                  its row in Tools, BranchForm makes one, also in CheckoutSheet);
+                  ActionsScreen (a checkout's Actions; ActionSheets has a row's
+                  menu and the form), TerminalsScreen, TerminalScreen (a shell,
+                  with TerminalKeys over the keyboard and TerminalSheets) and
+                  OutputScreen (what an Action or an agent's terminal says),
+                  each in an xterm the app makes, with actionsTool and
+                  terminalsTool their rows in Tools;
+                  ThreadActionsSheets (the menu of what can be
+                  done to a thread, for the list and ThreadScreen),
+                  ProjectActionsSheets (the same for a project's row) and
+                  useThreadDoneToast; MessageSheets are those both message boxes open;
+                  TakeoverScreen, MobileSettingsScreen (SettingsComputer: whose
+                  settings it shows; AndroidAccess, HomeLimits), on
+                  MobileScreen's frame ("Phone" below has what they're made
+                  of); UsageParts (context and limits, for a
+                  sheet); LimitsRow (the limits at the foot of Home) and its LimitsSheet; ThreadLists (the nav panel for a
                   finger), ThreadStatusIcon. Prompts and settings rows are the
                   desktop's; prompts are sized for a finger under
                   TouchPromptsContext (thread/promptContext.ts)
-src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher, and
-                  ThreadDragGhost, a scripted drag of a nav panel row
+src/testing/      `@ai-leash/ui/testing`: reading and writing the message box
+                  in tests, and happy-dom's setup for it
+src/demo/         the web demo's own chrome (`apps/demo`): SceneSwitcher,
+                  ThreadDragGhost, a scripted drag of a nav panel row, and
+                  DemoPhone, a phone on a made-up video feed
 src/styles/       the page CSS: page.css (Astryx's layers and CSS, the
-                  fonts, the font bridge, the diff rule) and app.css (that
+                  fonts, the font bridge, the few rules that reach
+                  inside an Astryx component) and app.css (that
                   plus an app window's page), which is `./app.css`
 src/vite.ts       the Vite plugins every consumer compiles ui with
 src/astryx-themes.ts  generated by `pnpm exec astryx theme add ai-leash
@@ -233,8 +276,9 @@ nothing from the list.
 `ThreadTranscript` draws a transcript from data alone: a `ThreadState`'s
 `entries` (`@ai-leash/core/transcript`), whether a turn runs (`sending`),
 and the user's `width` and `collapseFinishedTurns`. It groups the entries
-itself. `turnDurations` and `replyStartedAt` fall back to what the entries
-say; `useTurnDurations` also times turns that finish while on screen.
+itself, and names every row, fold and copy button by an entry's `id`, never
+its place in the list: older pages come in above (`older`), and what's on
+screen stays as it is.
 
 What its rows reach in the app around them is one prop, `surface`
 (`ThreadSurface`): looking up a thread they name (`ResolveThread`, a
@@ -262,9 +306,44 @@ menu is its own (`commands`), the `@` menu's matches are the app's
 (`mentions`), and it handles both menus' keys. Parts left out (`attachments`,
 `queue`, `toolbar`…) aren't there.
 
+The message box's text is `composer/messageField/`, shared with the phone's
+`MessageBox` through `ComposerInput`: a CodeMirror 6 field (not the file
+editor, which stays in `apps/desktop`) whose document is the plain message,
+drawing each mention token `resolveMention` knows as an atomic chip.
+`editor.ts` is the CodeMirror side, `MessageField.tsx` the React one. It isn't a
+`<textarea>`, so:
+
+- Code outside reads and writes it through `MessageFieldHandle`
+  (`selectionStart`, `setSelectionRange`, `setValue`, "select" events…), not a
+  DOM element.
+- Tests and play functions use `@ai-leash/ui/testing` (`messageText`,
+  `writeMessage`, `selectInMessage`…); there's no `value` to read. Under
+  happy-dom add `@ai-leash/ui/testing/happy-dom` to the setup files. What's
+  typed reaches the app a moment after the key, so `waitFor` it.
+- A chip's tooltip must stay out of the editor's DOM (`MentionPill`'s `into`):
+  CodeMirror reads anything else put in a line as typed text.
+- It carries `data-message-field`: the app's shortcuts treat every other
+  `.cm-editor` as the code editor.
+
 `ThreadPanel` (in `thread`) puts it under a `ThreadTranscript`;
 `useComposerInset` tells the transcript how much room to leave. `thread`
 never imports `composer`.
+
+## Phone
+
+`docs/design-guide.md`, "On the phone", has the sizes and rules. A phone view is made of:
+
+- `MobileScreen` (the top bar, the body and a footer), `PhoneSheet` with `SheetForm` for what
+  isn't rows, and `PhoneRows.tsx`: `PhoneRows`, `RadioRows`, `SwitchRow`, `PhoneSection`,
+  `PhoneNote`, `PhoneDivider`. `phoneRow` (`phoneRowStyles.ts`) makes an `Item` of a list of your
+  own such a row.
+- `phone.stylex.ts` for sizes the theme has no token for. The rest is `phoneTheme`, which the
+  app and the stories of `src/mobile` give `UiRoot`.
+- A sheet's name is in the screen's `sheet` prop and changes through `OnSheetChange`: the app
+  has each as a step in its history. A page of a sheet is a name of its own.
+- What a shared view does differently for a finger goes by `TouchPromptsContext`
+  (`thread/promptContext.ts`), never by the screen's width: the desktop mustn't change.
+- A closed sheet keeps what was in it, so a test looks inside `dialog[open]`.
 
 ## UiHost
 

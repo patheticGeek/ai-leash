@@ -1,11 +1,15 @@
 import {
   type InlineMention,
+  type InlineTabMention,
   type InlineThreadMention,
+  isInlineTabMention,
   isInlineThreadMention,
   leadingCommand,
   splitInlineMentions,
+  tabMentionsOf,
 } from "@ai-leash/core/text";
 import {
+  type AgentSwitch,
   agentSwitchLabel,
   isOutgoingMessage,
   isSubAgentMessage,
@@ -15,18 +19,17 @@ import {
   modelFigure,
   modelName,
   type PanelEntry,
+  type TurnFigures,
   turnFigures,
 } from "@ai-leash/core/transcript";
-import type {
-  AgentSwitchEvent,
-  Attachment,
-  TurnReport,
-} from "@ai-leash/core/types";
+import type { Attachment, TurnReport } from "@ai-leash/core/types";
 import { ChatMessageBubble, ChatToolCalls } from "@astryxdesign/core/Chat";
+import { VStack } from "@astryxdesign/core/VStack";
 import { memo, useContext } from "react";
 import {
   Markdown,
   MentionBadgeContext,
+  TabMentionBadgeContext,
   ThreadMentionBadgeContext,
   ThreadMentionTokenContext,
 } from "../primitives";
@@ -41,8 +44,10 @@ import {
 } from "./Outgoing";
 import SubAgentResult from "./SubAgentResult";
 import SystemNotice from "./SystemNotice";
+import TabMentionChip from "./TabMentionChip";
 import TerminalExit from "./TerminalExit";
 import { ThreadMentionById } from "./ThreadMentionChip";
+import TouchMessageFooter from "./TouchMessageFooter";
 import { ThreadCommandsContext } from "./threadCommandsContext";
 import { ThreadSurfaceContext } from "./threadSurface";
 import { toolCallFor } from "./toolCalls";
@@ -51,24 +56,25 @@ import { transcriptToolRows } from "./useTranscriptKeys";
 
 export interface ThreadEntryProps {
   entry: PanelEntry;
-  /** Its index in `entries` (a stable key for its tool-call row). */
-  index: number;
   isLast: boolean;
   sending: boolean;
   copied: boolean;
-  // Shared by every row (it gets the row's own text and index), so it can
+  // Shared by every row (it gets the row's own text and id), so it can
   // stay one stable function and a row only re-renders when it changes.
-  onCopy: (text: string, index: number) => void;
+  onCopy: (text: string, id: string) => void;
   onRetry: () => void;
-  turnDuration: number | undefined;
+  /** The same, where something else says it already. */
+  workedFor?: number;
   /** The turn's figures, when this reply's footer is where they show. */
-  report: TurnReport | undefined;
+  turn: TurnFigures | undefined;
   showFooter: boolean;
   // Whether the last reply's footer may show a Retry button at all — false
   // when the backend can't re-run a turn (`caps.retry`, e.g. an ACP agent)
   // or the transcript has no "send this again" of its own (a sub-agent's),
   // where the button would be a dead control.
   allowRetry: boolean;
+  /** Opens or folds an agent switch's handoff note whenever it changes. */
+  isHandoffOpen?: boolean;
 }
 
 // A compaction (the agent's own, or "/compact"): a divider across the
@@ -86,12 +92,19 @@ function CompactionRow({ summary }: { summary: string | undefined }) {
 // while it's being written, that the previous agent is writing the new one
 // a handoff note; once written, Show opens the note the new agent got. A
 // failed one says why on hover.
-function AgentSwitchRow({ change }: { change: AgentSwitchEvent }) {
+function AgentSwitchRow({
+  change,
+  isOpen,
+}: {
+  change: AgentSwitch;
+  isOpen: boolean | undefined;
+}) {
   return (
     <SystemNotice
       variant="divider"
       label={agentSwitchLabel(change)}
       labelTooltip={change.error}
+      isOpen={isOpen}
     >
       {change.note ? <Markdown content={change.note} /> : undefined}
     </SystemNotice>
@@ -108,9 +121,15 @@ function footerModel(report: TurnReport | undefined) {
 
 // A message's files, opened by the transcript's surface.
 function EntryAttachments({ attachments }: { attachments: Attachment[] }) {
-  const { onOpenAttachment } = useContext(ThreadSurfaceContext);
+  const { onOpenAttachment, loadImage, onViewImages } =
+    useContext(ThreadSurfaceContext);
   return (
-    <AttachmentChips attachments={attachments} onOpenFile={onOpenAttachment} />
+    <AttachmentChips
+      attachments={attachments}
+      onOpenFile={onOpenAttachment}
+      loadImage={loadImage}
+      onViewImages={onViewImages}
+    />
   );
 }
 
@@ -122,22 +141,32 @@ function renderThreadMentionBadge(ref: InlineThreadMention) {
   return <ThreadMentionById id={ref.thread} isInline />;
 }
 
-// The mentions and thread mentions a user message's text doesn't tag
-// outside code (where `Markdown` draws them as inline badges), for the chip
-// row under it.
-function notInline(content: string, mentions: string[], threads: string[]) {
+function renderTabMentionBadge(mention: InlineTabMention) {
+  return <TabMentionChip mention={mention} isInline />;
+}
+
+// The mentions a user message's text doesn't tag outside code (where
+// `Markdown` draws them as inline badges), for the chip row under it.
+function notInline(
+  content: string,
+  mentions: string[],
+  threads: string[],
+  tabs: InlineTabMention[],
+) {
   const prose = content
     .replace(/(`{3,})[\s\S]*?\1/g, "")
     .replace(/`[^`\n]*`/g, "");
   const inline = new Set<string>();
-  for (const part of splitInlineMentions(prose, mentions, threads)) {
+  for (const part of splitInlineMentions(prose, mentions, threads, tabs)) {
     if (typeof part === "string") continue;
-    inline.add(isInlineThreadMention(part) ? part.thread : part.path);
+    if (isInlineTabMention(part)) inline.add(`${part.tab}:${part.handle}`);
+    else inline.add(isInlineThreadMention(part) ? part.thread : part.path);
   }
   // Lines from wherever else the text tagged it (inside code, say).
   const tagged = new Map<string, InlineMention>();
   for (const part of splitInlineMentions(content, mentions)) {
     if (typeof part === "string" || isInlineThreadMention(part)) continue;
+    if (isInlineTabMention(part)) continue;
     if (!tagged.has(part.path)) tagged.set(part.path, part);
   }
   return {
@@ -145,6 +174,7 @@ function notInline(content: string, mentions: string[], threads: string[]) {
       .filter((p) => !inline.has(p))
       .map((path) => tagged.get(path) ?? { path }),
     threads: threads.filter((id) => !inline.has(id)),
+    tabs: tabs.filter((t) => !inline.has(`${t.tab}:${t.handle}`)),
   };
 }
 
@@ -160,33 +190,34 @@ function notInline(content: string, mentions: string[], threads: string[]) {
 // lone thinking/tool entry is a one-row `ChatToolCalls` (runs of them go
 // through `ActivityGroup`). A sub-agent's transcript is the same,
 // with `allowRetry` off. `memo`'d: while a reply streams
-// only the entry it grows gets a new object (`threadEntries.ts`), so every
+// only the entry it grows gets a new object (`threadState.ts`), so every
 // other row skips the re-render, given the stable props `ThreadTranscript`
 // passes.
 function ThreadEntry({
   entry,
-  index,
   isLast,
   sending,
   copied,
   onCopy,
   onRetry,
-  turnDuration,
-  report,
+  turn,
+  workedFor,
   showFooter,
   allowRetry,
+  isHandoffOpen,
 }: ThreadEntryProps) {
   // The thread's commands: a user message that opens with one shows it
   // highlighted (`leadingCommand`).
   const commands = useContext(ThreadCommandsContext);
+  const { onOpenReply } = useContext(ThreadSurfaceContext);
   if (entry.kind === "compaction") {
     return <CompactionRow summary={entry.summary} />;
   }
   if (entry.kind === "agent_switch") {
-    return <AgentSwitchRow change={entry.change} />;
+    return <AgentSwitchRow change={entry.change} isOpen={isHandoffOpen} />;
   }
 
-  if (entry.kind === "note" && entry.notice) {
+  if (entry.kind === "note" && entry.notice && entry.notice !== "unknown") {
     return (
       <FollowEventRow
         notice={entry.notice}
@@ -199,10 +230,10 @@ function ThreadEntry({
   if (entry.kind === "note") {
     return (
       <InterThreadMessage
+        id={entry.id}
         kind="note"
         from={entry.from}
         content={entry.content}
-        time={entry.time}
       />
     );
   }
@@ -210,55 +241,89 @@ function ThreadEntry({
   if (entry.kind === "text" && entry.role === "user" && entry.from) {
     return (
       <InterThreadMessage
+        id={entry.id}
         kind="message"
         from={entry.from}
         content={entry.content}
-        time={entry.time}
       />
     );
   }
 
   if (entry.kind === "text") {
     const isUser = entry.role === "user";
-    const footer = showFooter ? (
+    const canRetry = !isUser && !sending && isLast && allowRetry;
+    const model = isUser ? undefined : footerModel(turn?.report);
+    const figures = isUser ? [] : turnFigures(turn?.report);
+    const footer = !showFooter ? undefined : onOpenReply ? (
+      <TouchMessageFooter
+        time={entry.time}
+        model={model?.name}
+        copied={copied}
+        onCopy={() => onCopy(entry.content, entry.id)}
+        onOpen={
+          isUser
+            ? undefined
+            : () =>
+                onOpenReply({
+                  text: entry.content,
+                  time: entry.time,
+                  model: model?.detail,
+                  workedFor,
+                  report: turn?.report,
+                  canRetry,
+                })
+        }
+      />
+    ) : (
       <MessageFooter
         time={entry.time}
         copied={copied}
-        onCopy={() => onCopy(entry.content, index)}
-        showRetry={!isUser && !sending && isLast && allowRetry}
+        onCopy={() => onCopy(entry.content, entry.id)}
+        showRetry={canRetry}
         onRetry={onRetry}
-        turnDuration={isUser ? undefined : turnDuration}
-        figures={isUser ? [] : turnFigures(report)}
-        model={isUser ? undefined : footerModel(report)}
+        turnDuration={isUser ? undefined : turn?.seconds}
+        figures={figures}
+        model={model}
         isInset={!isUser}
       />
-    ) : undefined;
+    );
     if (isUser) {
+      const tabs = tabMentionsOf(entry.terminals, entry.browsers);
       const chips =
-        entry.mentions || entry.threads
-          ? notInline(entry.content, entry.mentions ?? [], entry.threads ?? [])
+        entry.mentions || entry.threads || tabs.length > 0
+          ? notInline(
+              entry.content,
+              entry.mentions ?? [],
+              entry.threads ?? [],
+              tabs,
+            )
           : null;
       return (
         <ChatMessageBubble metadata={footer}>
           <MentionBadgeContext.Provider value={renderMentionBadge}>
-            <ThreadMentionBadgeContext.Provider
-              value={renderThreadMentionBadge}
-            >
-              {/* Only the threads its trailer lists are chips (`threads`); a
-                  token typed for anything else stays text. */}
-              <ThreadMentionTokenContext.Provider value={null}>
-                <Markdown
-                  content={entry.content}
-                  mentions={entry.mentions}
-                  threads={entry.threads}
-                  command={leadingCommand(entry.content, commands) ?? undefined}
-                />
-              </ThreadMentionTokenContext.Provider>
-            </ThreadMentionBadgeContext.Provider>
+            <TabMentionBadgeContext.Provider value={renderTabMentionBadge}>
+              <ThreadMentionBadgeContext.Provider
+                value={renderThreadMentionBadge}
+              >
+                {/* Only the threads its trailer lists are chips (`threads`); a
+                    token typed for anything else stays text. */}
+                <ThreadMentionTokenContext.Provider value={null}>
+                  <Markdown
+                    content={entry.content}
+                    mentions={entry.mentions}
+                    threads={entry.threads}
+                    tabs={tabs}
+                    command={
+                      leadingCommand(entry.content, commands) ?? undefined
+                    }
+                  />
+                </ThreadMentionTokenContext.Provider>
+              </ThreadMentionBadgeContext.Provider>
+            </TabMentionBadgeContext.Provider>
           </MentionBadgeContext.Provider>
-          {chips && chips.mentions.length + chips.threads.length > 0 && (
-            <MentionChips mentions={chips.mentions} threads={chips.threads} />
-          )}
+          {chips &&
+            chips.mentions.length + chips.threads.length + chips.tabs.length >
+              0 && <MentionChips {...chips} />}
           {entry.attachments && entry.attachments.length > 0 && (
             <EntryAttachments attachments={entry.attachments} />
           )}
@@ -266,7 +331,8 @@ function ThreadEntry({
       );
     }
     return (
-      <>
+      // The footer belongs to its reply: closer than the turn's parts are.
+      <VStack gap={1} align="start" width="100%">
         <ChatMessageBubble variant="ghost" width="100%">
           {entry.content && (
             <Markdown content={entry.content} isStreaming={sending && isLast} />
@@ -277,7 +343,7 @@ function ThreadEntry({
           )}
         </ChatMessageBubble>
         {footer}
-      </>
+      </VStack>
     );
   }
 
@@ -301,12 +367,12 @@ function ThreadEntry({
     return <SpawnedSubAgents entry={entry} />;
   }
 
-  const call = toolCallFor(entry, index, isLast);
+  const call = toolCallFor(entry);
   return call ? (
     <ChatToolCalls
       {...transcriptToolRows}
       calls={[call]}
-      xstyle={[turnInset.inset, turnInset.fullWidth]}
+      xstyle={[turnInset.inset, turnInset.fullWidth, turnInset.row]}
     />
   ) : null;
 }

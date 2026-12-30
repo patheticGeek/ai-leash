@@ -2,12 +2,17 @@ use super::{paginate_lines, truncate, DEFAULT_READ_LIMIT};
 use crate::acp::AcpBackend;
 use crate::app_context::AppContext;
 use crate::backend::{Backend, BackgroundResult, NativeBackend};
+use crate::commands::ThreadRootInfo;
 use crate::db;
 use crate::provider::EFFORT_LEVELS;
 use crate::state::{AcpAgentCatalogEntry, AppState};
+use crate::thread::worktree::{self, Place, Worktrees};
+use crate::thread::{self, list::sub_agents_changed};
 use crate::tools::{level_of, map_level, set_level, PermissionLevel};
+use ai_leash_protocol::transcript::ItemId;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -26,7 +31,8 @@ pub(crate) fn spawn_sub_agent_def() -> Value {
                         "type": "object",
                         "properties": {
                             "description": { "type": "string", "description": "Short (3-6 word) label for this job, shown to the user" },
-                            "prompt": { "type": "string", "description": "Full, self-contained instructions for the sub-agent" }
+                            "prompt": { "type": "string", "description": "Full, self-contained instructions for the sub-agent" },
+                            "worktree": { "type": "string", "description": "Optional: the git worktree of this project it works in, by its path, its folder's name or its branch; \"main checkout\" for the project's own folder. It has to exist: `git worktree add` makes one, which is then yours to clean up. Omit for the checkout you're in now. It stays there, also when you continue it later." }
                         },
                         "required": ["description", "prompt"]
                     }
@@ -58,7 +64,7 @@ pub(crate) fn message_sub_agent_def() -> Value {
 pub(crate) fn list_sub_agents_def() -> Value {
     json!({
         "name": "list_sub_agents",
-        "description": "List the sub-agents you've spawned via spawn_sub_agent, most recent first, each with its status: running, done, or error (it failed, or was interrupted because the app quit while it ran; message_sub_agent continues either). Use this to check progress, or to find the id to pass to read_sub_agent or message_sub_agent.",
+        "description": "List the sub-agents you've spawned via spawn_sub_agent, most recent first, each with its status: running, done, or error (it failed, or was interrupted because the app quit while it ran; message_sub_agent continues either), and the worktree it works in when that isn't yours. Use this to check progress, or to find the id to pass to read_sub_agent or message_sub_agent.",
         "parameters": { "type": "object", "properties": {}, "required": [] }
     })
 }
@@ -340,8 +346,12 @@ pub(super) fn spawn_sub_agent(
     };
     let saved = serde_json::to_string(&saved).map_err(|e| e.to_string())?;
 
+    let root = crate::commands::get_thread_root(state, thread_id)?;
+    // All of them, before any starts.
+    let checkouts = checkouts(&root, jobs)?;
+
     let mut specs = Vec::with_capacity(jobs.len());
-    for t in jobs {
+    for (t, checkout) in jobs.iter().zip(checkouts) {
         // Small/local models calling this schema sometimes reach for
         // familiar chat-message field names (`content`/`text`/`role`)
         // instead of `prompt`/`description` — accept the common
@@ -391,33 +401,28 @@ pub(super) fn spawn_sub_agent(
             display_effort.as_deref(),
         );
         db::save_sub_agent_runtime(&state.db, &sub_thread_id, &saved);
-        emit_agent_lifecycle(ctx, &sub_thread_id, thread_id, "running");
-        let _ = ctx.emit(
-            &format!("thread://{thread_id}/sub_agent_start"),
-            json!({
-                "callId": call_id,
-                "subThreadId": sub_thread_id,
-                "description": description,
-                "prompt": prompt,
-                "model": display_model,
-                "effort": display_effort,
-            }),
-        );
+        if let Some(folder) = checkout {
+            db::set_sub_agent_checkout(&state.db, &sub_thread_id, &folder.to_string_lossy());
+        }
+        sub_agents_changed(state, thread_id);
+        // The transcript shows it on the call that started it. An external
+        // agent doesn't say which call that is: see `link_spawned`.
+        let call = call_id.and_then(|id| db::find_call(&state.db, thread_id, id));
+        if let Some(call) = call {
+            db::set_started_by(&state.db, &sub_thread_id, call);
+            thread::live::item_saved(state, thread_id, call);
+        }
         specs.push((description, prompt, sub_thread_id, link));
     }
 
     // Every sub-agent runs fully detached (`run_in_background`) — this call
     // never waits on any of them.
-    let count = specs.len();
-    let labels: Vec<String> = specs
-        .iter()
-        .map(|(d, _, id, _)| {
-            format!(
-                "\"{d}\" (sub_agent \"{}\")",
-                crate::board::messaging::handle(id)
-            )
-        })
-        .collect();
+    let mut result = spawned(specs.iter().map(|(d, _, id, _)| (d.as_str(), id.as_str())));
+    for (description, _, id, _) in &specs {
+        if let Some(place) = works_elsewhere(state, thread_id, id) {
+            result.push_str(&format!("\n\"{description}\" works in {place}."));
+        }
+    }
 
     for (description, prompt, sub_thread_id, link) in specs {
         let runtime = SubAgentRuntime {
@@ -440,10 +445,83 @@ pub(super) fn spawn_sub_agent(
         );
     }
 
-    Ok(format!(
-        "Spawned {count} sub-agent(s): {}. Results will be appended to this thread as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait. To follow one up later, pass its sub_agent to message_sub_agent.",
+    Ok(result)
+}
+
+/// The folder each job is to work in: the one it names, or `root`'s own. `None`
+/// outside a project, where there's only one.
+fn checkouts(root: &ThreadRootInfo, jobs: &[Value]) -> Result<Vec<Option<PathBuf>>, String> {
+    if root.project_root.as_os_str().is_empty() {
+        let is_named = jobs.iter().any(|job| job.get("worktree").is_some());
+        return match is_named {
+            true => Err(super::needs_project("worktrees")),
+            false => Ok(vec![None; jobs.len()]),
+        };
+    }
+    let mut worktrees = None;
+    let checkout = |job: &Value| {
+        let wanted = job.get("worktree").and_then(Value::as_str);
+        let Some(wanted) = wanted.filter(|name| !name.trim().is_empty()) else {
+            return Ok(Some(root.cwd.clone()));
+        };
+        if worktrees.is_none() {
+            worktrees = Some(Worktrees::of(&root.project_root)?);
+        }
+        let found = worktrees.as_ref().map(|all| all.find(wanted));
+        match found.transpose() {
+            Ok(place) => {
+                let place = place.as_ref().and_then(Place::worktree);
+                Ok(Some(place.unwrap_or(&root.project_root).to_path_buf()))
+            }
+            Err(why) => Err(format!(
+                "{why} Nothing was spawned. Make it first with `git worktree add`; it's then yours to clean up."
+            )),
+        }
+    };
+    jobs.iter().map(checkout).collect()
+}
+
+/// Where sub-agent `id` works, when that isn't where its owner does.
+fn works_elsewhere(state: &AppState, owner_id: &str, id: &str) -> Option<String> {
+    let checkout = db::thread_worktree(&state.db, id);
+    let place = worktree::elsewhere(state, owner_id, checkout.as_deref())?;
+    let on = place.branch.map(|branch| format!(" on branch `{branch}`"));
+    let which = if place.is_primary {
+        "the main checkout, "
+    } else {
+        ""
+    };
+    Some(format!("{which}`{}`{}", place.path, on.unwrap_or_default()))
+}
+
+/// In every result of `spawn_sub_agent`, before the sub-agents it started.
+const SPAWNED: &str = " sub-agent(s): ";
+
+/// What `spawn_sub_agent` returns, for these sub-agents (description, id).
+pub(crate) fn spawned<'a>(sub_agents: impl Iterator<Item = (&'a str, &'a str)>) -> String {
+    let labels = Vec::from_iter(sub_agents.map(|(description, id)| {
+        let handle = crate::board::messaging::handle(id);
+        format!("\"{description}\" (sub_agent \"{handle}\")")
+    }));
+    format!(
+        "Spawned {}{SPAWNED}{}. Results will be appended to this thread as each finishes — no need to call list_sub_agents or read_sub_agent to check, just continue or stop here and wait. To follow one up later, pass its sub_agent to message_sub_agent.",
+        labels.len(),
         labels.join(", ")
-    ))
+    )
+}
+
+/// Records which sub-agents an external agent's `call` started, before its
+/// `result` is saved. The agent reaches `spawn_sub_agent` over the bridge,
+/// which isn't told the call's id, but the result names the sub-agents.
+pub(crate) fn link_spawned(state: &AppState, thread_id: &str, call: ItemId, result: &str) {
+    if !result.contains(SPAWNED) {
+        return;
+    }
+    for id in db::unlinked_sub_agents(&state.db, thread_id) {
+        if result.contains(crate::board::messaging::handle(&id)) {
+            db::set_started_by(&state.db, &id, call);
+        }
+    }
 }
 
 /// What a sub-agent runs on, and the backend of the parent its results go
@@ -459,9 +537,8 @@ pub struct SubAgentRuntime {
 /// What a sub-agent runs on, saved as JSON on its thread row
 /// (`threads.sub_agent_runtime`) when it's spawned, so
 /// `sub_agent_runtime` can rebuild it after the app restarts. Its checkout
-/// isn't in here: a sub-agent always works in its parent's
-/// (`commands::get_thread_root`), and the parent's own backend is
-/// rebuilt from the parent's row.
+/// isn't in here but on the row itself (`db::set_sub_agent_checkout`), and the
+/// parent's own backend is rebuilt from the parent's row.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SavedRuntime {
@@ -477,6 +554,13 @@ pub(crate) struct SavedRuntime {
     mode: Option<String>,
     /// AI Leash's own level for it (`PermissionLevel::id`).
     permission_level: String,
+}
+
+/// The registry id of the agent sub-agent `id` runs on, if it was saved.
+pub(crate) fn sub_agent_backend_id(db: &db::Db, id: &str) -> Option<String> {
+    let json = db::get_sub_agent_runtime(db, id)?;
+    let saved: SavedRuntime = serde_json::from_str(&json).ok()?;
+    Some(saved.backend_id)
 }
 
 /// Sub-agent `id`'s runtime: the one this run made (`sub_agent_backends`),
@@ -512,7 +596,7 @@ fn rebuild_runtime(state: &AppState, id: &str) -> Result<SubAgentRuntime, String
     let parent_row = db::sub_agent_parent(&state.db, id)
         .and_then(|parent| db::get_thread(&state.db, &parent))
         .ok_or_else(|| format!("Sub-agent {id}'s thread no longer exists."))?;
-    let (parent, _) = crate::board::messaging::row_backend(state, &parent_row).map_err(|why| {
+    let parent = crate::board::messaging::row_backend(state, &parent_row).map_err(|why| {
         format!("Sub-agent {id} can't be continued: its thread's own agent can't run. {why}")
     })?;
     // Its result is added to the parent's history when it comes back; a
@@ -575,14 +659,12 @@ pub fn interrupt_orphaned_sub_agents(state: &AppState) {
             continue;
         };
         let result = interrupted_result(&sub.id);
-        let (_, call, output) = crate::thread::background_result_messages(
+        let call = thread::background_result_call(
             "sub_agent_result",
             json!({ "sub_thread_id": sub.id, "description": sub.description }),
-            &result,
         );
-        for message in [call, output] {
-            db::save_message(&state.db, &parent.id, &parent.project_root, &message);
-        }
+        let call = thread::push_call(state, &parent.id, call);
+        thread::push_result(state, &parent.id, call, result.clone());
         crate::board::messaging::note_for_acp_agent(
             state,
             &parent,
@@ -599,7 +681,7 @@ pub fn interrupt_orphaned_sub_agents(state: &AppState) {
 /// to `owner_thread_id`, which reacts with a new turn nobody typed (see
 /// `Backend::deliver_background_result`). It gets its own fresh cancel
 /// flag rather than sharing the parent's, so the Sub-agents tab's Stop
-/// (`cancel_prompt`) can target it alone. `link` ties it to its parent
+/// (`threads.stop`) can target it alone. `link` ties it to its parent
 /// until the turn ends.
 fn run_in_background(
     ctx: &AppContext,
@@ -631,16 +713,7 @@ fn run_in_background(
             Err(e) => ("error", format!("Error: {e}")),
         };
         db::record_sub_agent_finished(&state.db, &sub_thread_id, status);
-        emit_agent_lifecycle(
-            &task_ctx,
-            &sub_thread_id,
-            &thread_id,
-            if status == "error" {
-                "failed"
-            } else {
-                "stopped"
-            },
-        );
+        sub_agents_changed(state, &thread_id);
         // Nothing below resolves this sub-agent's root anymore — only the
         // parent's, which is handed the result next.
         drop(link);
@@ -722,7 +795,7 @@ pub(super) fn message_sub_agent(
 
     let link = crate::commands::SubAgentLink::new(state, thread_id, given);
     db::record_sub_agent_resumed(&state.db, given);
-    emit_agent_lifecycle(ctx, given, thread_id, "running");
+    sub_agents_changed(state, thread_id);
     run_in_background(
         ctx,
         thread_id,
@@ -732,26 +805,17 @@ pub(super) fn message_sub_agent(
         runtime,
         link,
     );
+    let folder = db::thread_worktree(&state.db, given);
+    let place = match works_elsewhere(state, thread_id, given) {
+        Some(place) => format!(" It works in {place}, as before."),
+        None if folder.is_some_and(|path| !Path::new(&path).is_dir()) => {
+            " The worktree it was in is gone, so it works in yours now.".into()
+        }
+        None => String::new(),
+    };
     Ok(format!(
-        "Sent to sub-agent \"{description}\" ({given}). It carries on with its earlier context; its reply comes back to this thread on its own when it finishes."
+        "Sent to sub-agent \"{description}\" ({given}). It carries on with its earlier context; its reply comes back to this thread on its own when it finishes.{place}"
     ))
-}
-
-/// Tells the frontend a sub-agent's `lifecycle` changed — one global event
-/// with ids in the payload (see `src/data/subAgents.ts`'s listener, which
-/// refetches `ownerId`'s sub-agent list), rather than per-sub-agent
-/// `thread://{id}/done`/`error` listeners the frontend can only register after
-/// `sub_agent_start` arrives, and so can miss for a sub-agent that finishes
-/// near-instantly.
-fn emit_agent_lifecycle(ctx: &AppContext, thread_id: &str, owner_id: &str, lifecycle: &str) {
-    let _ = ctx.emit(
-        "sub_agent://lifecycle",
-        json!({
-            "threadId": thread_id,
-            "ownerId": owner_id,
-            "lifecycle": lifecycle,
-        }),
-    );
 }
 
 pub(super) async fn list_agent_options(
@@ -852,7 +916,12 @@ pub(super) fn list_sub_agents(state: &AppState, thread_id: &str) -> Result<Strin
                 Some(f) => format!("finished (took {}s)", (f - s.started_at).max(0)),
                 None => "running".to_string(),
             };
-            format!("{} [{}] {} — \"{}\"", s.id, s.status, timing, s.description)
+            let place = works_elsewhere(state, thread_id, &s.id);
+            let place = place.map_or(String::new(), |place| format!(", in {place}"));
+            format!(
+                "{} [{}] {} — \"{}\"{place}",
+                s.id, s.status, timing, s.description
+            )
         })
         .collect();
     Ok(truncate(lines.join("\n")))
@@ -870,7 +939,12 @@ pub(super) fn read_sub_agent(
         )
     })?;
     let messages = db::load_messages(&state.db, given);
-    let mut transcript = format!("Status: {}\n\nPrompt:\n{}\n", meta.status, meta.prompt);
+    let place = works_elsewhere(state, thread_id, given);
+    let place = place.unwrap_or_else(|| "this thread's checkout".into());
+    let mut transcript = format!(
+        "Status: {}\nWorks in: {place}\n\nPrompt:\n{}\n",
+        meta.status, meta.prompt
+    );
     for (i, m) in messages.iter().enumerate() {
         if i == 0 && m.role == "user" {
             continue; // already shown as "Prompt" above
@@ -933,6 +1007,72 @@ fn mapped_option(payload: &Value, (index, count): (usize, usize)) -> Option<Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A backend whose tasks finish at once, with nothing said.
+    struct IdleBackend;
+
+    impl Backend for IdleBackend {
+        fn capabilities(&self) -> crate::backend::Capabilities {
+            unreachable!()
+        }
+        fn native(&self) -> &NativeBackend {
+            unreachable!()
+        }
+        fn send<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: String,
+            _: Vec<crate::attachments::Attachment>,
+            _: &'a [String],
+        ) -> crate::backend::BoxFuture<'a, Result<(), String>> {
+            unreachable!()
+        }
+        fn continue_turn<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: String,
+        ) -> crate::backend::BoxFuture<'a, Result<(), String>> {
+            unreachable!()
+        }
+        fn run_task<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: &'a str,
+            _: &'a str,
+            _: &'a Arc<AtomicBool>,
+        ) -> crate::backend::BoxFuture<'a, Result<String, String>> {
+            Box::pin(async { Ok(String::new()) })
+        }
+        fn deliver_background_result<'a>(
+            &'a self,
+            _: &'a AppContext,
+            _: &'a str,
+            _: BackgroundResult,
+        ) -> crate::backend::BoxFuture<'a, ()> {
+            Box::pin(async {})
+        }
+    }
+
+    #[test]
+    fn a_running_sub_agent_takes_no_follow_up() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        db::record_sub_agent_started(&state.db, "sub", "owner", "do it", "", None);
+        state.sub_agent_backends.lock().unwrap().insert(
+            "sub".into(),
+            SubAgentRuntime {
+                backend: Arc::new(IdleBackend),
+                parent: Arc::new(IdleBackend),
+            },
+        );
+        let args = json!({ "sub_agent": "sub", "message": " And the tests? " });
+        assert!(message_sub_agent(&t.ctx, "owner", &args).is_err());
+        db::record_sub_agent_finished(&state.db, "sub", "done");
+        message_sub_agent(&t.ctx, "owner", &args).unwrap();
+    }
 
     #[test]
     fn accepts_supported_effort_levels() {
@@ -1106,8 +1246,6 @@ mod tests {
             enabled: true,
             native_settings: NativeSettings::default(),
             kind,
-            builtin: false,
-            unavailable: None,
         }
     }
 
@@ -1280,5 +1418,111 @@ mod tests {
             prompt.contains("[Sub-agent \"task\" interrupted (id sub;"),
             "{prompt}"
         );
+    }
+
+    /// It's told where to work, stays there while its owner moves on, and is
+    /// continued there after a restart.
+    #[tokio::test]
+    async fn a_sub_agent_keeps_the_worktree_it_was_started_in() {
+        use crate::app_context::tests::test_context;
+        use crate::provider::ProviderConfig;
+        use crate::test_support::temp_repo;
+        use crate::thread::composer::tests::wait_until;
+        use crate::thread::live::tests::{call_with, model, text};
+        use crate::thread_context::{BackendKind as Caller, ThreadContext};
+        use crate::tools::switch_worktree::switch_worktree;
+
+        let t = test_context();
+        let (ctx, state, db) = (&t.ctx, &t.ctx.state, t.ctx.db());
+        let root = temp_repo();
+        let path = root.to_str().unwrap();
+        assert!(db::create_thread(db, "t", path, None));
+        let make = |branch| crate::git::create_task_worktree(&root, branch).unwrap();
+        let (login, other) = (make("fix/login"), make("other"));
+
+        let write = |name: &str| {
+            let args = json!({ "path": name, "content": "x" });
+            (200, vec![call_with("write_file", args)])
+        };
+        let say = |what: &str| (200, vec![text(what)]);
+        // The owner answers each result with a turn of its own.
+        let native = model(vec![
+            write("one.txt"),
+            say("One"),
+            say("Seen"),
+            write("two.txt"),
+            say("Two"),
+            say("Seen"),
+        ])
+        .await;
+        let ProviderConfig::OpenAiCompatible { base_url, .. } = &native.provider else {
+            unreachable!()
+        };
+        let kind = BackendKind::OpenAiCompatible {
+            base_url: base_url.clone(),
+            api_key: String::new(),
+            api_key_saved: false,
+            model: "m".into(),
+        };
+        state.backends.lock().unwrap().backends = vec![backend("b", kind)];
+        db::set_thread_backend(db, "t", path, "b", Some("m"), None, None);
+        let level = PermissionLevel::FullAccess;
+        db::set_thread_permission_mode(db, "t", path, level.id());
+        set_level(state, "t", level);
+
+        let job =
+            |worktree: &str| json!({ "description": "d", "prompt": "p", "worktree": worktree });
+        let parent: Arc<dyn Backend> = Arc::new(native.clone());
+        let spawn =
+            |jobs: Value| spawn_sub_agent(ctx, "t", None, &parent, &json!({ "jobs": jobs }));
+        let none = || db::list_sub_agents_for_parent(db, "t", 9).is_empty();
+        let why = spawn(json!([job("fix/login"), job("gone")])).unwrap_err();
+        assert!(why.contains("Nothing was spawned") && none(), "{why}");
+
+        let said = spawn(json!([job("fix/login")])).unwrap();
+        let place = format!("works in `{}` on branch `fix/login`", login.display());
+        assert!(said.contains(&place), "{said}");
+        let id = db::list_sub_agents_for_parent(db, "t", 9)[0].id.clone();
+        let row = || crate::thread::list::sub_agent(state, db::get_sub_agent(db, &id).unwrap());
+        let is_over = |results: usize| {
+            let owner = db::load_messages(db, "t");
+            let seen = owner.iter().filter(|m| m.content == "Seen").count();
+            seen == results && !thread::is_generating(state, "t")
+        };
+        wait_until(|| is_over(1)).await;
+        assert!(login.join("one.txt").exists() && !root.join("one.txt").exists());
+        let branch = |row: ai_leash_protocol::threads::SubAgent| row.worktree?.branch;
+        assert_eq!(branch(row()).as_deref(), Some("fix/login"));
+        let context = ThreadContext::load(db, &id, &root, Caller::Native);
+        assert!(context.in_worktree && context.elsewhere);
+        assert!(list_sub_agents(state, "t").unwrap().contains("fix/login"));
+        let read = read_sub_agent(state, "t", &json!({ "sub_agent": id })).unwrap();
+        assert!(read.contains("Works in: `"), "{read}");
+        // The window shows the owner's checkout, not this one.
+        let link = crate::commands::SubAgentLink::new(state, "t", &id);
+        let open = json!({ "path": "one.txt" });
+        let why = crate::tools::open_file::open_file(ctx, &id, &login, &open).unwrap_err();
+        assert!(why.contains("in your result"), "{why}");
+        drop(link);
+
+        // Restarted, with the owner in another worktree by then.
+        let to_other = json!({ "worktree": "other" });
+        switch_worktree(ctx, Caller::Acp, "t", &to_other)
+            .await
+            .unwrap();
+        state.sub_agent_backends.lock().unwrap().clear();
+        state.thread_roots.lock().unwrap().clear();
+        let message = json!({ "sub_agent": id, "message": "More" });
+        let said = message_sub_agent(ctx, "t", &message).unwrap();
+        assert!(said.contains("as before"), "{said}");
+        wait_until(|| is_over(2)).await;
+        assert!(login.join("two.txt").exists() && !other.join("two.txt").exists());
+
+        // Where its owner is, there's nothing to say.
+        let to_login = json!({ "worktree": "fix/login" });
+        switch_worktree(ctx, Caller::Acp, "t", &to_login)
+            .await
+            .unwrap();
+        assert_eq!(row().worktree, None);
     }
 }

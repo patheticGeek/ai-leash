@@ -1,6 +1,7 @@
 //! What this build makes of the messages in `fixtures/`: today's as they are,
 //! those of older builds, and what a newer one could send.
 
+use ai_leash_protocol::host::Access;
 use ai_leash_protocol::remote::*;
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -37,6 +38,7 @@ fn every_message_is_in_the_fixtures() {
         HostMessage::Welcome { .. } => "welcome",
         HostMessage::PairPending { .. } => "pair_pending",
         HostMessage::Refused { .. } => "refused",
+        HostMessage::Access { .. } => "access",
         HostMessage::Snapshot { .. } => "snapshot",
         HostMessage::Projects { .. } => "projects",
         HostMessage::Thread { .. } => "thread",
@@ -44,7 +46,6 @@ fn every_message_is_in_the_fixtures() {
         HostMessage::Prompt { .. } => "prompt",
         HostMessage::PromptResolved { .. } => "prompt_resolved",
         HostMessage::TurnFinished { .. } => "turn_finished",
-        HostMessage::CharacterTheme { .. } => "character_theme",
         HostMessage::Unknown => panic!("a fixture this build doesn't know"),
     };
     let named: HashSet<String> = read(HOST).iter().map(|m| name(m).to_string()).collect();
@@ -126,7 +127,7 @@ fn reads_newer_builds() {
     let messages: Vec<HostMessage> = read(include_str!("../fixtures/newer/host.json"));
     let [HostMessage::Welcome { .. }, HostMessage::Unknown, HostMessage::Snapshot {
         threads, prompts, ..
-    }, HostMessage::TurnFinished { outcome, .. }, HostMessage::Refused { reason, .. }] =
+    }, HostMessage::TurnFinished { outcome, .. }, HostMessage::Refused { reason, .. }, HostMessage::Access { access }] =
         &messages[..]
     else {
         panic!("{messages:?}");
@@ -137,6 +138,7 @@ fn reads_newer_builds() {
     assert_eq!((prompts[0].id(), prompts[0].thread_id()), ("r1", "t1"));
     assert_eq!(*outcome, Outcome::Unknown);
     assert_eq!(*reason, RefusedReason::Unknown);
+    assert_eq!(Access::from(access.level), Access::Read);
 }
 
 #[test]
@@ -177,8 +179,7 @@ fn a_phone_gets_only_the_features_it_lists() {
     assert_eq!(with(FEATURES), all);
 
     let none = with(&[]);
-    // Without `projects` and `character_theme`.
-    assert_eq!(none.len(), all.len() - 2);
+    assert_eq!(none.len(), all.len() - 1);
     let text = json!(none).to_string();
     for field in ["\"projects\":", "isBoard", "runningSubAgents", "waitingFor"] {
         assert!(!text.contains(field), "{field}");

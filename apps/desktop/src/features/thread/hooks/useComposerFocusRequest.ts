@@ -1,3 +1,4 @@
+import type { MessageFieldHandle } from "@ai-leash/ui/composer";
 import { type RefObject, useEffect } from "react";
 import { useAppStore } from "../../../store";
 
@@ -12,7 +13,7 @@ const MAX_FRAMES = 60;
 // leaves it where it is. Only the main thread's box answers (`enabled`): a
 // side thread's box in the side panel (`SideThreadTab`) leaves it be.
 export function useComposerFocusRequest(
-  textareaRef: RefObject<HTMLTextAreaElement | null>,
+  fieldRef: RefObject<MessageFieldHandle | null>,
   enabled = true,
 ) {
   useEffect(() => {
@@ -22,10 +23,10 @@ export function useComposerFocusRequest(
       if (s.composerFocusRequest === prev.composerFocusRequest) return;
       cancelAnimationFrame(frame);
       const attempt = (tries: number) => {
-        const el = textareaRef.current;
+        const el = fieldRef.current;
         if (!el) return;
         el.focus();
-        if (el.ownerDocument.activeElement === el) return;
+        if (el.isFocused) return;
         if (tries + 1 < MAX_FRAMES) {
           frame = requestAnimationFrame(() => attempt(tries + 1));
         }
@@ -36,5 +37,5 @@ export function useComposerFocusRequest(
       unsubscribe();
       cancelAnimationFrame(frame);
     };
-  }, [textareaRef, enabled]);
+  }, [fieldRef, enabled]);
 }

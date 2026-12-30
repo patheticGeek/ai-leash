@@ -1,8 +1,8 @@
 import { type Period, periodRange } from "@ai-leash/core/workspace";
 import { UsageSettings } from "@ai-leash/ui/settings";
 import { useState } from "react";
-import { usePreferences, useSetPreferences } from "@/data/preferences";
-import { useQuotaSnapshots, useUsageReport } from "@/data/usage";
+import { setPreferences, usePreferences } from "@/data/preferences";
+import { useQuotas, useUsageReport } from "@/data/usage";
 import { useAgentName } from "@/features/usage/useAgentName";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 
@@ -13,8 +13,7 @@ export default function UsagePanel() {
   const range = periodRange(period, openedAt);
   const report = useUsageReport(range.from, range.to);
   const values = usePreferences("showUsageInSidebar", "sidebarUsageAgents");
-  const setPreferences = useSetPreferences();
-  const snapshots = useQuotaSnapshots();
+  const quotas = useQuotas();
   const agentName = useAgentName();
   const now = useMinuteClock();
 
@@ -22,7 +21,7 @@ export default function UsagePanel() {
     <UsageSettings
       values={values}
       onChange={setPreferences}
-      snapshots={snapshots}
+      quotas={quotas}
       agentName={agentName}
       now={now}
       spend={{ period, onPeriodChange: setPeriod, range, ...report }}

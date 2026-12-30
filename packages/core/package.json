@@ -28,13 +28,29 @@
       "types": "./src/demo/index.ts",
       "default": "./src/demo/index.ts"
     },
+    "./host": {
+      "types": "./src/host/index.ts",
+      "default": "./src/host/index.ts"
+    },
+    "./host-local": {
+      "types": "./src/host/local.ts",
+      "default": "./src/host/local.ts"
+    },
     "./remote": {
       "types": "./src/remote/index.ts",
       "default": "./src/remote/index.ts"
     },
+    "./releases": {
+      "types": "./src/releases/index.ts",
+      "default": "./src/releases/index.ts"
+    },
     "./workspace": {
       "types": "./src/workspace/index.ts",
       "default": "./src/workspace/index.ts"
+    },
+    "./new-thread": {
+      "types": "./src/new-thread/index.ts",
+      "default": "./src/new-thread/index.ts"
     },
     "./package.json": "./package.json"
   },
@@ -44,7 +60,8 @@
   },
   "dependencies": {
     "emojibase-data": "^18.0.0",
-    "fzf": "^0.5.2"
+    "fzf": "^0.5.2",
+    "unique-names-generator": "^4.7.1"
   },
   "devDependencies": {
     "typescript": "~6.0.3",

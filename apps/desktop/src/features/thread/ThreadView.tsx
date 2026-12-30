@@ -1,34 +1,33 @@
-import { availableCommands } from "@ai-leash/core/text";
-import { userEntry } from "@ai-leash/core/transcript";
+import {
+  ownError,
+  useThreadStream,
+  useUserTurn,
+} from "@ai-leash/client/threads";
+import { availableCommands, type Mentioned } from "@ai-leash/core/text";
+import type { PendingMessage } from "@ai-leash/core/transcript";
 import type { Attachment } from "@ai-leash/core/types";
+import { fixedWorktree } from "@ai-leash/core/workspace";
 import { UiSendContext } from "@ai-leash/ui/primitives";
 import {
+  type ErrorNotice,
   ThreadPanel,
   useComposerInset,
-  useTurnDurations,
 } from "@ai-leash/ui/thread";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { usePreference } from "../../data/preferences";
-import { useThreads } from "../../data/threads";
-import { useGenerating } from "../../lib/generatingQuery";
-import { api } from "../../lib/tauriApi";
-import { getThreadsRoot } from "../../lib/threadsRoot";
-import { useAppStore } from "../../store";
+import { threadStreams } from "../../data/threadStreams";
+import { stopThread, switchWorktree, useThreadRow } from "../../data/threads";
+import { host } from "../../lib/host";
+import { useDraftCheckout } from "../../lib/useDraftCheckout";
+import { threadReady, useAppStore } from "../../store";
 import NewThreadHero from "./containers/NewThreadHero";
 import QuoteSelection from "./containers/QuoteSelection";
 import StartsWithRow from "./containers/StartsWithRow";
 import ThreadComposer from "./containers/ThreadComposer";
 import ThreadTranscript from "./containers/ThreadTranscript";
-import { useBackendWarmup } from "./hooks/useBackendWarmup";
+import { useAgentConnection } from "./hooks/useAgentConnection";
 import { useThread } from "./hooks/useThread";
 import { TranscriptProjectContext } from "./hooks/useThreadSource";
-import { useThreadStream } from "./hooks/useThreadStream";
-import {
-  setThreadStreamEntries,
-  setThreadStreamError,
-  startNewThreadStream,
-  whenThreadStreamListening,
-} from "./threadStreams";
 
 // A thread: its stream, its session, and what a send, a stop and a local
 // command do to it. `ThreadPanel` lays it out.
@@ -49,8 +48,8 @@ export default function ThreadView({
   // board: fills its column instead of a centered max width, with a flush
   // message box.
   compact?: boolean;
-  // The worktree/branch bar under the message box. Off for the project
-  // thread, which always works in the project's main checkout.
+  // The worktree/branch bar under the message box. Off for a side thread,
+  // which works where its main thread does.
   showCheckout?: boolean;
   // A side thread (`SideThreadTab`): its message box doesn't take the main
   // thread's focus shortcut.
@@ -61,38 +60,25 @@ export default function ThreadView({
   // An empty transcript's state, in place of the default one.
   emptyState?: ReactNode;
 }) {
-  const threads = useThreads();
+  const thread = useThreadRow(threadId);
   const transcriptWidth = usePreference("transcriptWidth");
-  const promoteDraft = useAppStore((s) => s.promoteDraft);
+  const startDraft = useAppStore((s) => s.startDraft);
   const setDraftWorktree = useAppStore((s) => s.setDraftWorktree);
-  const draftWorktree = useAppStore((s) => s.draft?.worktreePath ?? null);
-  const setThreadTitle = useAppStore((s) => s.setThreadTitle);
-  const clearSubAgentJobsForOwner = useAppStore(
-    (s) => s.clearSubAgentJobsForOwner,
-  );
+  const setDraftNewWorktree = useAppStore((s) => s.setDraftNewWorktree);
+  const draftCheckout = useDraftCheckout();
   // No id yet: a new thread that has never had a message sent — the
   // centered layout below, rather than the normal bottom-pinned one. Flips
   // (without a remount — `TabContentHost` keys it on `viewEpoch`, not the id)
-  // the instant `submitPrompt` calls `promoteDraft`.
+  // the instant `submitPrompt` calls `startDraft`.
   const isNewThread = threadId === null;
-  const thread = threads.find((c) => c.id === threadId);
   // The worktree a new thread has picked via `CheckoutBar` (`null` is the
-  // primary checkout), else the thread's own — fixed for the rest of
-  // its life once it has started.
-  const worktreeCwd = isNewThread
-    ? (draftWorktree ?? projectRoot ?? getThreadsRoot())
-    : (thread?.worktreePath ?? projectRoot ?? getThreadsRoot());
+  // primary checkout), else the thread's own, as the host has it.
+  const worktreePath = isNewThread
+    ? draftCheckout.worktreePath
+    : (thread?.worktreePath ?? null);
 
-  // Backend-driven, independent of this component's mount lifecycle (see
-  // `run_with_cancellation` in thread.rs and `useGeneratingListener`'s
-  // always-mounted top-level subscriber) — this is what lets `sending` come
-  // back correctly true if you switch back to a project whose turn kept
-  // running while you were looking at a different one. Excludes
-  // *autonomous* turns (the model reacting to a finished background
-  // sub-agent) — the user isn't waiting on those, so they shouldn't show
-  // the Stop button or block a new send.
-  const generatingState = useGenerating(threadId ?? "");
-  const generating = generatingState.active && !generatingState.autonomous;
+  const stream = useThreadStream(threadStreams, threadId);
+  const { entries, info } = stream;
 
   const [newThreadPrefill, setNewThreadPrefill] = useState<{
     text: string;
@@ -115,70 +101,72 @@ export default function ThreadView({
   // The composer floats over the bottom of the transcript, which leaves this
   // much room for it.
   const { transcriptRef, onComposerHeight } = useComposerInset(compact);
-  // Initialized from the global (backend-driven) state so a thread that's
-  // already generating shows correctly on first paint, not just after the
-  // sync effect below runs. `submitPrompt`/`retry`/`stop` still set this
-  // directly too, for instant feedback ahead of the round-trip.
-  const [sending, setSending] = useState(generating);
-  useEffect(() => {
-    setSending(generating);
-  }, [generating]);
 
-  const {
-    entries,
-    setEntries,
-    historyLoaded,
-    historyError,
-    reloadHistory,
-    usage,
-    setUsage,
-    systemPrompt,
-    error: streamError,
-    acpRestoreFailed,
-    clearAcpRestoreFailed,
-    acpHistoryTruncated,
-    rateLimit,
-    autoResumeArmed,
-    armAutoResume,
-    dismissRateLimit,
-    turnEndedAt,
-  } = useThreadStream(threadId);
-  // The error banner is the stream's (`threadStreams.ts`), so one that lands
+  // The error banners are the stream's (`data/threadStreams.ts`), so one that lands
   // while the thread is hidden is still there when it's shown — but a new
   // thread has no stream yet, so its errors stay here until it has an id.
-  const [draftError, setDraftError] = useState<string | null>(null);
-  const threadError = threadId ? streamError : draftError;
+  const [draftError, setDraftError] = useState<ErrorNotice | null>(null);
+  const draftErrors = draftError ? [draftError] : [];
+  const errors = threadId ? stream.errors : draftErrors;
   const setThreadError = useCallback(
     (message: string | null) =>
       threadId
-        ? setThreadStreamError(threadId, message)
-        : setDraftError(message),
+        ? threadStreams.setError(threadId, message)
+        : setDraftError(message === null ? null : ownError(message)),
     [threadId],
   );
+  // One of them, or all.
+  function clearErrors(id?: string) {
+    if (threadId) threadStreams.dismissErrors(threadId, id);
+    else setDraftError(null);
+  }
 
   const session = useThread(threadId, setThreadError);
-  const { backend, backendConfig } = session;
+  const { options, queue, isReady } = session;
+  const agentName = options?.agent.name ?? null;
+  const isExternal = options?.agent.isExternal ?? false;
 
-  const { reconnect } = useBackendWarmup(threadId, backend);
+  const turn = useUserTurn(threadStreams, threadId, stream, queue);
+  // Something else the host does here, until it answers.
+  const [isWorking, setWorking] = useState(false);
+  const sending = turn.isWaiting || isWorking;
+
+  const { reconnect } = useAgentConnection(threadId, isReady);
   // This thread's commands, so its sent messages that ran one show it
   // highlighted (`ThreadTranscript`'s `commands`).
   const slashCommands = availableCommands(
-    backend.caps.compaction,
-    session.agentCommands,
+    options?.canCompact ?? false,
+    options?.commands ?? [],
   );
-  const retryAcpSession = () => {
-    clearAcpRestoreFailed();
-    reconnect();
+  const replyStartedAt =
+    sending && info.runningSince !== undefined
+      ? info.runningSince * 1000
+      : null;
+  // What the banner about a hit usage limit does.
+  const onRateLimit = (
+    method:
+      | "usage.resume_at_reset"
+      | "usage.resume_now"
+      | "usage.dismiss_limit",
+  ) => {
+    if (!threadId) return;
+    host.request(method, { threadId }).catch((e) => setThreadError(String(e)));
   };
 
-  const turnDurations = useTurnDurations(
-    entries,
-    sending,
-    generatingState.startedAtMs,
-    turnEndedAt,
-    generatingState.lastStartedAtMs,
-  );
-  const replyStartedAt = sending ? generatingState.startedAtMs : null;
+  // Has the host do something in this thread that isn't a message, and says
+  // why if it can't.
+  async function work(id: string, run: () => Promise<unknown>) {
+    threadStreams.dismissErrors(id);
+    setWorking(true);
+    try {
+      await run();
+    } catch (e) {
+      threadStreams.setError(id, String(e));
+    }
+    // Not a `finally`: the React Compiler can't compile one yet, and the
+    // `catch` above already swallows every error.
+    setWorking(false);
+  }
 
   // "/clear" and "/compact" — the composer decided the user typed one (and
   // that it's allowed right now); this is what they do to the thread.
@@ -186,134 +174,95 @@ export default function ThreadView({
     // A new thread has nothing to clear or compact.
     if (!threadId) return;
     if (name === "clear") {
-      setThreadError(null);
-      try {
-        await api.clearThread(threadId);
-        setEntries([]);
-        setUsage(null);
-        // The backend also deletes any sub-agent this thread spawned
-        // (see `db::clear_thread`) — drop them from local state too,
-        // so the Sub-agents nav panel and any open sub-agent tab don't keep
-        // pointing at now-deleted rows.
-        clearSubAgentJobsForOwner(threadId);
-        // The thread stays listed, but the backend reset its title
-        // (`db::clear_thread`) so the next message derives a new one —
-        // clear the cached copy now rather than waiting for the refetch.
-        setThreadTitle(threadId, null);
-        if (backend.caps.warmup) {
-          // The backend just dropped its connection (see
-          // `thread::clear_thread`); reconnect now rather than on the
-          // next send, so the picker's options come back straight away.
-          reconnect();
-        }
-      } catch (e) {
-        setThreadError(String(e));
-      }
-      return;
+      await work(threadId, () => host.request("threads.clear", { threadId }));
     }
     if (name === "compact") {
-      if (!backend.caps.compaction || !backend.ready) return;
-      setThreadError(null);
-      setSending(true);
-      try {
-        const summary = await backend.compact(threadId);
-        // What the backend left on disk (`thread::compact`): one compaction
-        // row holding the summary (the divider shows no Show for an empty
-        // one).
-        setEntries([{ kind: "compaction", summary, time: Date.now() }]);
-        setUsage(null);
-      } catch (e) {
-        setThreadError(String(e));
-      }
-      // Not a `finally`: the React Compiler can't compile one yet, and the
-      // `catch` above already swallows every error.
-      setSending(false);
+      await work(threadId, () => host.request("threads.compact", { threadId }));
+    }
+  }
+
+  // Makes the new thread a real one without a message. Null if that failed.
+  async function startWithout(): Promise<string | null> {
+    try {
+      return await startDraft(null);
+    } catch (e) {
+      setThreadError(String(e));
+      return null;
     }
   }
 
   // Runs `command` as a shell command right away (no permission prompt:
   // typing "!<command>" *is* the approval) and the result lands in the
-  // transcript as a tool call, just with its own backend round trip instead
-  // of being purely client-side (see `run_shell_command` in `tools.rs` for
-  // why: it still needs to persist a real tool-call/result pair so this
-  // survives a reload).
-  async function runShellEscape(command: string) {
-    setThreadError(null);
-    // In a new thread this is its first message too.
-    const id = threadId ?? (await startThread());
-    if (!id) return;
-    setSending(true);
-    try {
-      await api.runShellCommand(id, command);
-    } catch (e) {
-      setThreadStreamError(id, String(e));
-    }
-    setSending(false);
+  // transcript as a tool call. Whether it went out, as for `submitPrompt`.
+  async function runShellEscape(command: string): Promise<boolean> {
+    clearErrors();
+    // In a new thread this is what it starts with.
+    const id = threadId ?? (await startWithout());
+    if (!id) return false;
+    await work(id, () =>
+      host.request("threads.run_command", { threadId: id, command }),
+    );
+    return true;
   }
 
-  // The actual "push a user turn and hand it to whichever backend is
-  // active" round trip — shared by the composer's send path and message
-  // queue. The guards about whether the *user* is allowed to
-  // send right now live in the composer, not here.
-  async function submitPrompt(text: string, attachments: Attachment[] = []) {
-    // Also covers a queued message delivered after its backend was turned
-    // off — the composer's own `backend.ready` check only gates typed sends.
-    if (!backend.ready) return;
-    setThreadError(null);
-    const id = threadId ?? (await startThread(text, attachments));
-    if (!id) return;
-    if (threadId) {
-      setEntries((prev) => [...prev, userEntry(text, Date.now(), attachments)]);
-      setSending(true);
-    }
-    try {
-      await backend.send(id, text, attachments);
-      const title = await api.getThreadTitle(id);
-      setThreadTitle(id, title);
-    } catch (e) {
-      setThreadStreamError(id, String(e));
-      setSending(false);
-    }
-  }
-
-  // A new thread's first message: this is where it gets an id and becomes a
-  // real thread (`promoteDraft`), with the checkout it picked locked
-  // in on the backend before anything can run in it. `text` (a prompt, not
-  // a shell escape) shows straight away while that happens. Resolves to the
-  // new id once its stream listeners are up, or null if that failed.
-  async function startThread(
-    text?: string,
+  // Sends a message: at once, or with `isLater` once the turn that runs is over
+  // (which the host sees to). A new thread's first is what makes it a real one
+  // (`startDraft`). The comments of a `review` go with it, and are drafts no
+  // more: the host writes them into it, and `text` shows it until then. The
+  // guards about whether the *user* is allowed to send right now live in the
+  // composer, not here. Resolves to whether the host took it: if not, it's still
+  // the user's to send.
+  async function submitPrompt(
+    text: string,
     attachments: Attachment[] = [],
-  ): Promise<string | null> {
-    const cwd = worktreeCwd;
-    const id = promoteDraft();
-    if (!id) return null;
-    // Its stream starts from what's on screen — no history to load. From
-    // here on its errors go to that stream (`setThreadStreamError(id, …)`):
-    // this closure's `threadId` is still null.
-    startNewThreadStream(id);
-    if (text !== undefined) {
-      setThreadStreamEntries(id, (prev) => [
-        ...prev,
-        userEntry(text, Date.now(), attachments),
-      ]);
-      setSending(true);
-    }
+    isLater = false,
+    review?: { commentIds: string[]; note: string },
+    mentioned?: Mentioned,
+  ): Promise<boolean> {
+    if (!isReady) return false;
+    clearErrors();
+    const message: PendingMessage = {
+      clientId: crypto.randomUUID(),
+      text,
+      attachments,
+      mentioned,
+      time: Date.now(),
+    };
+    if (!isLater) turn.onSent(message.clientId);
+    const said = review ? review.note : text;
+    const commentIds = review?.commentIds;
     try {
-      await api.setThreadRoot(id, projectRoot, cwd);
-      await whenThreadStreamListening(id);
-      return id;
+      if (!threadId) {
+        await startDraft(message);
+        return true;
+      }
+      if (!isLater) threadStreams.setPending(threadId, message);
+      // With what was picked just now.
+      await threadReady(threadId);
+      await host.request("threads.send", {
+        threadId,
+        clientId: message.clientId,
+        text: said,
+        attachments: attachments.map((a) => a.id),
+        commentIds,
+      });
+      return true;
     } catch (e) {
-      setThreadStreamError(id, String(e));
-      setSending(false);
-      return null;
+      if (threadId && !isLater) threadStreams.setPending(threadId, null);
+      turn.onNotSent();
+      setThreadError(String(e));
+      return false;
     }
   }
 
   async function stop(): Promise<boolean> {
     if (!threadId) return true;
-    await api.cancelPrompt(threadId);
-    setSending(false);
+    turn.onStop();
+    try {
+      await stopThread(threadId);
+    } catch (e) {
+      setThreadError(String(e));
+    }
     return true;
   }
 
@@ -321,29 +270,13 @@ export default function ThreadView({
   // message as the user's next turn. Withheld (options disabled) while a
   // reply is running.
   const uiSend =
-    sending || !backend.ready
+    sending || !isReady
       ? null
-      : (message: string) => submitPrompt(message);
+      : (message: string) => void submitPrompt(message);
 
   async function retry() {
-    if (!threadId || sending || !backend.caps.retry || !backend.ready) return;
-    setThreadError(null);
-    setEntries((prev) => {
-      for (let idx = prev.length - 1; idx >= 0; idx--) {
-        const e = prev[idx];
-        if (e.kind === "text" && e.role === "user") {
-          return prev.slice(0, idx + 1);
-        }
-      }
-      return prev;
-    });
-    setSending(true);
-    try {
-      await backend.retry(threadId);
-    } catch (e) {
-      setThreadError(String(e));
-      setSending(false);
-    }
+    if (!threadId || sending || !options?.canRetry || !isReady) return;
+    await work(threadId, () => host.request("threads.retry", { threadId }));
   }
 
   return (
@@ -368,13 +301,13 @@ export default function ThreadView({
                 entries={entries}
                 leading={leading}
                 emptyState={emptyState}
-                systemPrompt={systemPrompt}
-                historyLoaded={historyLoaded}
-                historyError={historyError}
-                onReloadHistory={reloadHistory}
+                systemPrompt={info.systemPrompt ?? null}
+                older={stream.older}
+                historyLoaded={stream.isLoaded}
+                historyError={stream.loadError}
+                onReloadHistory={stream.reload}
                 sending={sending}
-                allowRetry={backend.caps.retry}
-                turnDurations={turnDurations}
+                allowRetry={options?.canRetry ?? false}
                 replyStartedAt={replyStartedAt}
                 onRetry={retry}
                 isCompact={compact}
@@ -395,42 +328,55 @@ export default function ThreadView({
           floating={!isNewThread}
           session={session}
           sending={sending}
-          usage={usage}
+          usage={info.usage}
           notices={{
-            threadError,
-            onDismissThreadError: () => setThreadError(null),
-            onContinue:
-              !sending &&
-              backend.ready &&
-              backendConfig?.kind !== "acp" &&
-              /^Stopped after \d+ agent iterations without finishing\. Send Continue to keep going\.$/.test(
-                threadError ?? "",
-              )
-                ? () => void submitPrompt("Continue.")
-                : undefined,
-            acpRestoreFailed,
-            onRetryAcpSession: retryAcpSession,
-            acpHistoryTruncated,
-            acpAgentLabel: backendConfig?.label ?? null,
+            errors: errors.map((error) => ({
+              ...error,
+              onContinue:
+                !sending &&
+                isReady &&
+                !isExternal &&
+                /^Stopped after \d+ agent iterations without finishing\. Send Continue to keep going\.$/.test(
+                  error.message,
+                )
+                  ? () => void submitPrompt("Continue.")
+                  : undefined,
+            })),
+            onDismissError: clearErrors,
+            acpRestoreFailed: info.sessionLost?.message ?? null,
+            onRetryAcpSession: reconnect,
+            acpHistoryTruncated: info.isHistoryHidden ?? false,
+            acpAgentLabel: agentName,
           }}
           rateLimit={{
-            rateLimit,
-            autoResumeArmed: autoResumeArmed,
-            onArmAutoResume: armAutoResume,
-            onDismiss: dismissRateLimit,
+            rateLimit: info.rateLimit ?? null,
+            onArmAutoResume: () => onRateLimit("usage.resume_at_reset"),
+            onAlreadyReset: () => onRateLimit("usage.resume_now"),
+            onDismiss: () => onRateLimit("usage.dismiss_limit"),
           }}
           compact={compact}
           showCheckout={showCheckout && projectRoot !== null}
           takesFocusRequests={!sideThread}
           checkout={{
-            projectRoot: projectRoot ?? worktreeCwd,
-            cwd: worktreeCwd,
-            editable: isNewThread,
-            // Only reachable while `editable` (a new thread) — the worktree
-            // is fixed for the rest of the thread's life once it's
-            // started (see `CheckoutBarProps.editable`'s doc comment).
-            // Nothing has connected yet, so there's nothing to redo.
-            onWorktreeSelected: setDraftWorktree,
+            projectRoot: projectRoot ?? "",
+            worktreePath,
+            newWorktree: isNewThread ? draftCheckout.newWorktree : null,
+            threadId,
+            fixed: threadId
+              ? fixedWorktree(
+                  thread ?? {},
+                  sending || thread?.state === "running",
+                )
+              : null,
+            // A new thread's is made as it starts, so one that's left leaves
+            // nothing. A started thread moves at once.
+            onWorktreeSelected: threadId
+              ? (path) =>
+                  switchWorktree(threadId, { worktreePath: path ?? undefined })
+              : setDraftWorktree,
+            onNewWorktree: threadId
+              ? (newWorktree) => switchWorktree(threadId, { newWorktree })
+              : setDraftNewWorktree,
           }}
           onSubmit={submitPrompt}
           onRunShell={runShellEscape}
@@ -445,10 +391,9 @@ export default function ThreadView({
       }
       footer={
         <StartsWithRow
-          checkoutPath={projectRoot === null ? null : worktreeCwd}
-          acpAgentLabel={
-            backendConfig?.kind === "acp" ? backendConfig.label : null
-          }
+          projectRoot={projectRoot}
+          worktreePath={draftCheckout.worktreePath}
+          acpAgentLabel={isExternal ? agentName : null}
         />
       }
     />

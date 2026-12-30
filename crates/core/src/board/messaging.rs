@@ -39,12 +39,9 @@
 use crate::app_context::AppContext;
 use crate::backend::{registry, Backend};
 use crate::commands;
-use crate::db::{self, ThreadSummary};
+use crate::db::{self, Beside, ThreadSummary};
 use crate::state::{AppState, ThreadRoot};
-use crate::thread::history::emit_thread_changed;
-use crate::thread::{self, ChatMessage};
-use crate::tools::PermissionLevel;
-use serde_json::json;
+use crate::thread::{self, list, selection, ChatMessage};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -116,9 +113,6 @@ pub(super) fn label(db: &db::Db, thread_id: &str, viewer_root: &str) -> String {
 
 /// `label` without the project.
 pub(super) fn who(db: &db::Db, thread_id: &str) -> String {
-    if let Some(task) = db::task_for_thread(db, thread_id) {
-        return format!("Task {} ({})", task.number, task.title);
-    }
     match db::get_thread(db, thread_id) {
         Some(c) if c.role.as_deref() == Some("project") => "the project thread".into(),
         Some(c) if c.role.as_deref() == Some("side") => {
@@ -163,7 +157,7 @@ pub(super) fn project_name(db: &db::Db, root: &str) -> String {
 /// in this run: its checkout registered and its in-memory history loaded
 /// from disk — before anything new is written, or that would be loaded
 /// twice.
-fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
+pub(crate) fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
     let row = db::get_thread(&state.db, thread_id).ok_or("that thread no longer exists")?;
     state
         .thread_roots
@@ -175,23 +169,24 @@ fn prepare(state: &AppState, thread_id: &str) -> Result<ThreadSummary, String> {
     Ok(row)
 }
 
-fn backend_id(state: &AppState, row: &ThreadSummary) -> String {
-    row.backend
-        .clone()
-        .unwrap_or_else(|| state.backends.lock().unwrap().default_backend_id.clone())
+/// The registry id of the agent `row`'s thread is on.
+pub(crate) fn backend_id(state: &AppState, row: &ThreadSummary) -> String {
+    selection::of_row(state, row).agent
 }
 
 /// Prepends the notes `thread_id` hasn't been sent yet to `prompt` — what
-/// an ACP agent gets, since it keeps its own history.
+/// an ACP agent gets, since it keeps its own history. The first is that the user
+/// moved the thread, if they did.
 pub(crate) fn with_pending_notes(state: &AppState, thread_id: &str, prompt: String) -> String {
     let notes = state.mailroom.notes.lock().unwrap().remove(thread_id);
-    match notes {
+    let prompt = match notes {
         Some(notes) if !notes.is_empty() => format!(
             "[Messages from other threads since your last turn]\n\n{}\n\n---\n\n{prompt}",
             notes.join("\n\n")
         ),
         _ => prompt,
-    }
+    };
+    thread::switch_worktree::with_moved_note(state, thread_id, prompt)
 }
 
 /// Has `row`'s agent read `text` at the start of its next turn, if it's an
@@ -214,12 +209,19 @@ pub(crate) fn note_for_acp_agent(state: &AppState, row: &ThreadSummary, text: St
         .push(text);
 }
 
+fn sent_by(thread_id: &str) -> Beside<'_> {
+    Beside {
+        from_thread_id: Some(thread_id),
+        ..Default::default()
+    }
+}
+
 /// Leaves `text` in `to`'s transcript as a note from `from`: shown, and seen
 /// by the agent on its next turn, without starting one.
 pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result<(), String> {
     let state = &ctx.state;
     let row = prepare(state, to)?;
-    db::save_message_from(
+    let id = db::save_message_with(
         &state.db,
         to,
         &row.project_root,
@@ -229,8 +231,11 @@ pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result
             tool_calls: None,
             attachments: Vec::new(),
         },
-        Some(from),
+        sent_by(from),
     );
+    if let Some(id) = id {
+        thread::live::message_saved(state, to, id);
+    }
     // Read the id first: `backend_id` takes the `backends` lock itself.
     let id = backend_id(state, &row);
     if state.backends.lock().unwrap().is_native(&id) {
@@ -254,63 +259,19 @@ pub(crate) fn note(ctx: &AppContext, to: &str, from: &str, text: &str) -> Result
             .or_default()
             .push(text.to_string());
     }
-    let _ = ctx.emit(
-        &format!("thread://{to}/board_note"),
-        json!({ "from": from, "content": text, "notice": null }),
-    );
-    emit_thread_changed(ctx, to, "message");
+    list::changed(ctx, to);
     Ok(())
 }
 
-/// Which preferences' defaults a woken thread runs with when its row
-/// doesn't name a model: Settings > Thread's project thread, side thread or task
-/// thread ones (a plain thread's row always names one).
-fn preference_role(row: &ThreadSummary) -> &'static str {
-    match row.role.as_deref() {
-        Some("project") => "project",
-        Some("side") => "side",
-        _ => "task",
-    }
-}
-
-/// The backend `row`'s thread answers on when Rust starts its turn
-/// (nobody sent from its thread toolbar): its saved agent, model, effort and mode,
-/// else Settings > Thread's defaults for its kind of thread. Also the
-/// permission level it runs at if its row has none.
+/// The backend `row`'s thread answers on when Rust starts its turn: what's
+/// picked for it (`selection::of_row`).
 pub(crate) fn row_backend(
     state: &AppState,
     row: &ThreadSummary,
-) -> Result<(Arc<dyn Backend>, PermissionLevel), String> {
-    let role = preference_role(row);
-    let id = backend_id(state, row);
-    let (configured_applies, configured_model, configured_effort, configured_mode, level_default) = {
-        let prefs = state.preferences.lock().unwrap();
-        (
-            prefs.default_applies_to(role, &id),
-            prefs.default_model(role).trim().to_string(),
-            prefs.default_effort(role).trim().to_string(),
-            prefs.default_agent_mode(role).trim().to_string(),
-            PermissionLevel::parse(prefs.default_permission(role)).unwrap_or_default(),
-        )
-    };
-    let model = row
-        .model
-        .as_deref()
-        .filter(|model| !model.trim().is_empty())
-        .map(str::to_string)
-        .or_else(|| {
-            (configured_applies && !configured_model.is_empty()).then_some(configured_model)
-        })
-        .unwrap_or_default();
-    let effort = row.effort.clone().or_else(|| {
-        (configured_applies && !configured_effort.is_empty()).then_some(configured_effort)
-    });
-    let agent_mode = row
-        .agent_mode
-        .clone()
-        .or_else(|| (configured_applies && !configured_mode.is_empty()).then_some(configured_mode));
-    let backend = registry::resolve(state, &id, &model, effort.as_deref(), agent_mode.as_deref())?;
-    Ok((backend, level_default))
+) -> Result<Arc<dyn Backend>, String> {
+    let now = selection::of_row(state, row);
+    let (effort, mode) = (now.effort.as_deref(), now.mode.as_deref());
+    registry::resolve(state, &now.agent, &now.model, effort, mode)
 }
 
 /// Sends `text` to `to` from `from` and has it answer — now, or once its
@@ -349,23 +310,15 @@ pub(crate) fn wake(
         return Ok(Delivered::Paused);
     }
     let row = prepare(state, to)?;
-    let (backend, level_default) = row_backend(state, &row)?;
-    if row.permission_mode.is_none() {
-        crate::tools::set_level(state, to, level_default);
-    }
+    let backend = row_backend(state, &row)?;
     let message = ChatMessage {
         role: "user".into(),
         content: text.clone(),
         tool_calls: None,
         attachments: Vec::new(),
     };
-    db::save_message_from(&state.db, to, &row.project_root, &message, Some(from));
-    thread::remember_in_memory(state, to, message);
-    let _ = ctx.emit(
-        &format!("thread://{to}/agent_message"),
-        json!({ "from": from, "content": &text }),
-    );
-    emit_thread_changed(ctx, to, "message");
+    thread::push_message_with(state, to, message, sent_by(from));
+    list::changed(ctx, to);
     let task_ctx = ctx.clone();
     let to = to.to_string();
     ctx.spawn(async move {
@@ -513,8 +466,13 @@ pub(super) fn address(db: &db::Db, thread: &str, viewer_root: &str) -> String {
     if row.as_ref().is_some_and(|c| c.project_root != viewer_root) {
         return handle(thread).to_string();
     }
-    if let Some(task) = db::task_for_thread(db, thread) {
-        return format!("Task {}", task.number);
+    // `to` finds the last thread that was linked to a task.
+    let is_found = |task: &db::Task| {
+        let threads = db::open_threads_of_task(db, &task.id);
+        threads.first().is_some_and(|first| first == thread)
+    };
+    if let Some(task) = db::task_for_thread(db, thread).filter(is_found) {
+        return task.name();
     }
     match row {
         Some(c) if c.role.as_deref() == Some("project") => "project".into(),
@@ -635,21 +593,23 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
         }
     }
     if has_project {
-        if let Some(number) = db::parse_task_number(to) {
-            let task = db::find_task(db, project_root, to)
-                .ok_or_else(|| format!("There's no Task {number} on this project's board."))?;
-            let thread_id = task.thread_id.clone().ok_or_else(|| {
-                format!(
-                    "Task {} hasn't been started, so it has no thread to message yet.",
-                    task.number
-                )
+        let task = db::find_task(db, project_root, to);
+        if let (None, Some(number)) = (&task, db::parse_task_number(to)) {
+            return Err(format!("There's no Task {number} on this project's board."));
+        }
+        if let Some(task) = task {
+            let threads = db::open_threads_of_task(db, &task.id);
+            let other = threads.iter().find(|id| *id != from);
+            let thread_id = other.cloned().ok_or_else(|| match threads.is_empty() {
+                true => format!(
+                    "No thread works on {}, so there's none to message.",
+                    task.name()
+                ),
+                false => "That's this thread.".to_string(),
             })?;
-            if thread_id == from {
-                return Err("That's this thread.".into());
-            }
             return Ok(Recipient {
                 thread_id,
-                label: format!("Task {}", task.number),
+                label: task.name(),
             });
         }
     }
@@ -704,7 +664,7 @@ fn resolve(db: &db::Db, from: &str, project_root: &str, to: &str) -> Result<Reci
 fn thread_line(db: &db::Db, thread: &ThreadSummary, viewer_root: &str) -> String {
     let title = thread.title.as_deref().unwrap_or("Untitled");
     let kind = if let Some(task) = db::task_for_thread(db, &thread.id) {
-        format!("Task {}'s thread", task.number)
+        format!("{}'s thread", task.name())
     } else {
         match thread.role.as_deref() {
             Some("project") => "the project thread".into(),
@@ -835,7 +795,7 @@ pub(crate) fn send_message(
     )
 }
 
-/// A turn on `thread_id` just ended (`thread::set_generating`). Anything
+/// A turn on `thread_id` just ended (`thread::turn_ended`). Anything
 /// that waited for it goes now — once: it's taken off the queue before it's
 /// sent. `true` when that starts another turn.
 pub(crate) fn on_turn_end(ctx: &AppContext, thread_id: &str) -> bool {
@@ -878,6 +838,7 @@ mod tests {
             },
         )
         .unwrap();
+        db::create_thread(&db, "task-thread", "/proj", None);
         db::set_task_thread(&db, &task.id, Some("task-thread"), true);
         (db, project_thread)
     }
@@ -906,21 +867,7 @@ mod tests {
         note(&t.ctx, "to", "from", "fyi").unwrap();
 
         assert!(!thread::is_generating(&t.ctx.state, "to"));
-        assert_eq!(
-            t.events.take(),
-            [
-                (
-                    "thread://to/board_note".into(),
-                    json!({ "from": "from", "content": "fyi", "notice": null })
-                ),
-                (
-                    "thread://changed".into(),
-                    json!({ "threadId": "to", "reason": "message" })
-                ),
-            ]
-        );
         assert!(note(&t.ctx, "missing", "from", "fyi").is_err());
-        assert!(t.events.take().is_empty());
     }
 
     #[test]
@@ -945,8 +892,9 @@ mod tests {
     #[test]
     fn a_message_says_who_it_is_from_and_how_to_answer() {
         let (db, project_thread) = board();
+        thread(&db, "task-thread", "/proj", "a");
         let to_project = framed(&db, "task-thread", "/proj", " done ");
-        assert!(to_project.starts_with("Message from Task 1 (a):\n\ndone\n\n"));
+        assert!(to_project.starts_with("Message from the thread \"a\":\n\ndone\n\n"));
         assert!(to_project.contains("send_message to \"Task 1\""));
         let to_task = framed(&db, &project_thread, "/proj", "do x");
         assert!(to_task.starts_with("Message from the project thread:"));
@@ -1147,7 +1095,10 @@ mod tests {
         let (db, project_thread, other_thread) = two_projects();
         let there = resolve(&db, &project_thread, "/proj", "eeeeeeee").unwrap();
         assert_eq!(there.thread_id, OTHER_TASK);
-        assert_eq!(there.label, "Task 1 (o) in project \"other\"");
+        assert_eq!(
+            there.label,
+            "the thread \"Other task\" in project \"other\""
+        );
         assert!(resolve(&db, &project_thread, "/proj", "Other task").is_err());
         // "Task 1" and "project" stay this project's.
         assert_eq!(
@@ -1199,7 +1150,9 @@ mod tests {
         );
         assert!(to_other.contains(&format!("send_message to \"{}\"", handle(&project_thread))));
         let from_other = framed(&db, OTHER_TASK, "/proj", "done");
-        assert!(from_other.starts_with("Message from Task 1 (o) in project \"other\":"));
+        assert!(
+            from_other.starts_with("Message from the thread \"Other task\" in project \"other\":")
+        );
         assert!(from_other.contains("send_message to \"eeeeeeee\""));
         let to_loose = framed(&db, PLAIN, "", "hey");
         assert!(to_loose.starts_with("Message from the thread \"Notes\" in project \"proj\":"));

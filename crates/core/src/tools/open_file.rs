@@ -1,29 +1,28 @@
 //! `open_file`: the agent shows the user a file in the thread's side panel
-//! (the file viewer tab; Markdown opens in its rendered Preview) — e.g. a
+//! (the file viewer tab; Markdown opens in its rendered Preview, HTML in a
+//! browser tab) — e.g. a
 //! spec it just wrote, for the user to review right there. Offered to the
 //! native agent and, relayed over the MCP bridge, to ACP agents; either way
 //! the path is confined to the thread's own checkout.
 //!
-//! The UI side is the `agent://open_file` event, handled by
-//! `useAgentOpenFile` in the frontend.
+//! Clients hear of it by the topic `opened_files`; the window's side is
+//! `useAgentOpenFile`.
 
 use crate::app_context::AppContext;
 use crate::commands;
-use serde::Serialize;
+use crate::files;
+use crate::host::{Answer, Caller, Follow};
+use crate::thread::worktree::is_same;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::registry::OpenedFilesTopic;
+use ai_leash_protocol::window::OpenedFilesEvent;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 
-pub(crate) const EVENT: &str = "agent://open_file";
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct OpenFilePayload {
-    /// The top-level thread whose side panel the file opens in — a
-    /// sub-agent's is its parent's, which is the one with a panel.
-    pub thread_id: String,
-    /// Absolute, canonical path — what the file tree and editor key on.
-    pub path: String,
-    pub line: Option<u64>,
+impl Follow for OpenedFilesTopic {
+    async fn state(_: &AppContext, _: &Caller, _: &Empty) -> Answer<Empty> {
+        Ok(Empty {})
+    }
 }
 
 /// Resolves `args` against `root`: the path must name an existing file
@@ -34,7 +33,7 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
         .and_then(Value::as_str)
         .ok_or("missing `path`")?;
     let resolved = commands::resolve_within_root(root, path).map_err(|e| {
-        if e == "path escapes project root" {
+        if e == commands::OUTSIDE_ROOT_ERROR {
             format!(
                 "`{path}` is outside this thread's checkout ({})",
                 root.display()
@@ -49,7 +48,7 @@ pub(crate) fn resolve(root: &Path, args: &Value) -> Result<(PathBuf, Option<u64>
     if !resolved.is_file() {
         return Err(format!("`{path}` is not a file"));
     }
-    if !commands::can_view_file(&resolved) {
+    if !files::can_view_file(&resolved) {
         return Err(format!(
             "`{path}` is a binary file the side panel can't show. It opens text \
              files, images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs."
@@ -66,16 +65,29 @@ pub(super) fn open_file(
     args: &Value,
 ) -> Result<String, String> {
     let (path, line) = resolve(root, args)?;
-    let payload = OpenFilePayload {
+    let shown = commands::top_level_thread_id(&ctx.state, thread_id);
+    let shown = commands::get_thread_cwd(&ctx.state, &shown);
+    if shown.is_ok_and(|shown| !is_same(&shown, root)) {
+        return Err("The user's window shows the checkout of the thread that spawned you, and you work in another one. Give the file's path in your result instead.".into());
+    }
+    let opened = OpenedFilesEvent::Opened {
         thread_id: commands::top_level_thread_id(&ctx.state, thread_id),
         path: path.display().to_string(),
         line,
     };
-    ctx.emit(EVENT, &payload)?;
+    ctx.state.topics.tell::<OpenedFilesTopic>("", opened);
     let shown = path
         .strip_prefix(root.canonicalize().unwrap_or_default())
         .unwrap_or(&path);
-    let rendered = if is_markdown(&path) {
+    let rendered = if line.is_none() && is_html(&path) {
+        // The window opens it as the user has it (Settings > Files).
+        let preferences = ctx.state.device_preferences.lock().unwrap();
+        if preferences.html_opens_as == "preview" {
+            " (in a browser tab)"
+        } else {
+            " (as its source: the user has HTML files open that way, and can press Preview)"
+        }
+    } else if is_markdown(&path) {
         " (as a rendered preview)"
     } else if is_media(&path) {
         " (in its viewer)"
@@ -92,7 +104,13 @@ fn is_media(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
         .map(str::to_ascii_lowercase)
-        .is_some_and(|e| commands::VIEWABLE_MEDIA_EXTENSIONS.contains(&e.as_str()))
+        .is_some_and(|e| files::VIEWABLE_MEDIA_EXTENSIONS.contains(&e.as_str()))
+}
+
+fn is_html(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"))
 }
 
 fn is_markdown(path: &Path) -> bool {
@@ -109,12 +127,12 @@ fn is_markdown(path: &Path) -> bool {
 pub(crate) fn open_file_def() -> Value {
     json!({
         "name": "open_file",
-        "description": "Open a file for the user in the file viewer of this thread's side panel, so they can read or review it without leaving the thread. Markdown files open as a rendered preview; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this thread's checkout.",
+        "description": "Open a file for the user in this thread's side panel, so they can read or review it without leaving the thread. Markdown files open as a rendered preview; HTML files (.html, .htm) open running, as a page in a browser tab, unless the user has HTML files open as source, so use it to show a prototype or mockup you wrote; call it again after editing one to refresh it; images (png, jpg, gif, webp, avif, bmp, ico, svg) and PDFs open in a viewer. Other binary files can't be opened. Use it after writing or substantially changing a document the user should look at (a spec, plan, design doc, README), or to point them at code you're discussing. It only shows the file; it doesn't read it for you. The path must be inside this thread's checkout.",
         "parameters": {
             "type": "object",
             "properties": {
                 "path": { "type": "string", "description": "Path relative to the project root (or absolute, inside it)" },
-                "line": { "type": "integer", "description": "Optional 1-based line to scroll to and select; opens the source rather than the Markdown preview" }
+                "line": { "type": "integer", "description": "Optional 1-based line to scroll to and select; opens the source rather than the Markdown or HTML preview" }
             },
             "required": ["path"]
         }
@@ -124,6 +142,10 @@ pub(crate) fn open_file_def() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app_context::tests::test_context;
+    use crate::commands::SubAgentLink;
+    use crate::test_support::{follow, phone};
+    use ai_leash_protocol::host::Access;
 
     fn tmp() -> PathBuf {
         let dir = crate::test_support::scratch_dir()
@@ -143,6 +165,28 @@ mod tests {
         let (_, line) = resolve(&root, &json!({ "path": "docs/spec.md", "line": 0 })).unwrap();
         assert_eq!(line, None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn who_follows_hears_which_file_to_show() {
+        let t = test_context();
+        let _link = SubAgentLink::new(&t.ctx.state, "t1", "sub");
+        let mut heard = follow(&t.ctx, phone(Access::Read), "opened_files", json!({}));
+        heard.next().await;
+        let root = tmp();
+        open_file(&t.ctx, "sub", &root, &json!({ "path": "docs/spec.md" })).unwrap();
+        let path = root.canonicalize().unwrap().join("docs/spec.md");
+        let opened = json!({ "type": "opened", "threadId": "t1", "path": path });
+        assert_eq!(heard.until(|_| true).await, opened);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn knows_html_files() {
+        assert!(is_html(Path::new("/p/mock.html")));
+        assert!(is_html(Path::new("/p/OLD.HTM")));
+        assert!(!is_html(Path::new("/p/spec.md")));
+        assert!(!is_html(Path::new("/p/html")));
     }
 
     #[test]

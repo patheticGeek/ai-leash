@@ -4,9 +4,8 @@
 //! Each turn records the agent it ran on (`db::thread_turns`). When a turn
 //! is about to run on another agent than the thread's last turn, `note`
 //! adds an `agent_switch` row (an `AgentSwitchEvent` as JSON: who and which
-//! model before, who and which model now) and sends it as
-//! `thread://{id}/agent_switch`; the transcript shows it as a divider, like
-//! a compaction. Model switches within one agent don't add one: the
+//! model before, who and which model now); the transcript shows it as a
+//! divider, like a compaction. Model switches within one agent don't add one: the
 //! transcript shows the model that replied when it isn't the one picked.
 //!
 //! How the new agent gets the earlier thread is the connection's business
@@ -14,11 +13,12 @@
 //! `seedHistory`, else a handoff note); `set_handoff` records how on the
 //! divider. The divider row is never sent to a model (`history`).
 
-use super::events::{AgentSide, AgentSwitchEvent, Handoff};
+use super::events::AgentSwitchEvent;
 use crate::app_context::AppContext;
 use crate::backend::registry::BackendKind;
 use crate::db;
 use crate::state::AppState;
+use ai_leash_protocol::transcript::{AgentSide, Handoff};
 
 /// The transcript row's role.
 pub(crate) const ROLE: &str = "agent_switch";
@@ -97,16 +97,8 @@ pub(crate) fn note(ctx: &AppContext, thread_id: &str, backend_id: &str, model: &
         note: None,
         error: None,
     };
-    let Some(row) = super::start_streaming_message(state, thread_id, ROLE) else {
-        return false;
-    };
-    db::update_streaming_message(
-        &state.db,
-        row,
-        &serde_json::to_string(&event).unwrap_or_default(),
-    );
-    let _ = ctx.emit(&format!("thread://{thread_id}/agent_switch"), &event);
-    true
+    let content = serde_json::to_string(&event).unwrap_or_default();
+    super::save_row(state, thread_id, ROLE, content).is_some()
 }
 
 /// The new agent's connection is ready (`launch_command`, its history
@@ -127,8 +119,8 @@ pub(crate) fn name_new_model(
 }
 
 /// Applies `change` to `thread_id`'s divider for the turn about to run (no
-/// turn opened between it and `end`), saves and sends it again when it
-/// changed something (`Some`).
+/// turn opened between it and `end`) and saves it again when it changed
+/// something (`Some`).
 fn update(
     ctx: &AppContext,
     thread_id: &str,
@@ -145,18 +137,14 @@ fn update(
     if change(&mut event).is_none() {
         return;
     }
-    db::update_streaming_message(
-        &state.db,
-        row,
-        &serde_json::to_string(&event).unwrap_or_default(),
-    );
-    let _ = ctx.emit(&format!("thread://{thread_id}/agent_switch"), &event);
+    let content = serde_json::to_string(&event).unwrap_or_default();
+    super::rewrite_row(state, thread_id, row, &content);
 }
 
 /// Records how the new agent got the earlier thread on `thread_id`'s
 /// latest divider, when it belongs to the turn about to run (no turn opened
 /// between it and `end`, where the history the connection handed over
-/// ends), and sends it again. A connection opened before the divider was
+/// ends). A connection opened before the divider was
 /// written (warmed up when the agent was picked) is asked by `note` instead.
 pub(crate) fn set_handoff(ctx: &AppContext, thread_id: &str, handoff: Handoff, end: Option<i64>) {
     update(ctx, thread_id, end, |event| {

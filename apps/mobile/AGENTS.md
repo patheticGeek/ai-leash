@@ -11,23 +11,85 @@ context. Paths here are relative to `apps/mobile/`.
 
 ```
 src/              containers only, no markup (Biome, as in apps/desktop):
-                  App (which screen), useScreen (history, for Android's back),
-                  MobileUiRoot (`UiRoot` in the shown computer's Sanrio theme)
+                  App (which screen), MobileUiRoot (`UiRoot` in the shown
+                  computer's Sanrio theme), Thread (an open one),
+                  useLists (the computer's projects and threads),
+                  Board (a project's), Task (one of its tasks), NewTask
+                  (making one), Diff (what changed in a checkout) with useDiff
+                  (the files and their lines), useReview (the comments on them,
+                  and sending those) and useRead (read again as it changes),
+                  Files (a checkout's tree and search) with useFiles, File (one
+                  of them) with useFile, FileLinks (a thread's links to them)
+                  and useCheckout (whose checkout it is, and what changed there),
+                  Git (branches and worktrees) with useGit (the lists, and the
+                  row in Tools) and useThreadWorktrees (moving a thread to
+                  another),
+                  Actions (a checkout's) with useActions, Terminals, Output
+                  (what one of those says), Shell (one of the user's own) with
+                  useShells, all over useTerminalView (their xterm) and
+                  terminalView,
+                  with useBoard (the board topic, moving its
+                  cards), useBoardView (how each board was left),
+                  devicePreferences (the phone's own, under one key: how
+                  things are listed, the hints, the message box's height,
+                  the shells it opened),
+                  boardAccess (what may be done on it), useTask
+                  (an open task), useTaskAgent (who is to work on one),
+                  useFinishTask and newTaskDraft,
+                  connection (what the screens say of it, sending an answer),
+                  useWriting (the message box: sending, the queue, commands),
+                  useMentionLookup (what its mention chips name),
+                  useMessageOptions, useModels (who answers), drafts (what's
+                  typed), NewThread (starting one), useNewThread (the same for
+                  a thread that isn't there yet) with useCheckouts,
+                  newThreadSettings (what's picked for it), newThreadHints,
+                  useThreadActions (what's done to a thread itself),
+                  useMentionThread (a thread in the message written last),
+                  useProjectActions (removing one), useProjectIcons,
+                  useUsageLimit (resuming after one, or not), useQuotas (how
+                  much of their limits the agents have used, and which are on Home),
+                  useDoneThreads, useThreadSearch (the list's Done group and
+                  search), useAttaching (files for either), pickFiles (Android's
+                  picker), useAnswer (asked once per connection), access (why
+                  the phone may not), errors, newId,
+                  useScreen (history, for Android's back),
+                  useAppUpdate (how far behind its newest release the app
+                  is: the banner, reminder and block; About)
 src/link/         hostLink (the interface), nativeLink (the plugin),
-                  browserLink (the demo in a browser and in the tests)
-src-tauri/src/    a window per Android activity; nothing else
+                  browserLink (the demo in a browser and in the tests);
+                  computerHosts (each computer's host client, its open
+                  threads and what else it tells) over hostTransport (the
+                  host API over the link) or demoHost (the demo's, in the
+                  page) of parts (demoPart): demoDesk (how its threads are
+                  now), demoThreads (what's in them), demoWriting (what the
+                  user writes there), demoNewThread (the threads they start),
+                  demoThreadActions (what they do to the threads), demoUsage
+                  (usage limits), demoBoard (the projects' boards), demoReview
+                  (what changed), demoRunning (the Actions and what they and
+                  the background terminals say, with demoShells, the user's
+                  own), demoFiles (the checkouts' files, with
+                  demoMedia's image and PDF), demoGit (branches and worktrees),
+                  demoAgents (who can answer)
+src-tauri/src/    a window per Android activity, and whether it's a dev build
 src-tauri/plugins/host-link/   the Tauri plugin, all Kotlin:
   Links, Link       the connections, one per computer, and their state: once
                     per process
   Protocol          which versions of the messages it speaks
   HostState         what a computer said, message by message
+  Replies           what was written in a notification, until the computer has
+                    answered: the only requests the service makes itself
   Computer, LinkStore   what the phone remembers of each computer
   DeviceId          what it names itself to one: a secret, never shown or logged
   LinkService       the foreground service that keeps the process up
   Backoff, RetryClock   how long until the next try, and what calls it
   Transport, DemoTransport   a WebSocket, or the script in
                     assets/demo-host.json
+  CertificatePin    which computer the WebSocket may be to
   Discovery         the computers on the network, for the Connect screen
+  Photos, PhotoProvider   what the camera app takes for an attachment, until
+                    the page has read it
+  KeptCopies        what the page keeps of each computer to read offline, in
+                    the cache folder
   Notifications, Status (the ongoing one's words), Takeover, Access, HostLinkPlugin (the commands)
   Screens           what the activities tell the plugin: which computer they
                     were opened for
@@ -35,7 +97,8 @@ src-tauri/gen/android/   the Android project. Checked in and edited by hand:
                   the manifest, MainActivity, TakeoverActivity, SystemBars
 ```
 
-The screens are `@ai-leash/ui/mobile`; the messages and the state they add up
+The screens are `@ai-leash/ui/mobile`, in the phone's own theme (`phoneTheme`, which
+`main.tsx` gives `UiRoot`); the messages and the state they add up
 to are `@ai-leash/core/remote`.
 
 ## Commands
@@ -51,7 +114,10 @@ cd src-tauri/gen/android && ./gradlew :tauri-plugin-host-link:testDebugUnitTest
 ```
 
 The APK lands in
-`src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. Gradle needs
+`src-tauri/gen/android/app/build/outputs/apk/universal/debug/`. A debug build is
+`dev.patheticgeek.aileash.dev`, "AI Leash (dev)" (`debugApplicationIdSuffix` in
+`tauri.conf.json`, which the Tauri CLI writes into `build.gradle.kts` on each
+build, and `app/src/debug/res`), so it installs next to the released app. Gradle needs
 the JDK in Android Studio (`JAVA_HOME=/opt/android-studio/jbr`); the Tauri
 CLI finds it by itself. Its Rust library is stripped; the one with symbols is
 `target/aarch64-linux-android/debug/libai_leash_mobile_lib.so`, for `ndk-stack`.
@@ -75,6 +141,11 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
 
 ## Rules
 
+- **A sheet, and each page of it, is a step in the history** (`useSheet` in
+  `src/useScreen.ts`), so that Android's Back closes a page and then the sheet. A view asks
+  with `onSheetChange(name)`, `(null)` for a step back, or `(null, true)` to close it with
+  the pages under it.
+
 - **The connection lives in Kotlin, not in the page or in Rust.** Android
   ends the page whenever it likes and starts the service again without either.
   Anything that must work with no screen open (notifications, the takeover,
@@ -94,13 +165,25 @@ releases it; "Releases" in `docs/features/mobile.md` has the versions and the ke
 - `HostState.apply` (Kotlin) and `applyHostMessage` (core) do the same to a
   state: change both. A new message goes into core's `messages.ts` first,
   then into `crates/protocol/src/remote.rs`.
+- **What a screen asks for or follows doesn't touch Kotlin.** It's a method or
+  topic of the host API (`crates/AGENTS.md`), and the plugin passes the answers and
+  events on unread (`Protocol.isForPage`) to `hostTransport.ts`. Only what has to
+  work with no screen open is a message `HostState` reads.
+- **A screen asks a computer through `createComputerHosts`**: `host` (typed as the
+  desktop's), `streams`, `topics` and `drafts` with `@ai-leash/client`'s hooks. The computer can be
+  too old for a method or topic, which `supports` in core tells, and the user may
+  not let this phone use it (`access`). An error's `code` is the computer's,
+  or `not_connected` (not sent) or `no_answer` (sent, and perhaps done).
 - **The computer's app can be older or newer than this one.** Read
   `crates/protocol/AGENTS.md` before changing a message. Kotlin passes on what a
   computer said as it came; core's `read.ts` makes it safe for the screens.
 - A release build is shrunk by R8, a debug build isn't: Kotlin that's only
   reached by reflection needs a `-keep` in the plugin's `consumer-rules.pro`.
-- `demo-host.json` is played by the phone and by `browserLink`. It's made-up
-  data: never real names, paths or addresses.
+- `demo-host.json` is played by the phone and by `browserLink`, and
+  `demoThreads.ts` has what's in its threads. It's made-up data: never real names,
+  paths or addresses. The demo's host API is `demoHost.ts`, on the phone and in a
+  browser alike. A method or topic it gets also goes into the script's `welcome`,
+  as the screens go by that (`demoHost.test.ts`).
 - The Rust side is part of the repo's Cargo workspace: one `Cargo.lock`, the
   `[profile.*]`s and `target/` are at the repo's root. So one version of Tauri
   serves this app and `apps/desktop`. The CLI refuses a build whose Tauri

@@ -1,0 +1,58 @@
+{
+  "toHost": [
+    {
+      "type": "request",
+      "id": "1",
+      "method": "projects.open",
+      "params": { "projectId": "p-shop" }
+    },
+    { "type": "subscribe", "id": "2", "topic": "projects", "params": {} },
+    { "type": "unsubscribe", "id": "2" }
+  ],
+  "fromHost": [
+    { "type": "response", "id": "1", "result": {} },
+    {
+      "type": "response",
+      "id": "1",
+      "error": {
+        "code": "not_found",
+        "message": "That project isn't in AI Leash.",
+        "data": { "projectId": "p-shop" }
+      }
+    },
+    { "type": "event", "id": "2", "state": { "projects": [] } },
+    {
+      "type": "event",
+      "id": "2",
+      "events": [{ "type": "changed", "projects": [] }]
+    },
+    {
+      "type": "event",
+      "id": "2",
+      "error": { "code": "internal", "message": "AI Leash ran into a bug." }
+    }
+  ],
+  "unreadable": [
+    {
+      "toHost": { "type": "request", "id": "1" },
+      "fromHost": {
+        "type": "response",
+        "id": "1",
+        "error": { "code": "invalid_request" }
+      }
+    },
+    {
+      "toHost": { "type": "subscribe", "id": "2", "topic": 3 },
+      "fromHost": {
+        "type": "event",
+        "id": "2",
+        "error": { "code": "invalid_request" }
+      }
+    },
+    { "toHost": { "type": "unsubscribe", "id": 2 }, "fromHost": null },
+    {
+      "toHost": { "type": "request", "method": "projects.list" },
+      "fromHost": null
+    }
+  ]
+}

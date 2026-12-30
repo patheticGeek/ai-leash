@@ -10,10 +10,9 @@ import StartsWithRow from "./StartsWithRow";
 
 const context = {
   agentsMd: ["AGENTS.md", "apps/desktop/AGENTS.md"],
-  globalMemory: true,
-  projectMemory: false,
-  skills: 1,
-  actions: 3,
+  hasGlobalMemory: true,
+  skillCount: 1,
+  actionCount: 3,
 };
 
 const meta = {

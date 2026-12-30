@@ -1,4 +1,4 @@
-import type { ActionSummary } from "@ai-leash/core/types";
+import type { Action } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import type { Meta, StoryObj } from "@storybook/react-vite";
@@ -11,41 +11,35 @@ const styles = stylex.create({
   panel: { width: "24rem", height: "22rem" },
 });
 
-const base: ActionSummary = {
-  id: "",
-  name: "",
-  command: "",
-  running: false,
-  status: null,
-  runId: null,
-  ptyId: null,
-  exitCode: null,
-  startedAt: null,
-  endedAt: null,
-  lastRun: false,
-};
-
-const ACTIONS: ActionSummary[] = [
+const ACTIONS: Action[] = [
   {
-    ...base,
     id: "dev",
     name: "dev",
     command: "pnpm dev",
-    running: true,
-    status: "running",
+    run: { terminalId: "r1", status: "running", startedAt: 1766700000 },
   },
-  { ...base, id: "test", name: "test", command: "pnpm test --watch" },
+  { id: "test", name: "test", command: "pnpm test --watch" },
   {
-    ...base,
     id: "lint",
     name: "lint",
     command: "pnpm lint",
-    status: "exited",
-    exitCode: 1,
+    run: {
+      terminalId: "r2",
+      status: "exited",
+      exitCode: 1,
+      startedAt: 1766700000,
+      endedAt: 1766700060,
+    },
   },
 ];
 
-function Demo({ initial }: { initial: ActionSummary[] }) {
+function Demo({
+  initial,
+  isRefused = false,
+}: {
+  initial: Action[];
+  isRefused?: boolean;
+}) {
   const [actions, setActions] = useState(initial);
   const [last, setLast] = useState("none");
   return (
@@ -57,13 +51,14 @@ function Demo({ initial }: { initial: ActionSummary[] }) {
           onRetry={() => setLast("retry")}
           onToggle={(a) => setLast(`toggle ${a.id}`)}
           onOpenOutput={(a) => setLast(`output ${a.id}`)}
-          onSave={async (id, name, command) =>
+          onSave={async (id, name, command) => {
+            if (isRefused) throw new Error("It can't be saved.");
             setActions((all) =>
               id
                 ? all.map((a) => (a.id === id ? { ...a, name, command } : a))
-                : [...all, { ...base, id: name, name, command }],
-            )
-          }
+                : [...all, { id: name, name, command }],
+            );
+          }}
           onDelete={(a) => setActions((all) => all.filter((x) => x !== a))}
         />
       </VStack>
@@ -139,5 +134,18 @@ export const AddAction: Story = {
       await canvas.findByRole("option", { name: /pnpm dev/ }),
     ).toBeInTheDocument();
     await waitFor(() => expect(add()).toHaveFocus());
+  },
+};
+
+// What couldn't be saved stays in the form.
+export const Refused: Story = {
+  args: { isRefused: true },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Add action" }));
+    const name = await canvas.findByLabelText("Name");
+    await userEvent.type(name, "build");
+    await userEvent.type(canvas.getByLabelText("Command"), "make{Enter}");
+    await expect(canvas.getByLabelText("Name")).toHaveValue("build");
+    await expect(canvas.getByLabelText("Command")).toHaveValue("make");
   },
 };

@@ -1,10 +1,10 @@
+import { routeLink } from "@ai-leash/core/workspace";
 import { type UiHost, UiHostProvider, useUiHost } from "@ai-leash/ui/host";
 import { useOpenOutsideToast } from "@ai-leash/ui/panels";
 import { useToast } from "@ai-leash/ui/primitives";
 import type { ReactNode } from "react";
-import { routeLink } from "../../lib/markdownLinks";
 import { api } from "../../lib/tauriApi";
-import { useActiveCheckoutPath } from "../../lib/useActiveCheckoutPath";
+import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { useAppStore } from "../../store";
 
 function nameOf(path: string): string {
@@ -15,18 +15,16 @@ function nameOf(path: string): string {
 // `UiHost`'s `openLink` (and `openPath`, so a failed open says so in a toast
 // here too), over the root host from `main.tsx`: routed by
 // `routeLink` against the thread's checkout (or the `LinkBaseContext` folder),
-// a file opens in the side panel like the file tree's, an `.html` file in
-// the preview tab. A file outside the checkout opens in the OS's default
+// a file opens in the side panel like the file tree's (an `.html` file as its
+// page or its source, as Settings > Files says). A file outside the checkout opens in the OS's default
 // app after an Open/Cancel toast; one that can't be read isn't opened, and a
 // quiet toast says so. External links aren't handled, so
 // they open as before. Its own component, so the checkout it follows only
 // re-renders this, not the shell (`children` keep their elements).
 export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
   const host = useUiHost();
-  const checkoutPath = useActiveCheckoutPath();
-  const threadId = useAppStore((s) => s.activeThreadId);
+  const checkoutPath = useActiveCheckout()?.path ?? null;
   const openFile = useAppStore((s) => s.openFile);
-  const openPreviewTab = useAppStore((s) => s.openPreviewTab);
   const showToast = useToast();
   const askToOpenOutside = useOpenOutsideToast();
 
@@ -64,7 +62,7 @@ export function MarkdownLinkProvider({ children }: { children: ReactNode }) {
         confirmExternal(route.path);
         return true;
       case "preview":
-        openPreviewTab({ path: route.path, threadId });
+        openPath(route.path);
         return true;
       case "file":
         openPath(route.path, route.lines);

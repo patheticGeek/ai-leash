@@ -31,25 +31,25 @@ const styles = stylex.create({
 
 // The checklist: one tab stop, ↑ ↓ through the items. They're there to read,
 // so Enter does nothing.
-function TodoRows({ entries }: { entries: TodoList["entries"] }) {
+function TodoRows({ items }: Pick<TodoList, "items">) {
   const { listProps, getRowProps } = useRowList({
-    ids: entries.map((_, i) => String(i)),
+    ids: items.map((_, i) => String(i)),
     selection: "none",
     onActivate: () => {},
   });
   return (
     <VStack {...listProps} aria-label="To-dos" gap={0.5} xstyle={styles.list}>
-      {entries.map((item, i) => (
+      {items.map((item, i) => (
         <Item
           // biome-ignore lint/suspicious/noArrayIndexKey: items have no id, and a list is replaced whole
           key={i}
           {...getRowProps(String(i), {
-            label: item.content,
+            label: item.text,
             posInSet: i + 1,
-            setSize: entries.length,
+            setSize: items.length,
           })}
           density="compact"
-          label={item.content}
+          label={item.text}
           startContent={<PlanItemIcon status={item.status} />}
           xstyle={[rowFocusStyles.ring, styles.row]}
         />
@@ -75,7 +75,7 @@ export default function TodoDrawer({
   xstyle?: stylex.StyleXStyles;
   onAnimationEnd?: (e: AnimationEvent<HTMLElement>) => void;
 }) {
-  const progress = todoProgress(todo.entries);
+  const progress = todoProgress(todo.items);
   const summary = todoSummary(progress);
   return (
     <ChatComposerDrawer
@@ -96,7 +96,7 @@ export default function TodoDrawer({
           </Text>
           {progress.current && (
             <Text size="sm" color="secondary" maxLines={1}>
-              {progress.current.content}
+              {progress.current.text}
             </Text>
           )}
         </HStack>
@@ -104,7 +104,7 @@ export default function TodoDrawer({
       xstyle={xstyle}
       onAnimationEnd={onAnimationEnd}
     >
-      <TodoRows entries={todo.entries} />
+      <TodoRows items={todo.items} />
     </ChatComposerDrawer>
   );
 }

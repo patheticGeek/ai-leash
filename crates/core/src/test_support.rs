@@ -1,8 +1,15 @@
 //! Shared helpers for the unit tests.
 
+use crate::app_context::AppContext;
+use crate::host::{answer, Answer, Caller, Connection};
+use ai_leash_protocol::envelope::{Request, Subscribe};
+use ai_leash_protocol::host::Access;
+use serde_json::Value;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver};
 
 const PREFIX: &str = "ai-leash-tests-";
 
@@ -33,6 +40,96 @@ pub(crate) fn scratch_dir() -> PathBuf {
         dir
     })
     .clone()
+}
+
+/// What `git` says in `root`, which has to work.
+pub(crate) fn git(root: impl AsRef<Path>, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com"])
+        // A developer's own signing setup would ask for a passphrase.
+        .args(["-c", "commit.gpgsign=false"])
+        .args(args)
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8(out.stdout).unwrap()
+}
+
+/// A repository of its own with one commit, on `main`.
+pub(crate) fn temp_repo() -> PathBuf {
+    let root = scratch_dir().join(format!("{}/repo", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    git(&root, &["init", "-q", "-b", "main"]);
+    // For what commits there without `git`, and on a machine with no identity.
+    git(&root, &["config", "commit.gpgsign", "false"]);
+    git(&root, &["config", "user.name", "t"]);
+    git(&root, &["config", "user.email", "t@example.com"]);
+    git(&root, &["commit", "-q", "--allow-empty", "-m", "first"]);
+    root
+}
+
+pub(crate) fn phone(access: Access) -> Caller {
+    let id = "p1".into();
+    Caller::Phone { id, access }
+}
+
+/// A method's answer, by way of the host API.
+pub(crate) async fn ask(
+    ctx: &AppContext,
+    caller: &Caller,
+    method: &str,
+    params: Value,
+) -> Answer<Value> {
+    let request = Request {
+        id: uuid::Uuid::new_v4().to_string(),
+        method: method.into(),
+        params,
+    };
+    answer(ctx, caller, request).await
+}
+
+/// What somebody who follows a topic hears.
+pub(crate) struct Following {
+    connection: Connection,
+    heard: UnboundedReceiver<String>,
+}
+
+impl Following {
+    /// The next message's state and its events.
+    pub(crate) async fn next(&mut self) -> (Value, Vec<Value>) {
+        let next = tokio::time::timeout(Duration::from_secs(10), self.heard.recv());
+        let next = next.await.expect("nothing was told").unwrap();
+        self.connection.ack(u64::MAX);
+        let next: Value = serde_json::from_str(&next).unwrap();
+        let events = next["events"].as_array().cloned().unwrap_or_default();
+        (next["state"].clone(), events)
+    }
+
+    /// The next event that is `wanted`, past anything else.
+    pub(crate) async fn until(&mut self, wanted: impl Fn(&Value) -> bool) -> Value {
+        loop {
+            let (state, events) = self.next().await;
+            assert!(state.is_null(), "it started over: {state}");
+            if let Some(event) = events.into_iter().find(&wanted) {
+                return event;
+            }
+        }
+    }
+}
+
+pub(crate) fn follow(ctx: &AppContext, caller: Caller, topic: &str, params: Value) -> Following {
+    let (send, heard) = unbounded_channel();
+    let connection = Connection::new(ctx, caller, move |message| {
+        let _ = send.send(message);
+    });
+    connection.subscribe(Subscribe {
+        id: "s1".into(),
+        topic: topic.into(),
+        params,
+    });
+    Following { connection, heard }
 }
 
 /// Deletes earlier runs' folders under `tmp`: those whose process has

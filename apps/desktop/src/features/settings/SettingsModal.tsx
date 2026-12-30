@@ -6,6 +6,8 @@ import { AboutPanel, CrashLogPanel } from "./tabs/AppPanels";
 import CharacterPanel from "./tabs/CharacterPanel";
 import ConnectivityPanel from "./tabs/ConnectivityPanel";
 import {
+  BoardPanel,
+  BrowserPanel,
   DebugPanel,
   EditorPanel,
   FilesPanel,
@@ -27,6 +29,8 @@ function PanelBody({
       return <AgentsPanel onDirtyChange={onDirtyChange} />;
     case "thread":
       return <ThreadPanelSettings />;
+    case "board":
+      return <BoardPanel />;
     case "usage":
       return <UsagePanel />;
     case "fonts":
@@ -39,6 +43,8 @@ function PanelBody({
       return <FilesPanel />;
     case "terminal":
       return <TerminalPanel />;
+    case "browser":
+      return <BrowserPanel />;
     case "connectivity":
       return <ConnectivityPanel />;
     case "debug":

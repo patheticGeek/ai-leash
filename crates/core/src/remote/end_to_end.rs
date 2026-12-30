@@ -2,25 +2,117 @@
 //! with the app's events going through its `AppContext`.
 
 use super::*;
-use crate::acp::elicitation::{ask, respond_elicitation, ElicitationAnswer};
+use crate::acp::elicitation::ask;
 use crate::app_context::tests::{test_context, TestContext};
+use crate::attachments;
 use crate::commands::SubAgentLink;
 use crate::notifications::{on_turn_end, Target, TurnOutcome};
+use crate::prompts::answer_question;
+use crate::test_support::follow;
 use crate::tools::permissions::request_permission_with_reason;
 use agent_client_protocol::v1::schema::ElicitationAction;
-use ai_leash_protocol::prompts::PermissionKind;
+use ai_leash_protocol::envelope::ErrorCode;
+use ai_leash_protocol::prompts::{PermissionKind, QuestionAnswer};
+use ai_leash_protocol::remote::{HOST_ID_HEADER, TLS_HEADER};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
+use tokio_rustls::client::TlsStream;
+use tokio_rustls::rustls::client::danger::{
+    HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
+};
+use tokio_rustls::rustls::crypto::{ring, verify_tls12_signature, verify_tls13_signature};
+use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use tokio_rustls::rustls::{
+    CertificateError, ClientConfig, DigitallySignedStruct, Error, SignatureScheme,
+};
+use tokio_rustls::TlsConnector;
+use tokio_tungstenite::tungstenite::handshake::client::Response;
 use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite::{client_async, WebSocketStream};
 
-struct TestPhone(WebSocketStream<MaybeTlsStream<TcpStream>>);
+fn port(t: &TestContext) -> u16 {
+    t.ctx.state.remote.settings.lock().unwrap().port.unwrap()
+}
+
+async fn tcp(t: &TestContext) -> TcpStream {
+    TcpStream::connect(("127.0.0.1", port(t))).await.unwrap()
+}
+
+/// As the phone's `CertificatePin` does: only the certificate it knows, if it
+/// knows one.
+#[derive(Debug)]
+struct Pin(Option<String>);
+
+impl ServerCertVerifier for Pin {
+    fn verify_server_cert(
+        &self,
+        certificate: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
+        match &self.0 {
+            Some(pin) if *pin != fingerprint(certificate) => {
+                Err(CertificateError::ApplicationVerificationFailure.into())
+            }
+            _ => Ok(ServerCertVerified::assertion()),
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        certificate: &CertificateDer<'_>,
+        signed: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        let algorithms = ring::default_provider().signature_verification_algorithms;
+        verify_tls12_signature(message, certificate, signed, &algorithms)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        certificate: &CertificateDer<'_>,
+        signed: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        let algorithms = ring::default_provider().signature_verification_algorithms;
+        verify_tls13_signature(message, certificate, signed, &algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        let algorithms = ring::default_provider().signature_verification_algorithms;
+        algorithms.supported_schemes()
+    }
+}
+
+fn fingerprint(certificate: &CertificateDer) -> String {
+    let digest = Sha256::digest(certificate);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn encrypt(t: &TestContext, pin: Option<&str>) -> std::io::Result<TlsStream<TcpStream>> {
+    let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(Pin(pin.map(Into::into))))
+        .with_no_client_auth();
+    let address = "127.0.0.1".try_into().unwrap();
+    TlsConnector::from(Arc::new(config))
+        .connect(address, tcp(t).await)
+        .await
+}
+
+struct TestPhone(WebSocketStream<Box<dyn server::Stream>>);
 
 impl TestPhone {
-    /// As the builds from before `Offer` did.
+    /// By the `hello` of the builds from before `Offer`, over TLS.
     async fn connect(t: &TestContext, token: Option<&str>) -> Self {
         let hello = json!({
             "type": "hello", "protocol": 1, "token": token, "pair": token.is_none(),
@@ -30,13 +122,35 @@ impl TestPhone {
     }
 
     async fn open(t: &TestContext, hello: Value) -> Self {
-        let port = t.ctx.state.remote.settings.lock().unwrap().port.unwrap();
-        let (socket, _) = connect_async(format!("ws://127.0.0.1:{port}/remote"))
-            .await
-            .unwrap();
-        let mut phone = Self(socket);
+        let (mut phone, _) = Self::over(encrypt(t, None).await.unwrap()).await;
         phone.say(hello).await;
         phone
+    }
+
+    /// By today's `hello`, from its fixture. Also the certificate it was shown.
+    async fn open_encrypted(
+        t: &TestContext,
+        pin: Option<&str>,
+        id: &str,
+        token: Option<&str>,
+    ) -> (Self, String) {
+        let stream = encrypt(t, pin).await.unwrap();
+        let shown = fingerprint(&stream.get_ref().1.peer_certificates().unwrap()[0]);
+        let (mut phone, response) = Self::over(stream).await;
+        assert!(response.headers().contains_key(HOST_ID_HEADER));
+        assert!(!response.headers().contains_key(TLS_HEADER));
+        let mut hello = hello_of(include_str!("../../../protocol/fixtures/client.json"));
+        hello["device"]["id"] = json!(id);
+        hello["token"] = json!(token);
+        hello["pair"] = json!(token.is_none());
+        phone.say(hello).await;
+        (phone, shown)
+    }
+
+    async fn over(stream: impl server::Stream + 'static) -> (Self, Response) {
+        let stream: Box<dyn server::Stream> = Box::new(stream);
+        let (socket, response) = client_async("ws://computer/remote", stream).await.unwrap();
+        (Self(socket), response)
     }
 
     async fn say(&mut self, message: Value) {
@@ -46,23 +160,32 @@ impl TestPhone {
             .unwrap();
     }
 
-    /// The next `kind` of message, past any others.
-    async fn hear(&mut self, kind: &str) -> Value {
-        self.hear_up_to(kind).await.pop().unwrap()
+    /// The very next message.
+    async fn next(&mut self) -> Value {
+        let next = self.0.next();
+        let frame = timeout(Duration::from_secs(10), next).await.unwrap();
+        serde_json::from_str(frame.unwrap().unwrap().to_text().unwrap()).unwrap()
     }
 
-    /// Every message up to and with the next `kind`.
-    async fn hear_up_to(&mut self, kind: &str) -> Vec<Value> {
+    /// Nothing more comes: the computer closed the connection.
+    async fn is_closed(&mut self) {
+        let next = self.0.next();
+        let frame = timeout(Duration::from_secs(10), next).await.unwrap();
+        assert!(
+            matches!(frame, Some(Ok(Message::Close(_))) | None),
+            "{frame:?}"
+        );
+    }
+
+    /// The next `kind` of message, past any others.
+    async fn hear(&mut self, kind: &str) -> Value {
         let next = async {
-            let mut heard = Vec::new();
             loop {
                 let frame = self.0.next().await.expect("closed").unwrap();
                 let Message::Text(text) = frame else { continue };
                 let message: Value = serde_json::from_str(&text).unwrap();
-                let done = message["type"] == kind;
-                heard.push(message);
-                if done {
-                    break heard;
+                if message["type"] == kind {
+                    break message;
                 }
             }
         };
@@ -72,9 +195,18 @@ impl TestPhone {
     }
 }
 
-async fn set(t: &TestContext, patch: Value) -> RemoteStatus {
-    let patch = serde_json::from_value(patch).unwrap();
-    set_remote_settings(&t.ctx, patch).await.unwrap()
+fn set(t: &TestContext, patch: Value) -> Connectivity {
+    update(&t.ctx, serde_json::from_value(patch).unwrap()).unwrap();
+    now(t)
+}
+
+fn now(t: &TestContext) -> Connectivity {
+    connectivity(&t.ctx.state)
+}
+
+/// Allows the phone that waits.
+fn allow(t: &TestContext) {
+    answer(&t.ctx, &now(t).requests[0].id, true).unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -90,15 +222,14 @@ async fn a_phone_pairs_answers_and_is_removed() {
     crate::notifications::set_focused(&t.ctx.state, false);
     init(&t.ctx, "1.2.3".into());
     // Not discoverable: a test announces nothing on the network.
-    let on = set(&t, json!({ "enabled": true })).await;
-    assert_eq!((on.error, on.discoverable), (None, false));
+    let on = set(&t, json!({ "isEnabled": true }));
+    assert_eq!((on.error, on.is_discoverable), (None, false));
 
     // A new phone waits for the user, who hears of it.
     let mut phone = TestPhone::connect(&t, None).await;
     phone.hear("pair_pending").await;
     assert_eq!(t.notifications.take()[0].opens, Target::Connectivity);
-    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    allow(&t);
     let welcome = phone.hear("welcome").await;
     assert_eq!(welcome["host"]["version"], "1.2.3");
     let token = welcome["token"].as_str().unwrap().to_string();
@@ -129,7 +260,7 @@ async fn a_phone_pairs_answers_and_is_removed() {
         false,
     );
     assert_eq!(phone.hear("turn_finished").await["error"], "No disk space");
-    set(&t, json!({ "sendFailed": false })).await;
+    set(&t, json!({ "sends": { "failed": false } }));
     on_turn_end(&t.ctx, "t1", TurnOutcome::Failed("Not told".into()), false);
     on_turn_end(&t.ctx, "t1", TurnOutcome::Completed, false);
     assert_eq!(phone.hear("turn_finished").await["outcome"], "completed");
@@ -139,7 +270,7 @@ async fn a_phone_pairs_answers_and_is_removed() {
     drop(phone);
     let gone = async {
         loop {
-            let status = get_remote_status(&t.ctx).await.unwrap();
+            let status = now(&t);
             if !status.phones[0].is_connected && status.phones[0].last_seen_at > 1 {
                 break status;
             }
@@ -155,7 +286,7 @@ async fn a_phone_pairs_answers_and_is_removed() {
     phone.hear("snapshot").await;
 
     let id = gone.phones[0].id.clone();
-    revoke_phone(&t.ctx, id).await.unwrap();
+    revoke(&t.ctx, &id).unwrap();
     assert_eq!(phone.hear("refused").await["reason"], "not_paired");
     let mut phone = TestPhone::connect(&t, Some(&token)).await;
     assert_eq!(phone.hear("refused").await["reason"], "not_paired");
@@ -167,27 +298,26 @@ fn let_find(t: &TestContext) {
     t.ctx.state.remote.settings.lock().unwrap().discoverable = true;
 }
 
-async fn is_found(t: &TestContext) -> bool {
-    get_remote_status(&t.ctx).await.unwrap().discoverable
+fn is_found(t: &TestContext) -> bool {
+    now(t).is_discoverable
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn being_found_ends_once_a_phone_is_allowed_or_connects() {
     let t = test_context();
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
 
     let_find(&t);
     let mut phone = TestPhone::connect(&t, None).await;
     phone.hear("pair_pending").await;
-    assert!(is_found(&t).await);
-    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-    t.events.take();
-    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
-    // By the time Settings reads the status again.
-    assert!(!is_found(&t).await);
-    let changed = ("remote://changed".to_string(), Value::Null);
-    assert!(t.events.take().contains(&changed));
+    assert!(is_found(&t));
+    let mut heard = follow(&t.ctx, Caller::Window, "connectivity", json!({}));
+    assert_eq!(heard.next().await.0["isDiscoverable"], true);
+    allow(&t);
+    let told = heard.until(|_| true).await;
+    assert_eq!(told["connectivity"]["isDiscoverable"], false);
+    assert_eq!(told["connectivity"]["requests"], json!([]));
     let first = phone.hear("welcome").await["token"].take();
 
     // One that's still paired gets in without asking, though it lost its token.
@@ -195,15 +325,15 @@ async fn being_found_ends_once_a_phone_is_allowed_or_connects() {
     let mut again = TestPhone::connect(&t, None).await;
     let second = again.hear("welcome").await["token"].take();
     assert_ne!(first, second);
-    assert!(!is_found(&t).await);
-    let status = get_remote_status(&t.ctx).await.unwrap();
+    assert!(!is_found(&t));
+    let status = now(&t);
     assert!(status.requests.is_empty());
     assert_eq!(status.phones.len(), 1);
 
     let_find(&t);
     let mut again = TestPhone::connect(&t, second.as_str()).await;
     again.hear("welcome").await;
-    assert!(!is_found(&t).await);
+    assert!(!is_found(&t));
     stop(&t.ctx.state);
 }
 
@@ -226,7 +356,7 @@ async fn older_and_newer_phones_work() {
     db::save_message(&t.ctx.state.db, "t1", "/code/studio", &message);
     db::record_sub_agent_started(&t.ctx.state.db, "sub", "t1", "Look around", "m", None);
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
 
     let today = include_str!("../../../protocol/fixtures/client.json");
     let older = include_str!("../../../protocol/fixtures/older/client.json");
@@ -237,8 +367,7 @@ async fn older_and_newer_phones_work() {
         // The first has to be allowed; it's the same phone after that.
         if heard.is_empty() {
             phone.hear("pair_pending").await;
-            let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-            answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+            allow(&t);
         }
         let welcome = phone.hear("welcome").await;
         assert_eq!(
@@ -267,46 +396,11 @@ async fn older_and_newer_phones_work() {
     stop(&t.ctx.state);
 }
 
-/// A phone that lists `character_theme` takes the computer's Sanrio theme,
-/// after the snapshot and when the user picks another; an older one never
-/// hears of it.
-#[tokio::test(flavor = "multi_thread")]
-async fn phones_follow_the_computers_character_theme() {
-    let t = test_context();
-    init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
-    crate::character::set_character_theme(&t.ctx, "kuromi".into()).unwrap();
-
-    let today = include_str!("../../../protocol/fixtures/client.json");
-    let mut phone = TestPhone::open(&t, hello_of(today)).await;
-    phone.hear("pair_pending").await;
-    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
-    phone.hear("snapshot").await;
-    assert_eq!(phone.hear("character_theme").await["character"], "kuromi");
-    crate::character::set_character_theme(&t.ctx, "none".into()).unwrap();
-    assert_eq!(phone.hear("character_theme").await["character"], "none");
-
-    let older = include_str!("../../../protocol/fixtures/older/client.json");
-    let mut old = TestPhone::open(&t, hello_of(older)).await;
-    crate::character::set_character_theme(&t.ctx, "keroppi".into()).unwrap();
-    old.say(json!({ "type": "answer_permission", "requestId": "gone", "approved": true }))
-        .await;
-    let heard = old.hear_up_to("prompt_resolved").await;
-    assert!(heard.iter().any(|m| m["type"] == "snapshot"));
-    assert!(
-        !heard.iter().any(|m| m["type"] == "character_theme"),
-        "{heard:?}"
-    );
-    assert_eq!(phone.hear("character_theme").await["character"], "keroppi");
-    stop(&t.ctx.state);
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
     let t = test_context();
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
     for (min, max, reason) in [(8, 9, "desktop_too_old"), (0, 0, "phone_too_old")] {
         let mut hello = hello_of(include_str!("../../../protocol/fixtures/client.json"));
         hello["minProtocol"] = json!(min);
@@ -319,8 +413,297 @@ async fn a_phone_with_no_version_in_common_is_told_which_app_to_update() {
             .unwrap()
             .starts_with("Update AI Leash on "));
         // The user isn't bothered with it.
-        assert!(get_remote_status(&t.ctx).await.unwrap().requests.is_empty());
+        assert!(now(&t).requests.is_empty());
     }
+    stop(&t.ctx.state);
+}
+
+/// Pairs an encrypted phone, up to its `welcome`.
+async fn pair_encrypted(t: &TestContext) -> (TestPhone, Value) {
+    let (mut phone, _) = TestPhone::open_encrypted(t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    allow(t);
+    let welcome = phone.hear("welcome").await;
+    (phone, welcome)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_asks_and_follows_like_the_window() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, welcome) = pair_encrypted(&t).await;
+
+    // It hears what there is for it, also what it isn't allowed yet.
+    let has = |list: &str, name: &str| welcome[list].as_array().unwrap().contains(&json!(name));
+    assert!(has("methods", "projects.list") && has("methods", "threads.send"));
+    assert!(has("topics", "threads"));
+    assert_eq!(welcome["access"], json!({ "level": "read" }));
+    assert!(!has("methods", "projects.import") && !has("topics", "connectivity"));
+
+    phone
+        .say(json!({ "type": "subscribe", "id": "s1", "topic": "projects" }))
+        .await;
+    let first = phone.hear("event").await;
+    assert_eq!(first["id"], "s1");
+    assert_eq!(first["state"], json!({ "projects": [] }));
+    db::add_projects(t.ctx.db(), &["/code/shop".into()]);
+    crate::projects::list_changed(&t.ctx);
+    let changed = phone.hear("event").await;
+    assert_eq!(changed["events"][0]["projects"][0]["name"], "shop");
+    phone
+        .say(json!({ "type": "request", "id": "r1", "method": "projects.list" }))
+        .await;
+    let answer = phone.hear("response").await;
+    assert_eq!(answer["id"], "r1");
+    assert_eq!(answer["result"]["projects"][0]["name"], "shop");
+
+    // It ends one, and another ends by itself.
+    phone
+        .say(json!({ "type": "unsubscribe", "id": "s1" }))
+        .await;
+    let gone = json!({ "projectId": "gone" });
+    phone
+        .say(json!({ "type": "subscribe", "id": "s2", "topic": "board", "params": gone }))
+        .await;
+    let ended = phone.hear("event").await;
+    assert_eq!(
+        (&ended["id"], &ended["error"]["code"]),
+        (&json!("s2"), &json!("not_found"))
+    );
+
+    let request = |method: &str| json!({ "type": "request", "id": "r2", "method": method });
+    let subscribe = json!({ "type": "subscribe", "id": "s3", "topic": "connectivity" });
+    for (message, kind, code) in [
+        (request("projects.fly"), "response", "unknown_method"),
+        // The window's own aren't there for a phone.
+        (request("projects.import"), "response", "unknown_method"),
+        (subscribe, "event", "unknown_topic"),
+        (request("projects.open"), "response", "not_allowed"),
+        (
+            json!({ "type": "request", "id": "r2" }),
+            "response",
+            "invalid_request",
+        ),
+    ] {
+        phone.say(message.clone()).await;
+        let refused = phone.hear(kind).await;
+        assert_eq!(refused["error"]["code"], code, "{message}");
+        assert_eq!(refused["id"], message["id"]);
+    }
+    stop(&t.ctx.state);
+}
+
+/// Whether it may do what takes more than looking.
+async fn may_write(phone: &mut TestPhone) -> bool {
+    let id = uuid::Uuid::new_v4().to_string();
+    let gone = json!({ "projectId": "gone" });
+    phone
+        .say(json!({ "type": "request", "id": id, "method": "projects.open", "params": gone }))
+        .await;
+    let response = phone.hear("response").await;
+    assert_eq!(response["id"], id);
+    let code = response["error"]["code"].as_str().unwrap();
+    assert!(["not_found", "not_allowed"].contains(&code), "{code}");
+    code == "not_found"
+}
+
+/// How much a phone may do is the user's to say, and counts at once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_user_says_how_much_a_phone_may_do() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    allow(&t);
+    let (least, all) = (json!({ "level": "read" }), json!({ "level": "read_write" }));
+    assert_eq!(phone.hear("welcome").await["access"], least);
+    assert!(!may_write(&mut phone).await);
+
+    let (read, write) = (AccessLevel::Read, AccessLevel::ReadWrite);
+    assert_eq!(now(&t).phones[0].access, read);
+    let id = now(&t).phones[0].id.clone();
+    for (level, told) in [(write, &all), (read, &least), (write, &all)] {
+        set_access(&t.ctx, &id, level).unwrap();
+        assert_eq!(now(&t).phones[0].access, level);
+        assert_eq!(&phone.hear("access").await["access"], told);
+        assert_eq!(may_write(&mut phone).await, level == write);
+    }
+
+    // What it follows and no longer may ends. The rest goes on.
+    let of = json!({ "threadId": "t1" });
+    for (id, topic, params) in [("s1", "draft", of), ("s2", "projects", json!({}))] {
+        phone
+            .say(json!({ "type": "subscribe", "id": id, "topic": topic, "params": params }))
+            .await;
+        let event = phone.hear("event").await;
+        assert_eq!(event["id"], id);
+        assert!(event["error"].is_null(), "{event}");
+    }
+    set_access(&t.ctx, &id, read).unwrap();
+    let ended = phone.hear("event").await;
+    assert_eq!(ended["id"], "s1");
+    assert_eq!(ended["error"]["code"], "not_allowed");
+    let anew = phone.hear("event").await;
+    assert_eq!(
+        (&anew["id"], anew["state"].is_object()),
+        (&json!("s2"), true)
+    );
+    db::add_projects(t.ctx.db(), &["/code/shop".into()]);
+    crate::projects::list_changed(&t.ctx);
+    assert!(phone.hear("event").await["events"].is_array());
+
+    // It's saved, and another phone's stays its own.
+    set_access(&t.ctx, &id, write).unwrap();
+    let (mut again, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", None).await;
+    assert_eq!(again.hear("welcome").await["access"], all);
+    let (mut other, _) = TestPhone::open_encrypted(&t, Some(&pin), "p2", None).await;
+    other.hear("pair_pending").await;
+    allow(&t);
+    assert_eq!(other.hear("welcome").await["access"], least);
+    assert!(!may_write(&mut other).await);
+
+    // Removed, it starts over.
+    revoke(&t.ctx, &id).unwrap();
+    assert_eq!(again.hear("refused").await["reason"], "not_paired");
+    let gone = set_access(&t.ctx, &id, write).unwrap_err();
+    assert_eq!(gone.code, ErrorCode::NotFound);
+    let (mut back, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", None).await;
+    back.hear("pair_pending").await;
+    allow(&t);
+    assert_eq!(back.hear("welcome").await["access"], least);
+    stop(&t.ctx.state);
+}
+
+/// It can't tell whether the computer got what it asked for, so it asks again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_that_lost_its_connection_can_ask_again() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let project = db::ensure_project(t.ctx.db(), "/code/shop");
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    allow(&t);
+    let token = phone.hear("welcome").await["token"].take();
+    set_access(&t.ctx, &now(&t).phones[0].id, AccessLevel::ReadWrite).unwrap();
+    phone.hear("access").await;
+
+    let task = json!({ "projectId": project, "title": "Sell shoes" });
+    let make = json!({
+        "type": "request", "id": "r1", "method": "board.create_task", "params": task,
+    });
+    phone.say(make.clone()).await;
+    // Gone before it could hear.
+    drop(phone);
+    let mut made = Vec::new();
+    for _ in 0..2 {
+        let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", token.as_str()).await;
+        phone.hear("welcome").await;
+        phone.say(make.clone()).await;
+        let answer = phone.hear("response").await;
+        made.push(answer["result"]["task"]["id"].as_str().unwrap().to_string());
+    }
+    assert_eq!(made[0], made[1]);
+    let board = json!({ "projectId": project });
+    let mut board = follow(&t.ctx, Caller::Window, "board", board);
+    assert_eq!(board.next().await.0["tasks"].as_array().unwrap().len(), 1);
+
+    // What it was sending goes with it.
+    let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", token.as_str()).await;
+    phone.hear("welcome").await;
+    let photo = json!({ "name": "photo.jpg", "size": 9 });
+    let send = json!({
+        "type": "request", "id": "r2", "method": "uploads.start", "params": photo,
+    });
+    phone.say(send).await;
+    let started = phone.hear("response").await;
+    let id = started["result"]["uploadId"].as_str().unwrap();
+    let part = attachments::root(&t.ctx.paths).join(id);
+    assert!(part.exists());
+    drop(phone);
+    while part.exists() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    stop(&t.ctx.state);
+}
+
+/// A database that can't be read says nothing about who was removed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_read_disconnects_no_phone() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, _) = pair_encrypted(&t).await;
+    db::break_phones(t.ctx.db());
+    assert!(sync_access(&t.ctx.state).is_err());
+    phone
+        .say(json!({ "type": "request", "id": "r1", "method": "projects.list" }))
+        .await;
+    assert!(phone.hear("response").await["result"].is_object());
+    stop(&t.ctx.state);
+}
+
+/// The certificate a phone pins stays the same, whatever else happens to the
+/// server, and is all it needs to tell this computer from another.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_phone_pins_the_certificate_it_was_paired_with() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, pin) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    phone.hear("pair_pending").await;
+    allow(&t);
+    let token = phone.hear("welcome").await["token"].take();
+    phone.hear("snapshot").await;
+
+    // Also once it was off and on again.
+    set(&t, json!({ "isEnabled": false }));
+    set(&t, json!({ "isEnabled": true }));
+    let (mut phone, _) = TestPhone::open_encrypted(&t, Some(&pin), "p1", token.as_str()).await;
+    assert!(phone.hear("welcome").await["token"].is_null());
+
+    // Another computer, whatever it says it is, isn't talked to at all.
+    let other = test_context();
+    init(&other.ctx, "1.2.3".into());
+    set(&other, json!({ "isEnabled": true }));
+    let refused = encrypt(&other, Some(&pin)).await.unwrap_err().to_string();
+    assert!(refused.contains("certificate"), "{refused}");
+    stop(&other.ctx.state);
+    stop(&t.ctx.state);
+}
+
+/// A released app can't encrypt. All it hears, whatever it says, is what it
+/// shows as "Update AI Leash on your phone".
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unencrypted_phone_only_hears_to_update() {
+    let t = test_context();
+    init(&t.ctx, "1.2.3".into());
+    set(&t, json!({ "isEnabled": true }));
+    let (mut paired, _) = TestPhone::open_encrypted(&t, None, "p1", None).await;
+    paired.hear("pair_pending").await;
+    allow(&t);
+    let token = paired.hear("welcome").await["token"].clone();
+    let released = hello_of(include_str!("../../../protocol/fixtures/older/client.json"));
+    // A new one, and one that says a token which would let it in.
+    for (pair, said) in [(true, Value::Null), (false, token)] {
+        let mut hello = released.clone();
+        hello["pair"] = json!(pair);
+        hello["token"] = said;
+        let (mut phone, response) = TestPhone::over(tcp(&t).await).await;
+        assert!(response.headers().contains_key(HOST_ID_HEADER));
+        assert!(response.headers().contains_key(TLS_HEADER));
+        phone.say(hello).await;
+        let refused = json!({
+            "type": "refused", "reason": "phone_too_old",
+            "message": "Update AI Leash on your phone.",
+        });
+        assert_eq!(phone.next().await, refused);
+        phone.is_closed().await;
+    }
+    assert!(now(&t).requests.is_empty());
+    assert_eq!(now(&t).phones.len(), 1);
     stop(&t.ctx.state);
 }
 
@@ -339,24 +722,21 @@ async fn a_sub_agents_question_is_asked_in_its_owners_thread_on_both_sides() {
     db::record_sub_agent_started(&t.ctx.state.db, "sub", "t1", "Look around", "m", None);
     let _link = SubAgentLink::new(&t.ctx.state, "t1", "sub");
     init(&t.ctx, "1.2.3".into());
-    set(&t, json!({ "enabled": true })).await;
+    set(&t, json!({ "isEnabled": true }));
     let mut phone = TestPhone::connect(&t, None).await;
     phone.hear("pair_pending").await;
-    let request = &get_remote_status(&t.ctx).await.unwrap().requests[0];
-    answer_pair_request(&t.ctx, request.id.clone(), true).unwrap();
+    allow(&t);
     let threads = phone.hear("snapshot").await["threads"].take();
 
-    let in_window = |name: &str| {
-        let mut events = t.events.take().into_iter();
-        let (_, payload) = events.find(|(event, _)| event == name).expect(name);
-        payload
-    };
+    let open = || t.ctx.state.prompts.list();
     for is_answered_on_phone in [true, false] {
         let ctx = t.ctx.clone();
         let schema = json!({ "type": "object", "properties": {} });
         let asking = tokio::spawn(async move { ask(&ctx, "sub", "Go on?".into(), schema).await });
         let request = phone.hear("prompt").await["prompt"]["request"].take();
-        assert_eq!(in_window("elicitation://request"), request);
+        // What the window has, too.
+        let asked = json!({ "kind": "question", "request": request });
+        assert_eq!(json!(open()), json!([asked]));
         assert_eq!(request["threadId"], "sub");
         assert_eq!(request["ownerThreadId"], "t1");
         // The thread the phone has a title for.
@@ -372,10 +752,10 @@ async fn a_sub_agents_question_is_asked_in_its_owners_thread_on_both_sides() {
                 }))
                 .await;
         } else {
-            respond_elicitation(&t.ctx, id.into(), ElicitationAnswer::Decline).unwrap();
+            answer_question(&t.ctx, id, QuestionAnswer::Decline).unwrap();
         }
         assert_eq!(phone.hear("prompt_resolved").await["requestId"], id);
-        assert_eq!(in_window("elicitation://resolved")["id"], id);
+        assert_eq!(open(), []);
         assert_eq!(asking.await.unwrap(), ElicitationAction::Decline);
     }
     stop(&t.ctx.state);

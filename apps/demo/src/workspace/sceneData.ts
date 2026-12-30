@@ -8,12 +8,12 @@ import type {
   DemoThreadState,
   SceneState,
 } from "@ai-leash/core/demo";
-import type { Board, Task } from "@ai-leash/core/types";
+import type { Board, BoardTask } from "@ai-leash/core/types";
 import { runningSummary, type SubAgentJob } from "@ai-leash/core/workspace";
 import type { ThreadActivity } from "@ai-leash/ui/nav";
 import type { DirectorState } from "../playback/director";
 import { EPOCH } from "../playback/scenes";
-import { EPICS, PROJECT, threadById } from "./project";
+import { EPICS } from "./project";
 
 // The sub-agents a thread has as a scene goes on: a new list at each step
 // that changes them, so what's drawn from one only changes with it.
@@ -33,7 +33,7 @@ function subAgentStages(scene: DemoScene, threadId: string): SubAgentStage[] {
     if ((step.thread ?? scene.thread.id) !== threadId) continue;
     const { event } = step;
     if (event.type === "sub_agent_start") {
-      const { subThreadId, description, model } = event.payload;
+      const { threadId: subThreadId, description, model } = event.payload;
       agents = [
         ...agents,
         {
@@ -87,6 +87,8 @@ export function subAgentsAt(
 // The steps a visitor can jump to by doing what the script does there.
 export const answersPermission = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "answer_permission";
+export const answersQuestion = (step: DemoStep) =>
+  step.kind === "user" && step.action.type === "answer_elicitation";
 export const opensSideThread = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "open_side_thread";
 export const mentionsThread = (id: string) => (step: DemoStep) =>
@@ -95,6 +97,12 @@ export const mentionsThread = (id: string) => (step: DemoStep) =>
   step.action.mention === id;
 export const picksChoice = (step: DemoStep) =>
   step.kind === "user" && step.action.type === "pick_choice";
+export const picksModel =
+  (threadId: string, model: string) => (step: DemoStep, scene: DemoScene) =>
+    step.kind === "user" &&
+    step.action.type === "pick_model" &&
+    step.action.model === model &&
+    (step.thread ?? scene.thread.id) === threadId;
 export const startsTask = (id: string) => (step: DemoStep) =>
   step.kind === "user" &&
   step.action.type === "start_task" &&
@@ -106,30 +114,24 @@ export const sendsReview = (step: DemoStep) =>
 export const armsAutoResume = (step: DemoStep) =>
   step.kind === "event" &&
   step.event.type === "rate_limit" &&
-  step.event.payload?.armed === true;
+  step.event.payload?.isAutoResuming === true;
 
 // When the usage limit a scene runs into resets (ms since the epoch); null for
 // a scene without one.
 export function limitReset(scene: DemoScene): number | null {
   for (const step of scene.steps) {
     if (step.kind === "event" && step.event.type === "rate_limit") {
-      return step.event.payload?.resetAt ?? null;
+      const resetsAt = step.event.payload?.resetsAt;
+      return resetsAt === undefined ? null : resetsAt * 1000;
     }
   }
   return null;
 }
 
-// When the running turn started: the time of what opened it. Null when none
-// runs.
-export function turnStartedAt({
-  running,
-  state,
-}: DemoThreadState): number | null {
-  if (!running) return null;
-  const opener = state.entries.findLast(
-    (e) => e.kind === "turn_start" || (e.kind === "text" && e.role === "user"),
-  );
-  return opener && "time" in opener ? (opener.time ?? null) : null;
+// When the running turn started (ms since the epoch). Null when none runs.
+export function turnStartedAt({ state }: DemoThreadState): number | null {
+  const { runningSince } = state.info;
+  return runningSince === undefined ? null : runningSince * 1000;
 }
 
 // What a thread's nav row shows it doing; nothing for one the scene isn't
@@ -146,43 +148,39 @@ export function activityOf(
   return {
     startedAtMs: turnStartedAt(thread),
     runningUnder: runningSummary({ subAgents, limited: 0, commands: 0 }),
-    attention: shown.permission?.threadId === threadId ? "approval" : null,
+    attention:
+      shown.permission?.threadId === threadId
+        ? "approval"
+        : shown.elicitation?.threadId === threadId
+          ? "question"
+          : null,
   };
 }
 
 // The scene's cards as the board's tasks.
 export function boardOf(shown: SceneState): Board {
   const tasks = shown.board.map(
-    (card, index): Task => ({
+    (card): BoardTask => ({
       id: card.id,
-      projectId: PROJECT,
-      epicId: card.epic ?? null,
       number: card.number,
       title: card.title,
-      description: "",
       status: card.status,
       priority: card.priority ?? "medium",
-      size: card.size ?? null,
-      position: (index + 1) * 1024,
-      threadId: card.thread ?? null,
-      startedByProject: true,
+      size: card.size,
+      epicId: card.epic,
+      threadId: card.thread,
       createdAt: EPOCH / 1000,
       updatedAt: EPOCH / 1000,
-      startedAt: null,
-      completedAt: null,
-      agent: {},
     }),
   );
   return {
     tasks,
     epics: EPICS,
     doneCount: tasks.filter((t) => t.status === "done").length,
-    parallelMainCheckoutTasks: false,
   };
 }
 
 // A thread's name in the tab strip.
 export function threadName(thread: DemoThreadState): string {
-  const number = threadById(thread.meta.id)?.taskNumber;
-  return number ? `Task ${number} · ${thread.meta.title}` : thread.meta.title;
+  return thread.meta.title;
 }

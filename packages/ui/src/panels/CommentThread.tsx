@@ -9,13 +9,15 @@ import * as stylex from "@stylexjs/stylex";
 import { Pencil, Trash2 } from "lucide-react";
 import { type KeyboardEvent, useState } from "react";
 import Markdown from "../primitives/Markdown";
+import { useAsyncAction } from "../primitives/useAsyncAction";
 
 const styles = stylex.create({
   actions: { flexShrink: 0 },
 });
 
 // The box for writing a comment: a new one under the picked lines, or an
-// existing one being edited. Ctrl/Cmd+Enter saves, Escape cancels.
+// existing one being edited. Ctrl/Cmd+Enter saves, Escape cancels. What
+// couldn't be saved stays in it, with why.
 function CommentForm({
   initial,
   saveLabel,
@@ -25,19 +27,21 @@ function CommentForm({
 }: {
   initial: string;
   saveLabel: string;
-  saveKeys: string;
-  onSave: (body: string) => void;
+  saveKeys?: string;
+  onSave: (body: string) => Promise<void> | void;
   onCancel: () => void;
 }) {
   // What it starts with, until it's typed in.
   const [edited, setBody] = useState<string | null>(null);
   const body = edited ?? initial;
-  const canSave = body.trim().length > 0;
+  const { pending, error, run } = useAsyncAction();
+  const canSave = body.trim().length > 0 && !pending;
+  const save = () => void run(async () => onSave(body.trim()));
 
   function onKeyDown(e: KeyboardEvent) {
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && canSave) {
       e.preventDefault();
-      onSave(body.trim());
+      save();
     } else if (e.key === "Escape") {
       e.preventDefault();
       onCancel();
@@ -55,6 +59,8 @@ function CommentForm({
         rows={3}
         size="sm"
         hasAutoFocus
+        isDisabled={pending}
+        status={error ? { type: "error", message: error } : undefined}
       />
       <HStack gap={2} hAlign="end">
         <Button variant="ghost" size="sm" label="Cancel" onClick={onCancel} />
@@ -63,7 +69,8 @@ function CommentForm({
           size="sm"
           label={saveLabel}
           isDisabled={!canSave}
-          onClick={() => onSave(body.trim())}
+          isLoading={pending}
+          onClick={save}
           tooltip={saveKeys}
         />
       </HStack>
@@ -82,12 +89,14 @@ export function CommentThread({
   draft = "",
   isOutdated = false,
   isRemoved = false,
+  isCut = false,
+  isReadOnly = false,
   onSave,
   onCancel,
   onDelete,
 }: {
   // Ctrl/⌘+Enter, as this platform writes it.
-  saveKeys: string;
+  saveKeys?: string;
   startLine: number;
   endLine: number;
   // Undefined: a new comment being written.
@@ -97,7 +106,11 @@ export function CommentThread({
   isOutdated?: boolean;
   // On lines the change removed (the Diff tab), numbered as they were.
   isRemoved?: boolean;
-  onSave: (body: string) => void;
+  // Its body is only the beginning: it can't be edited from here.
+  isCut?: boolean;
+  isReadOnly?: boolean;
+  // Rejects with why it couldn't be saved.
+  onSave: (body: string) => Promise<void> | void;
   // A new comment's Cancel.
   onCancel?: () => void;
   onDelete?: () => void;
@@ -119,16 +132,18 @@ export function CommentThread({
               {heading}
             </Text>
           </StackItem>
-          {body !== undefined && !isEditing && (
+          {body !== undefined && !isEditing && !isReadOnly && (
             <HStack gap={0.5} xstyle={styles.actions}>
-              <IconButton
-                variant="ghost"
-                size="sm"
-                label="Edit comment"
-                tooltip="Edit"
-                icon={<Pencil size={14} />}
-                onClick={() => setIsEditing(true)}
-              />
+              {!isCut && (
+                <IconButton
+                  variant="ghost"
+                  size="sm"
+                  label="Edit comment"
+                  tooltip="Edit"
+                  icon={<Pencil size={14} />}
+                  onClick={() => setIsEditing(true)}
+                />
+              )}
               <IconButton
                 variant="ghost"
                 size="sm"
@@ -145,8 +160,8 @@ export function CommentThread({
             initial={body ?? draft}
             saveKeys={saveKeys}
             saveLabel={body === undefined ? "Comment" : "Save"}
-            onSave={(next) => {
-              onSave(next);
+            onSave={async (next) => {
+              await onSave(next);
               setIsEditing(false);
             }}
             onCancel={() =>

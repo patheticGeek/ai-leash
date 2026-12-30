@@ -1,10 +1,10 @@
 import type {
+  Amount,
   OwnerUsage,
   TurnModel,
   TurnReport,
-  UsageAmount,
   UsageTotals,
-} from "../types/generated/threadEvents.ts";
+} from "../types/generated/host.ts";
 
 // Words for what the usage ledger reported (`thread/usage.rs`): a turn's
 // figures for its footer and a thread's spend for the nav panel's hover card.
@@ -24,7 +24,7 @@ function number(n: number): string {
 
 // "$0.42", "€1.10", "3.5 premium requests", "1 AI credit", "12 tokens-ish"
 // (an agent's own unit, as it named it).
-export function formatAmount({ amount, unit }: UsageAmount): string {
+export function formatAmount({ amount, unit }: Amount): string {
   if (unit === PREMIUM_REQUESTS)
     return `${number(amount)} premium request${amount === 1 ? "" : "s"}`;
   if (unit === AI_CREDITS)
@@ -48,30 +48,29 @@ export function formatAmount({ amount, unit }: UsageAmount): string {
 // A turn's figures, in footer order: what it cost (each unit), how many
 // permission requests were refused, how often the context was compacted.
 // The model that replied is apart (`modelName`): it has a hover.
-export function turnFigures(report: TurnReport | null | undefined): string[] {
+export function turnFigures(report: TurnReport | undefined): string[] {
   if (!report) return [];
-  const figures: string[] = [];
-  figures.push(
-    ...report.costs.filter((cost) => cost.amount !== 0).map(formatAmount),
-  );
+  const figures = spendFigures(report);
   const denials = report.permissionDenials ?? 0;
   if (denials > 0)
     figures.push(`${denials} permission denial${denials === 1 ? "" : "s"}`);
-  if (report.compactions === 1) figures.push("Compacted once");
-  else if (report.compactions > 1)
-    figures.push(`Compacted ${report.compactions} times`);
+  const compactions = report.compactions ?? 0;
+  if (compactions === 1) figures.push("Compacted once");
+  else if (compactions > 1) figures.push(`Compacted ${compactions} times`);
   return figures;
 }
 
-// Every unit the thread was charged in, each on its own.
-export function spendFigures(totals: UsageTotals | null): string[] {
-  return (totals?.costs ?? [])
+// Every unit a thread or a turn was charged in, each on its own.
+export function spendFigures(
+  charged: UsageTotals | TurnReport | null | undefined,
+): string[] {
+  return (charged?.costs ?? [])
     .filter((cost) => cost.amount !== 0)
     .map(formatAmount);
 }
 
 // A thread's spend for its nav panel hover card's Cost section
-// (`db::owner_usage`): the thread's own, its sub-agents' and its side threads',
+// (`usage.of_thread`): the thread's own, its sub-agents' and its side threads',
 // three parts that don't overlap. "" for a line with nothing reported.
 export function ownerSpendLines(usage: OwnerUsage | null): {
   thread: string;
@@ -79,7 +78,7 @@ export function ownerSpendLines(usage: OwnerUsage | null): {
   sideThreads: string;
 } {
   const line = (totals: UsageTotals | null | undefined) =>
-    spendFigures(totals ?? null).join(" · ");
+    spendFigures(totals).join(" · ");
   return {
     thread: line(usage?.own),
     subAgents: line(usage?.subAgentTotal),
@@ -93,21 +92,19 @@ function agentsEffort(picked: string | undefined): boolean {
 }
 
 // The model that replied, by name, for the footer.
-export function modelName(model: TurnModel | null | undefined): string | null {
+export function modelName(model: TurnModel | undefined): string | null {
   return model ? model.name || model.id : null;
 }
 
 // The model that replied in full, for the hover on its name: who served
 // it, the model, the effort it ran at, each marked "(auto)" when the agent
 // chose it. "GitHub Copilot · GPT-5.3-Codex (auto) · Medium (auto)".
-export function modelFigure(
-  model: TurnModel | null | undefined,
-): string | null {
+export function modelFigure(model: TurnModel | undefined): string | null {
   if (!model) return null;
   const auto = (on: boolean) => (on ? " (auto)" : "");
   const parts = [
     model.provider || model.agent,
-    `${model.name || model.id}${auto(model.auto)}`,
+    `${model.name || model.id}${auto(model.isAuto ?? false)}`,
   ];
   if (model.effort)
     parts.push(

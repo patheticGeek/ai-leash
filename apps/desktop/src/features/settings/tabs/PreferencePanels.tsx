@@ -1,6 +1,8 @@
 // The panels over the user's preferences: each reads the ones its view shows
 // and saves a change at once.
 import {
+  BoardSettings,
+  BrowserSettings,
   DebugSettings,
   EditorSettings,
   FilesSettings,
@@ -9,15 +11,17 @@ import {
   ThreadBehaviourCards,
   ThreadSettings,
 } from "@ai-leash/ui/settings";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { useBrowserProgram } from "../../../data/browser";
 import { qk } from "../../../data/keys";
 import {
+  savePreferences,
+  setPreferences,
   usePreference,
   usePreferences,
-  useSetPreferences,
 } from "../../../data/preferences";
-import { queryClient } from "../../../lib/queryClient";
 import { api } from "../../../lib/tauriApi";
+import { saveAllowedSites } from "../../browser/saveAllowedSites";
 import { COMPOSE_KEYS } from "../composeKeys";
 
 export function ThreadPanelSettings() {
@@ -28,20 +32,21 @@ export function ThreadPanelSettings() {
     "collapseFinishedTurns",
     "showNewThreadHints",
     "autoResumeOnLimit",
+    "pickedWorktrees",
     "sidebarLayout",
     "sidebarTaskThreads",
     "notificationsEnabled",
     "notifyOnComplete",
-    "notifyOnAsk",
-    "notifyOnPermission",
-    "notifyOnError",
+    "notifyOnFailed",
+    "notifyOnUsageLimit",
+    "notifyOnPrompts",
     "notificationSound",
     "notifyAttention",
   );
   return (
     <ThreadSettings
       values={values}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
       keys={COMPOSE_KEYS}
     />
   );
@@ -59,8 +64,17 @@ export function ThreadBehaviour() {
   return (
     <ThreadBehaviourCards
       values={values}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
       keys={COMPOSE_KEYS}
+    />
+  );
+}
+
+export function BoardPanel() {
+  return (
+    <BoardSettings
+      values={usePreferences("boardSort", "boardToolNames")}
+      onChange={setPreferences}
     />
   );
 }
@@ -83,7 +97,7 @@ export function FontsPanel() {
       fonts={fonts ?? []}
       isLoading={isPending}
       values={values}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
     />
   );
 }
@@ -92,30 +106,19 @@ export function EditorPanel() {
   return (
     <EditorSettings
       values={usePreferences("ideCommand")}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
     />
   );
 }
 
 export function FilesPanel() {
-  // Its own write, not `useSetPreferences`, so Rust's message for a pattern
-  // that isn't a valid glob reaches the field; same scope, so it still lands
-  // in order with every other preference write.
-  const { mutateAsync } = useMutation({
-    mutationKey: ["preferences", "set"],
-    scope: { id: "preferences" },
-    mutationFn: (watcherExclude: string[]) =>
-      api.setPreferences({ watcherExclude }),
-    onSuccess: (next) => {
-      queryClient.setQueryData(qk.preferences, next);
-    },
-  });
   return (
     <FilesSettings
-      watcherExclude={usePreference("watcherExclude")}
-      onSave={async (patterns) => {
-        await mutateAsync(patterns);
-      }}
+      values={usePreferences("htmlOpensAs")}
+      onChange={setPreferences}
+      watcherExclude={usePreference("watcherExclude") ?? []}
+      // The host says which pattern isn't a valid glob.
+      onSave={(watcherExclude) => savePreferences({ watcherExclude })}
     />
   );
 }
@@ -124,7 +127,23 @@ export function TerminalPanel() {
   return (
     <TerminalSettings
       values={usePreferences("terminalScrollbackLines")}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
+    />
+  );
+}
+
+export function BrowserPanel() {
+  const program = useBrowserProgram();
+  const programPath = usePreference("browserProgram");
+  const sites = usePreference("browserAllowedSites");
+  return (
+    <BrowserSettings
+      program={program}
+      programPath={programPath}
+      onProgramPath={(browserProgram) => setPreferences({ browserProgram })}
+      sites={sites}
+      onSave={saveAllowedSites}
+      onClearData={api.browserClearData}
     />
   );
 }
@@ -133,7 +152,7 @@ export function DebugPanel() {
   return (
     <DebugSettings
       values={usePreferences("debugModeEnabled", "debugShowIds")}
-      onChange={useSetPreferences()}
+      onChange={setPreferences}
     />
   );
 }

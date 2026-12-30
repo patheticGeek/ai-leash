@@ -8,6 +8,7 @@ export type { PendingAttachment } from "./AttachmentsDrawer";
 export type { ComposerToolbarProps } from "./ComposerToolbar";
 export type {
   ComposerAttachments,
+  ComposerDrop,
   ComposerKeyHints,
   ComposerMentions,
   ComposerQueue,
@@ -21,9 +22,11 @@ export type { CheckoutBarProps } from "./checkout/CheckoutBar";
 export { default as CheckoutBar } from "./checkout/CheckoutBar";
 export type { WorktreePickerProps } from "./checkout/WorktreePicker";
 export { default as EffortPickerPopover } from "./EffortPickerPopover";
-export type { MentionOption } from "./MentionMenu";
 export type { PickerDefault, PickerOption } from "./ModelPickerPopover";
 export { default as ModelPickerPopover } from "./ModelPickerPopover";
+export type { MentionOption } from "./mentionOption";
+export { mentionOptionText } from "./mentionOption";
+export type { MessageFieldHandle } from "./messageField/editor";
 export type {
   HeroHint,
   HeroProject,
@@ -34,4 +37,3 @@ export { default as PermissionModePopover } from "./PermissionModePopover";
 export type { PermissionModeOption } from "./permissionModes";
 export { PERMISSION_LEVEL_OPTIONS } from "./permissionModes";
 export { default as StartsWithRow } from "./StartsWithRow";
-export type { ThreadDrop } from "./ThreadDropDrawer";

@@ -6,7 +6,7 @@
 
 use super::attachments::PromptCaps;
 use super::discovery::{format_acp_error, mcp_servers_for, ConfigKind, ConfigOption};
-use super::elicitation::{bridge_acp_elicitation, cancel_pending_elicitations};
+use super::elicitation::bridge_acp_elicitation;
 use super::events::{
     debug_json, emit_acp_debug, handle_session_notification, CurrentSegment, SharedMapper,
     SuppressReplay,
@@ -18,6 +18,8 @@ use super::process::{
     AcpCommand, CharacterPromptContext, Commands, Connection, FirstPromptContext, TurnEnd,
 };
 use crate::db;
+use crate::prompts::cancel_questions;
+use crate::thread::live;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
@@ -31,6 +33,7 @@ use agent_client_protocol::v1::schema::{
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{AcpAgent, Agent, Client};
+use ai_leash_protocol::window::MessageDirection;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -115,7 +118,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &perm_ctx,
                     &perm_thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "session/request_permission",
                     debug_json(&request),
                 );
@@ -123,7 +126,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &perm_ctx,
                     &perm_thread_id,
-                    "sent",
+                    MessageDirection::Sent,
                     "session/request_permission_response",
                     debug_json(&outcome),
                 );
@@ -136,7 +139,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &elicit_ctx,
                     &elicit_thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "elicitation/create",
                     debug_json(&request),
                 );
@@ -144,7 +147,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &elicit_ctx,
                     &elicit_thread_id,
-                    "sent",
+                    MessageDirection::Sent,
                     "elicitation/create_response",
                     debug_json(&action),
                 );
@@ -158,7 +161,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     ctx,
                     thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "terminal/create",
                     debug_json(&request),
                 );
@@ -202,7 +205,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     ctx,
                     thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "terminal/kill",
                     debug_json(&request),
                 );
@@ -218,7 +221,13 @@ pub(super) async fn drive(
             agent_client_protocol::on_receive_request!(),
         )
         .connect_with(agent, async move |connection: ConnectionTo<Agent>| {
-            emit_acp_debug(&ctx, &thread_id, "sent", "initialize", json!({}));
+            emit_acp_debug(
+                &ctx,
+                &thread_id,
+                MessageDirection::Sent,
+                "initialize",
+                json!({}),
+            );
             let init_response = connection
                 .send_request(
                     InitializeRequest::new(ProtocolVersion::V1).client_capabilities(
@@ -243,7 +252,7 @@ pub(super) async fn drive(
             emit_acp_debug(
                 &ctx,
                 &thread_id,
-                "received",
+                MessageDirection::Received,
                 "initialize/response",
                 debug_json(&init_response),
             );
@@ -290,7 +299,7 @@ pub(super) async fn drive(
             // silently starting this agent blank, or synthesizing a fake
             // context block it never actually saw, we tell the user their
             // earlier messages won't be visible to it (see
-            // `thread://{thread_id}/acp_history_truncated` below).
+            // `ThreadInfo::is_history_hidden`).
             let is_fresh_session = stored_agent_session_id.is_none();
 
             // A new session's id, saved once it's sent its first prompt
@@ -303,7 +312,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &ctx,
                     &thread_id,
-                    "sent",
+                    MessageDirection::Sent,
                     "session/load",
                     json!({
                         "sessionId": stored_id.as_str(),
@@ -325,7 +334,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "received",
+                            MessageDirection::Received,
                             "session/load/response",
                             debug_json(&resp),
                         );
@@ -335,7 +344,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "received",
+                            MessageDirection::Received,
                             "session/load/error",
                             json!({ "message": format_acp_error(&e) }),
                         );
@@ -351,10 +360,7 @@ pub(super) async fn drive(
                         // still has it.
                         let state = &ctx.state;
                         db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
-                        let _ = ctx.emit(
-                            &format!("thread://{thread_id}/acp_session_restore_failed"),
-                            format_acp_error(&e),
-                        );
+                        live::session_lost(state, &thread_id, Some(format_acp_error(&e)));
                         return Ok(());
                     }
                 }
@@ -362,7 +368,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &ctx,
                     &thread_id,
-                    "sent",
+                    MessageDirection::Sent,
                     "session/new",
                     json!({ "mcpServers": mcp_servers_debug(&mcp_servers) }),
                 );
@@ -373,7 +379,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &ctx,
                     &thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "session/new/response",
                     debug_json(&new_session),
                 );
@@ -412,7 +418,14 @@ pub(super) async fn drive(
 
             while let Some(cmd) = commands.next().await {
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
+                    AcpCommand::Prompt(
+                        text,
+                        files,
+                        thread_mentions,
+                        attachments,
+                        done_tx,
+                        prompt_for,
+                    ) => {
                         // The first prompt after a switch to an agent that
                         // couldn't take the thread as history carries the
                         // previous agent's handoff note.
@@ -434,7 +447,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "sent",
+                            MessageDirection::Sent,
                             "session/prompt",
                             json!({ "context": context, "text": text }),
                         );
@@ -447,7 +460,7 @@ pub(super) async fn drive(
                                 &id,
                             );
                         }
-                        begin_turn(&ctx, &thread_id, &current_segment, &mapper);
+                        begin_turn(&ctx, &thread_id, &current_segment, &mapper, prompt_for);
 
                         // Registered for the duration of this one request so
                         // `backend::cancel` can wake the `select!` below
@@ -477,7 +490,7 @@ pub(super) async fn drive(
                             tokio::select! {
                                 res = &mut prompt_fut => break res,
                                 _ = cancel_notify.notified() => {
-                                    cancel_pending_elicitations(&ctx, &thread_id);
+                                    cancel_questions(&ctx, &thread_id);
                                     let _ = connection.send_notification(
                                         CancelNotification::new(acp_session_id.clone()),
                                     );
@@ -489,7 +502,7 @@ pub(super) async fn drive(
                                 emit_acp_debug(
                                     &ctx,
                                     &thread_id,
-                                    "received",
+                                    MessageDirection::Received,
                                     "session/prompt/response",
                                     debug_json(&response),
                                 );
@@ -501,8 +514,14 @@ pub(super) async fn drive(
                         continue;
                     }
                     AcpCommand::Cancel => {
-                        emit_acp_debug(&ctx, &thread_id, "sent", "session/cancel", json!({}));
-                        cancel_pending_elicitations(&ctx, &thread_id);
+                        emit_acp_debug(
+                            &ctx,
+                            &thread_id,
+                            MessageDirection::Sent,
+                            "session/cancel",
+                            json!({}),
+                        );
+                        cancel_questions(&ctx, &thread_id);
                         let _ = connection
                             .send_notification(CancelNotification::new(acp_session_id.clone()));
                         continue;

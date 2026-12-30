@@ -76,10 +76,9 @@ thread). It shows the project thread's working status; task counts stay on
 the board. Under it are the project's threads, most recent first. Each is one line with
   its title; a thread started for a board task shows just the task's title,
   without its number, to save room. Point at a thread to see a card with its
-  full title (a task's thread leads with its task there, **Task 12 · Fix app
-  colours**), project, worktree (or project checkout) and branch, what it's
-  waiting for if anything, and — for a task's thread — the task's status,
-  size and priority. Pointing at a project's row (grouped or in the flat
+  full title, project, worktree (or project checkout) and branch, what it's
+  waiting for if anything, and the [tasks it works
+  on](./project-board.md#a-threads-tasks), each of which opens on the board. Pointing at a project's row (grouped or in the flat
   list) shows a card for the project the same way: its name, what its
   project thread is doing or waiting for, its folder and current branch,
   how many open threads it has, its board's tasks by column (**2 in progress
@@ -113,10 +112,17 @@ project. The listed projects keep their usual order (the order
 you added them), so moving between them never reshuffles the list. The
 recency is each project's last-opened time in the database
 (`projects.last_opened_at`); the rule is `splitNavPanelProjects` in
-`splitNavPanelProjects` in `packages/core`. **More projects** (and the Done group's **Show
-all** / **Show less**, are a size smaller than the rows so they don't read as
-another project). The app remembers which groups you folded, including after a
+`packages/core`. **More projects** and the Done group's **Show
+all**, **Show more** and **Show less** are a size smaller than the rows so they don't read as
+another project. The app remembers which groups you folded, including after a
 restart. The active entry is highlighted.
+
+The project list itself is kept by the backend, in the database: the folders
+you added, in their order (`projects.list_position`), then any other project
+that has a thread (`crates/core/src/projects.rs`). The window follows it
+(the host API's `projects` topic, `data/projects.ts`), and a paired phone lists the same projects. Up to 0.2 the
+window kept the list in its own storage; it hands that over once, the first
+time it starts.
 
 The filter button beside **Projects** chooses how threads are listed:
 
@@ -150,7 +156,7 @@ project, and again for every project once each time the app starts, in the
 background, so startup doesn't wait on it (`project_icon::refresh_all`,
 started from `lib.rs`'s setup). That picks up an icon added, replaced by
 one earlier in the order below, or removed since the last start; when any
-changed it emits `projects://changed` and the nav panel refetches. Editing
+changed, the nav panel hears of it with the project list. Editing
 the icon file itself shows on the next start too, since the image is read
 fresh each run. A project with no icon keeps the folder.
 
@@ -171,9 +177,8 @@ WebP, GIF) doesn't count.
 
 What it found is kept on the project's row (`projects.icon_path`, relative
 to the root, and `icon_checked_at`, unset until a project is first looked
-at), returned with the project list
-(`list_projects`) and read as a `data:` URL by `project_icon`
-(`useProjectIcon` in `data/projects.ts`).
+at), told with the project list (`iconPath`) and read as a `data:` URL with
+`projects.icon` (`useProjectIcon` in `data/projects.ts`).
 
 ### Threads without a project
 
@@ -202,9 +207,14 @@ away, and works like any thread there from the agent's next turn.
 
 Threads that you have marked as done move into the **Done** group at
 the bottom of the nav panel, which starts folded and shows how many there are.
-Click it to open it and see the most recent ones (**Show all** lists the rest), and use a
+Click it to open it and see the most recent ones (**Show all** lists the rest; with
+more than a hundred, **Show more** loads them a page at a time), and use a
 thread's menu to mark it as not done. A done row is the same row as an
 open one — the same title, hover card and reply age — only quieter, and always one line.
+
+A thread whose agent left something to
+[clean up](./threads.md#cleaning-up-after-a-thread) says so in its hover card,
+and has **Cleanup…** in its menu.
 
 The nav panel's text has a clear hierarchy without any bold, in three tones
 and two sizes: open thread and task titles are the brightest text at rest
@@ -251,9 +261,10 @@ When a newer GitHub release is available, an **Update available** button appears
 directly above **Settings**, in green so it's noticed. It checks GitHub on launch and every four hours
 afterward (using the public releases API at
 `/repos/patheticGeek/ai-leash/releases`), stays hidden when the check
-fails or the app is current, and opens the desktop releases
-(`/releases?q=desktop&expanded=true`, not the specific release the check found)
-in the system browser; AI Leash never downloads or installs updates itself.
+fails or the app is current, and opens the website's
+[download page](https://ai-leash.pgd.sh/download) (not the specific release the
+check found) in the system browser; AI Leash never downloads or installs updates
+itself.
 
 Each app has its own releases in the repo, tagged and titled
 `desktop-v<version>` by `.github/workflows/build-desktop.yml` and
@@ -280,8 +291,8 @@ rate-limited, malformed response, 5-second timeout), nothing shows.
 
 **If your version is 0.2.953 or older**, it doesn't notice the `desktop-v` releases:
 download the newest one from the
-[Releases page](https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true)
-and install it once by hand. From then on **Update available** works again.
+[download page](https://ai-leash.pgd.sh/download) and install it once by hand.
+From then on **Update available** works again.
 
 The nav panel can show activity while you are viewing another thread. A
 blue timer at the end of a thread's row means the agent is still processing it;
@@ -293,15 +304,15 @@ instead, so the thread doesn't look finished; its hover card says what runs
 ("2 sub-agents running"). A project's row (or its Board row, in the flat
 list and on the icon rail) shows its project thread's
 working status the same way, the timer or the spinner, but never a reply
-age: idle, its end stays empty. That comes from one query for every row
-(`list_running_under_threads`, `data/runningUnder.ts`), refetched on the same
-sub-agent and background-command events as the thread's own lists. On a row
+age: idle, its end stays empty. All of it is in the thread's row, which the
+host tells anew as a turn, a sub-agent or a background terminal starts or ends
+([How the lists are kept](./thread-history.md#how-the-lists-are-kept)). On a row
 that isn't working at all, the same spot shows
 how long ago the agent last replied — `now`, `5m`, `2h`, `3d`, `2w`, rounded
 down — at the timer's size in the nav panel's muted tone. It comes from the
 thread's latest assistant message (`lastReplyAt`, computed by
 `db::threads::query_threads`; `updatedAt` also moves on your own
-messages), is refetched when a turn ends, and every row's label ticks on one
+messages), and every row's label ticks on one
 shared minute clock (`packages/ui/src/nav/clock.ts`). Pointing at a row shows the
 exact time as **Last reply** in its hover card. Under a small **Cost**
 title the card also shows what was spent, in three parts that don't
@@ -313,7 +324,7 @@ added together, and only the thread's current rows (not those of before it was
 cleared). A side thread you've closed or a sub-agent you've deleted still
 counts under **Side threads** or **Sub-agents**: what it spent stays part of
 the thread's cost. A line with nothing reported is
-left out, and the whole section until any is. It's read when the card opens (`get_owner_usage`), and again
+left out, and the whole section until any is. It's read when the card opens (`usage.of_thread`), and again
 once any of those turns ends. An
 amber icon at the start of the row means that thread is waiting for
 you: a shield to approve a requested action, or a question mark when the
@@ -342,9 +353,25 @@ stays a play icon, since the tab isn't a stop control), a lightning bolt for
 **Actions**, a robot for **Sub-agents** and for a sub-agent's thread,
 a page with plus and minus for **Diff**,
 a prompt symbol for one background terminal's output (blue while it runs,
-green or red once it exited), an eye for a preview, two speech bubbles for a side thread, a speech bubble
+green or red once it exited), an eye for a preview, a globe for
+**Browser**, two speech bubbles for a side thread, a speech bubble
 for **Agent** and **Project thread**, and a board for **Board**. Status markers
 (the unsaved-file dot, the running sub-agent count) sit after the title.
+
+When an agent waits for you (an approval or a question) and its thread's tab
+isn't the one in front, that tab turns amber: its title, and its icon, which
+becomes the nav panel's shield for an approval or question mark for a
+question. This covers **Agent**, a board's **Project thread** and side
+threads, in either area, and a sub-agent's request marks the tab of the
+thread it works for. Opening the tab, where the prompt is, clears the mark.
+While the side panel is closed, a waiting thread in it marks the button that
+opens the panel instead, with the same amber icon.
+In code, both read `useThreadAttention` (`data/threadAttention.ts`).
+
+Point at a file's tab, or a preview of a file, to see the file's path in a
+tooltip: from the project's folder, or in full if the file is outside it. A
+[browser tab](./browser.md) shows its address, and other tabs show a tooltip
+only when their title is too long to fit.
 
 When you point at a tab you can close, or move keyboard focus onto it, its
 icon turns into a **×** in the same spot, so the tab doesn't shift. To close
@@ -355,7 +382,7 @@ focus. Tab enters the strip once; **← →** move between its tabs. Pressing th
 except **Agent** (on a board, **Board** and **Project thread**) can be
 closed; their icons never turn into a **×**. Reopen **Files** (or any
 other tool) from the right-hand panel's **+** button. Closing a
-[side thread](./threads.md#side-threads)'s tab throws the side thread away.
+[side thread](./threads.md#side-threads)'s tab throws the side thread away, and closing a browser tab ends its page, also when [an agent uses it](./browser.md#watch-it-and-take-over).
 
 ### Moving tabs between the thread area and the tool panel
 
@@ -369,14 +396,24 @@ reorder it there. If a Board entry's tabs all leave the thread area, it shows
 an empty state until you drag one back. While you drag, the tab under the
 pointer looks like the tab itself (its icon and title), lifted off the
 strip; the strip's scroll arrows hide so they don't read as part of the
-preview.
+preview. A tab moves into the other area when you drop it, not as soon as it
+crosses over, so what that area shows stays put while you drag. Until then, a
+dashed placeholder with the tab's icon and title in that area's tab strip
+shows where it will land: between the tabs you point at, or at the end when
+you point anywhere else in that area.
 
-A thread tab (the **Agent** tab, **Project thread**, a side thread or a
-sub-agent's thread) can also be dropped on a thread's message box to
-[mention it there](./threads.md#mention-a-thread), which leaves the tab
-where it was. So that the box you're aiming for stays put, a thread tab dragged
-into the other area moves there when you drop it, not as soon as it crosses
-over.
+Some tabs can also be dropped on a thread's message box to mention them
+there, which leaves the tab where it was: a thread tab (the **Agent** tab,
+**Project thread**, a side thread or a sub-agent's thread, see [Mention a
+thread](./threads.md#mention-a-thread)), a [file](./threads.md#mention-files-with-)
+tab, and a [terminal or Browser
+tab](./threads.md#mention-a-terminal-or-a-browser-tab), an Action's and a
+background terminal's output included. Over a message box there's no
+placeholder, only [the chip the box would
+add](./threads.md#mentions-in-the-message-box).
+
+The placeholder is `TabStrip`'s `placeholder`, placed by `tabSlotAt`
+(`@ai-leash/ui/panels`) from `TabDndProvider`.
 
 A moved tab carries on where it was: a terminal keeps its shell and
 scrollback, and a sub-agent thread keeps streaming.
@@ -388,7 +425,7 @@ sub-agents) are also paused there: `TabContentHost` wraps them in React's
 their effects until they show again (the terminal reattaches and measures
 itself then). Each kind opts in with `pauseWhenHidden` in `tabKinds.ts`. A
 thread keeps listening while paused: its transcript and the rest of its
-stream live in `features/thread/threadStreams.ts`, outside the component, held
+stream live in `@ai-leash/client`'s `threadStreams.ts`, outside the component, held
 open by a `ThreadStreamKeeper` the tab renders outside its `<Activity>`
 (`keepAlive`). A thread streaming in the background doesn't re-render, and
 shows the whole reply so far when it's shown again. An open file
@@ -425,24 +462,31 @@ list and **Enter** to choose an entry. The current entry is checked.
 
 - **Worktree** lists the project's primary checkout and any other worktrees.
   Choose one to work in it, or select **New worktree…** at the bottom of the
-  list to create one on a new branch (based on a branch you choose) or on an
+  list to have one made on a new branch (based on a branch you choose) or on an
   existing branch that is not already checked out elsewhere. A new branch's
   name comes prefilled with a random, unused adjective-animal name
-  (`brave-otter`, from `unique-names-generator`), so **Create** works
-  straight away; type over it or clear it to choose your own. The form opens
-  in the picker itself; **Cancel** returns to the list. For a worktree in
-  one click, the **New worktree** icon button beside the picker makes one
-  straight away on a new branch with such a generated name, based on the
-  checked-out branch, and switches the thread to it (if git refuses,
-  its reason shows in a toast). The worktree is fixed once you send the
-  thread's first message; after that the worktree button is disabled,
-  its tooltip says why, and the quick-create button is gone. Until then
+  (`brave-otter`, from `unique-names-generator`), so **Use this worktree**
+  works straight away; type over it or clear it to choose your own. The form
+  opens in the picker itself; **Cancel** returns to the list. For one click,
+  the **New worktree** icon button beside the picker chooses a new branch with
+  such a generated name, based on the checked-out branch.
+
+  For a new thread, a new worktree is **only made when the thread starts**, so a new thread you
+  leave unsent leaves nothing behind. Until then the picker says **New
+  worktree**, and the branch picker shows the branch it will be made from (or
+  the existing one it will check out) and can't be used. The choice is kept
+  with the project's draft on the host, so it's there on a phone too. If git
+  can't make the worktree, the thread doesn't start: what you wrote comes back,
+  with git's reason. Until the thread starts
   the pick is remembered: leave the new thread (to copy something from
   another thread, say) and press **New thread** again in the same project,
   and it starts in that worktree, not the primary checkout. Opening a thread
   in another project (or a thread with no project), sending the thread, or
   the worktree being deleted forgets it (`rememberedDraftWorktree` in
   `store/threadSlice.ts`).
+
+  A thread that has started can [move to another
+  worktree](#move-a-thread-to-another-worktree) from the same picker.
 - **Branch** lists the branches of the current worktree, the checked-out one
   first and the rest by when they were last checked out in that worktree
   (most recent first; never-checked-out branches last). Choose one to switch
@@ -454,9 +498,34 @@ list and **Enter** to choose an entry. The current entry is checked.
 To delete a worktree or branch, hover its row (or move the highlight to it)
 to reveal the trash icon, click it, and confirm in the card that replaces
 the row. The active worktree and the currently checked-out branch cannot be
-deleted. If git refuses because a worktree has uncommitted changes or a
+deleted. Actions, terminals and background commands that run in a worktree are
+stopped before it's deleted. If git refuses because a worktree has uncommitted changes or a
 branch is not fully merged, the card shows git's message and offers **Force
-delete**, which throws those changes away.
+delete**, which throws those changes away. What runs in a worktree with
+uncommitted changes goes on until then. A worktree where an agent is at work isn't
+deleted, not by force either: stop that thread first, or wait until it has finished.
+
+#### Move a thread to another worktree
+
+Pick another worktree under the message box, or the main checkout, and the
+thread moves there at once. **New worktree…** and the button beside the picker
+make one and move the thread to it straight away. The bar, the diff and the
+files show the new checkout, and the agent is told with your next message that
+it has moved. What isn't committed stays in the checkout the thread leaves, and
+terminals that run go on where they started. If it can't move, or git can't make the worktree,
+the picker says why and the thread stays where it was.
+
+- **While the agent works** the worktree can't be changed, and its tooltip says
+  so. The picker also refuses while one of the thread's side threads is at work, since
+  they share the checkout and move along. Messages you send during the
+  move wait for it. An agent can also move its own thread, with
+  [a tool](./tools.md#switch-to-another-worktree), and the bar follows.
+- **The project thread** always works in the main checkout. It shows the
+  worktree, but can't change it; its branch picker works as in any thread.
+- **A side thread** works where its main thread does, so it has no such bar.
+
+Which worktrees go away with a thread is the same as after an agent's own
+switch: see [Which worktrees are removed](./tools.md#switch-to-another-worktree).
 
 ## The right-hand tool panel
 
@@ -487,7 +556,7 @@ Anything that opens a tool tab opens the panel again if it's closed:
 a plan arriving for your approval (the Plan tab),
 opening a file from the tree, a file chip in the thread or the review drawer,
 **Open in a new terminal** on a code block, running an Action, the
-**Sub-agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**C**, the command palette, and
+**Sub-agents** banner, **Ctrl+Shift+F**/**T**/**S**/**A**/**D**/**C**/**B**, the command palette, and
 an agent's `open_file` tool showing you a file in the thread you're viewing.
 Tabs dragged into the thread area stay where they are. In code the flag is
 `sidePanelOpen` in `store/panelSlice.ts` (`setSidePanelOpen`) is included in
@@ -507,7 +576,7 @@ one was active in each. The panel's open state and width are saved alongside
 the tabs.
 Switching to another thread shows that thread's tabs, and they
 are restored the next time you open it, even after restarting the app.
-Terminal tabs reopen with a fresh shell rather than the previous session. A
+Terminal tabs reopen with a fresh shell below the previous session's output. A
 new thread that has not had a message sent yet is not remembered.
 
 ### Files
@@ -526,15 +595,26 @@ of matching files, each with the folder it is in, while the box has text.
 Files ignored by git (and `node_modules`, `target`, `dist`, `.git`) are left
 out, and the list stops at 200 matches. Clear the box to return to the tree.
 
-The tree's file watcher (`commands.rs`'s `build_fs_watcher`) is `notify`
+The tree is read a folder at a time (`files.list`), and the window follows the
+topic `checkout` of the checkout on screen (`store/shownCheckout.ts`) to know
+when to read again. The host watches a checkout's files for as long as somebody
+follows it (`watch.rs`), once however many do, so another client can show
+another checkout at the same time. The home folder, where a thread without a
+project runs, isn't watched: it's too large.
+
+**What a phone sees of the files** depends on its access. One that may only read
+sees the names of files git ignores, such as `.env`, but the host doesn't tell it
+what's in them (`files.rs`, `check_open`). That goes by git alone: **in a project
+that isn't a git repository nothing counts as ignored**, whatever a `.gitignore`
+there says, so a phone that may only read can read every file in it.
+
+The watcher is `notify`
 behind `notify-debouncer-full` at its defaults: changes are delivered once a
 path has been quiet for 500 ms, only creates, removes and modifications
 count (opening or reading a file doesn't), and the two halves of a rename
-arrive together. Each delivered batch becomes at most one tree refresh
-(`fs://changed`, the folders whose listings changed) and one git status
-refresh (`git://status_changed`). The branch labels' `HEAD` watcher
-(`git.rs`'s `watch_git_branch`, `git://branch_changed`) is debounced the
-same way. Before a batch reaches the frontend, `WatchFilter` drops noise:
+arrive together. Each delivered batch becomes at most one `files` event (the
+folders whose files changed) and one `git` event. Before that, `WatchFilter`
+drops noise:
 
 - **Settings > Files > Excluded from watching** (`watcherExclude`): glob
   patterns, one per line, with VS Code's `files.watcherExclude` semantics.
@@ -551,6 +631,11 @@ same way. Before a batch reaches the frontend, `WatchFilter` drops noise:
 What's left under a `.git` refreshes the git status (throttled) rather
 than the tree. Listing, searching, reading and saving files all run off
 the app's main OS thread, so a slow disk or a big checkout never freezes the window.
+
+The branch labels don't need any of this. Which branch each project and
+worktree has checked out is on the project's and the thread's row (`branch`).
+The host reads it from git's own files and has one watcher for all of them,
+debounced the same way (`git_heads.rs`).
 
 #### Git status
 
@@ -583,9 +668,9 @@ markers. They stay up to date on their own: when files change on disk,
 after you stage, commit or switch branches (in the app's terminal or
 anywhere else), and when an agent's turn ends.
 
-Under the hood each refresh is a single `git status --porcelain=v2 -z
---ignored=matching` for the whole checkout (`git_status.rs`), run off the
-app's main OS thread and throttled to at most one every half second while files keep
+Under the hood each refresh is one `files.changes`: a single `git status
+--porcelain=v2 -z --ignored=matching` for the whole checkout (`git_status.rs`),
+run off the app's main OS thread and throttled to at most one every half second while files keep
 changing, never one per file. It runs with `--no-optional-locks` so it never
 writes `.git/index` itself, which the file watcher would otherwise see as
 another change. A task worktree's git dir lives in the main repository's
@@ -637,13 +722,17 @@ The diff refreshes on its own at the same moments as the **Files** tab's git
 status: files changing, git operations and a turn ending. Your last choice
 of comparison is remembered.
 
-Under the hood (`git_diff.rs`) each refresh runs a few `git diff` processes
-for the whole checkout, never one per file: `--numstat -z` for the exact
+Under the hood each refresh is one `review.files`, which has the files and
+their counts. It runs a few `git diff` processes for the whole checkout, never
+one per file (`git_diff.rs`): `--numstat -z` for the exact
 paths and counts and a plain patch for the hunks, zipped together in order,
 with `--relative` so a checkout inside a bigger repo sees only its own
 files. Untracked files are read directly (up to 512 KB each, 300 files) and
-shown as all-added. The comparison is a tagged `DiffSource`, so a later
-"last turn's edits" option is one more variant.
+shown as all-added. A file's hunks come when you open it (`review.file`). Each
+file has a `version`, which changes with its diff: the host answers from the
+diff it read for the list while that's still the one asked for, and an open file
+that didn't change isn't read again. The comparison is a `ReviewSource`, so a
+later "last turn's edits" option is one more value.
 
 ### File editor
 
@@ -668,12 +757,15 @@ The **Sub-agents** tab lists the sub-agent tasks created for the current
 thread and its [side threads](./threads.md#side-threads), newest first; a
 side thread's says which one it's from ("Side thread “Why this?”"). Each row starts with a status dot (pulsing while
 the sub-agent runs, then finished or failed, amber while it is stopped on a
-usage limit), then the task's description with how long it has run beside
-it, and on the second line its status in words ("Running", "Finished",
-"Failed", or "Rate limited · resets 3:05 PM", which becomes "Was rate
-limited · reset 3:05 PM" once the limit has reset), what it has spent, its
-model and when it started, so a long title or long figures don't crowd each
-other. A sub-agent cut off by quitting the app reads "Failed"; its last
+usage limit), then the task's description with how long it has run at the end
+of the line (point at it for when it started). The second line, in grey, has its
+status in words ("Running", "Finished", "Failed", or "Rate limited · resets
+3:05 PM", which becomes "Was rate limited · reset 3:05 PM" once the limit has
+reset), its agent if that isn't the thread's, its model with its effort in
+brackets, and what it has spent. A third line is there only for one that works in another
+[checkout](./threads.md#where-a-sub-agent-works) than its thread: the worktree's
+branch (its folder's name without one), or "Main checkout" with the branch
+there. A sub-agent cut off by quitting the app reads "Failed"; its last
 message says it was interrupted. The spend is the sub-agent's own (its
 thread's usage ledger rows), each reported unit on its own in the turn
 footers' short form, and is left out until it reports any; the tab shows no
@@ -720,12 +812,14 @@ keep an eye on it without losing your other terminal sessions. See
 
 The **+** button at the end of the panel's tab row opens the tab chooser in
 the panel: a list with one row each for Files, Terminal, Sub-agents, Actions,
-Diff, Plan and Side thread, each with a short description and its shortcut. Every tool is
+Diff, Plan, Side thread and Browser, each with a short description and its shortcut. Every tool is
 always listed; one that can't be used right now is greyed out (Side thread in a
-new thread that hasn't been sent yet). Each Side thread pick opens a new one.
+new thread that hasn't been sent yet). Each Side thread or Browser pick opens a new one.
 The Sub-agents row shows how many sub-agents are running in this
 thread. Choosing a row opens that tab; switching to another tab closes
-the chooser.
+the chooser. Under the tools are the
+[terminals opened on your other devices](./terminal.md#terminals-on-your-other-devices),
+when there are any.
 
 ## Resizing the workspace
 
@@ -764,6 +858,7 @@ On macOS, use **Command** wherever this table says **Ctrl**.
 | **Ctrl+Shift+A** | Open the panel's **Actions** tab |
 | **Ctrl+Shift+D** | Open the panel's **[Diff](#diff)** tab |
 | **Ctrl+Shift+C** | Open a new [side thread](./threads.md#side-threads) for the thread in front |
+| **Ctrl+Shift+B** | Open a new **[Browser](./browser.md)** tab |
 | **/** | Focus the message box |
 | **R** | [Quote](./threads.md#quote-part-of-the-transcript) the transcript text you've selected into the message box, while its **Quote** button shows |
 | **S** | Quote the selected transcript text into the thread's open [side thread](./threads.md#side-threads) (a new one if none is open), while the **Side thread** button shows (not in a side thread) |
@@ -815,8 +910,8 @@ A shortcut with no modifier in its keys (`/`, **R**, **Esc**) is a bare-key one.
 only with no Ctrl, Command or Alt held (Ctrl+/ isn't `/`), by the character
 typed rather than the physical key, so it follows the keyboard layout.
 `shortcutForEvent` skips it while focus is somewhere that types
-(`isTypingTarget`: input, textarea, select, contenteditable, `.xterm`,
-`.cm-editor`) or a layer is open (`isOverlayOpen`: a `<dialog open>`, or a
+(`isTypingTarget`: input, textarea, select, contenteditable (the message box
+among them), `.xterm`, the file editor's `.cm-editor`) or a layer is open (`isOverlayOpen`: a `<dialog open>`, or a
 `:popover-open` element that is or holds a dialog, menu or listbox, which
 leaves tooltips and toasts out). **/** runs `requestComposerFocus`, a counter
 in the store (`panelSlice.ts`) that the mounted `ThreadComposer` subscribes to
@@ -894,7 +989,8 @@ button pinned to the panel's top corner. The nav has three groups:
 - **Agents**: the agents the thread bar can pick from; see
   [Threads](./threads.md#native-agent-providers).
 - **Preferences**: **Thread**, **Usage** (see [Usage](#usage)), **Fonts**, **Sanrio**,
-  **External editor**, **Files**, **Terminal** and **Debug** (below).
+  **External editor**, **Files**, **Terminal**, **Browser** (see
+  [Browser tab](./browser.md#the-browser-it-uses)) and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
   **About** (version, commit, app id, and links to the source code and
   website).
@@ -926,7 +1022,7 @@ holds something you haven't saved, when it asks **Discard changes?** first.
   whose card the nav panel shows: two at most, so once two are checked the
   others' checkboxes are disabled and say why on hover or focus. Until you
   pick, the first two agents with a snapshot are shown; the choice is the
-  `navPanelUsageAgents` preference (agent ids; one with no snapshot any
+  `sidebarUsageAgents` preference (agent ids; one with no snapshot any
   more is ignored). A pool gets a small heading of its own when it has more
   to say than its one meter's row: several meters (Copilot's premium
   requests and its additional usage), a description ("Using additional
@@ -986,9 +1082,21 @@ close only from their buttons or Escape, not from a click outside.
 ## Preferences
 
 The Preferences panels hold the app's personal settings. Changes apply
-immediately and are remembered in the app's config folder
-(`preferences.json`, with a `.dev` suffix in development builds), so they
-survive a restart and are not tied to the window.
+immediately and are remembered in the app's config folder, so they survive a
+restart. They're in two files there, each with a `.dev` suffix in development
+builds, as they belong to two things (`crates/core/src/preferences.rs`):
+
+- **The computer's** (`preferences.json`, the topic `preferences`): what a new
+  thread of each kind starts with, resuming after a usage limit, the external
+  editor's command, the watcher's exclude patterns and whether the first-run
+  setup is done. They're about the threads and their agents, so they're the same
+  from wherever you use them.
+- **This window's** (`device-preferences.json`, the topic `device_preferences`):
+  how it looks and behaves, how HTML files open, its notifications, and the
+  Browser tab's allowed sites and browser. Another device has its own.
+
+The window shows both as one (`data/preferences.ts`). A change shows at once, and
+as the host keeps it once it's saved.
 
 - **Sanrio**: choose a character-inspired palette or **None** for the
   default look. Each character has its own new-thread greeting, composer
@@ -999,7 +1107,7 @@ survive a restart and are not tied to the window.
   that image restores it. Use only
   artwork you have permission to display. Custom images are kept in local
   browser storage and are not sent to agents; the selected character is
-  persisted in the app's config folder and included as guidance for agents.
+  one of the computer's preferences and included as guidance for agents.
   Paired phones take the same theme, with the bundled artwork.
   Removing an image or choosing another character takes effect immediately. [Sanrio's downloadable
   wallpapers](https://www.sanrio.com/pages/2026-sanrio-character-wallpapers)
@@ -1017,7 +1125,7 @@ survive a restart and are not tied to the window.
   default, when **Enter** sends and **Shift+Enter** adds a new line. **Max thread
   box height** sets how many lines the message box grows to before it
   scrolls (3 to 12, default 6). **Max transcript width**, a segmented switcher, sets the
-  transcript and message box to SM (800 px), MD (912 px, the default), LG
+  transcript, message box and Markdown previews to SM (800 px), MD (912 px, the default), LG
   (1024 px), XL (1280 px), or Full (the new-thread landing stays 720 px at
   SM and MD). **Collapse the agent's steps** folds a turn's
   thinking, tool calls and earlier messages into one row: "Earlier steps"

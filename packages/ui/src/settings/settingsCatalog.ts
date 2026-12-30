@@ -7,17 +7,22 @@
 
 import type { IconType } from "@astryxdesign/core/Icon";
 import {
+  AppWindow,
+  ArrowDownUp,
   Bell,
   Bot,
   Bug,
   CircleAlert,
   CircleCheck,
   Code,
+  Eraser,
   ExternalLink,
   EyeOff,
+  FileCode,
   Fingerprint,
   FolderTree,
   Gauge,
+  Globe,
   Heart,
   Image as ImageIcon,
   Info,
@@ -31,6 +36,7 @@ import {
   MoveVertical,
   Radar,
   ScrollText,
+  ShieldCheck,
   Smartphone,
   SquareCode,
   SquareKanban,
@@ -43,12 +49,14 @@ import {
 export type PanelId =
   | "agents"
   | "thread"
+  | "board"
   | "usage"
   | "fonts"
   | "character"
   | "editor"
   | "files"
   | "terminal"
+  | "browser"
   | "connectivity"
   | "debug"
   | "crashlog"
@@ -82,7 +90,13 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         label: "Threads",
         icon: MessagesSquare,
         description:
-          "The message box, how turns fold, usage limits and the nav panel.",
+          "The message box, how turns fold, usage limits, worktrees and the nav panel.",
+      },
+      {
+        id: "board",
+        label: "Board",
+        icon: SquareKanban,
+        description: "How the projects' boards look on this computer.",
       },
       {
         id: "usage",
@@ -113,13 +127,20 @@ export const PANEL_GROUPS: { label: string; panels: PanelConfig[] }[] = [
         id: "files",
         label: "Files",
         icon: FolderTree,
-        description: "What the Files tab watches for changes.",
+        description: "How files open, and what the Files tab watches.",
       },
       {
         id: "terminal",
         label: "Terminal",
         icon: SquareTerminal,
         description: "How much output terminal tabs keep.",
+      },
+      {
+        id: "browser",
+        label: "Browser",
+        icon: Globe,
+        description:
+          "What the browser tab runs in, the sites it opens and their data.",
       },
       {
         id: "connectivity",
@@ -160,26 +181,27 @@ export function panelConfig(id: PanelId): PanelConfig {
   return PANELS.find((p) => p.id === id) ?? PANELS[0];
 }
 
-/** A kind of thread with its own default agent, model, effort and permission. */
+/** A kind of thread with its own default agent, model, effort and permission,
+ * by the preference that has them. */
 export interface ThreadDefaultRole {
-  kind: "sideThread" | "projectThread" | "taskThread";
+  kind: "sideThreads" | "projectThreads" | "taskThreads";
   title: string;
   description: string;
 }
 
 export const THREAD_DEFAULT_ROLES: ThreadDefaultRole[] = [
   {
-    kind: "sideThread",
+    kind: "sideThreads",
     title: "Side thread",
     description: "Used when a side thread has no explicit choice.",
   },
   {
-    kind: "projectThread",
+    kind: "projectThreads",
     title: "Project thread",
     description: "Used when a project thread has no explicit choice.",
   },
   {
-    kind: "taskThread",
+    kind: "taskThreads",
     title: "Task and other threads",
     description: "Used when a task or any other thread has no explicit choice.",
   },
@@ -215,7 +237,7 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     panel: "agents",
     icon: Bot,
     keywords:
-      "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off",
+      "ollama acp claude copilot gemini openai api key provider backend host base url launch command iteration limit context size max output tokens temperature turn off check connection test",
   },
   {
     title: "Default agent",
@@ -243,10 +265,11 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
   },
   {
     title: "Max transcript width",
-    description: "Choose how wide the transcript and message box can grow",
+    description:
+      "Choose how wide the transcript, message box and Markdown previews can grow",
     panel: "thread",
     icon: MoveHorizontal,
-    keywords: "thread messages layout full wide",
+    keywords: "thread messages layout full wide file document",
   },
   {
     title: "Collapse the agent's steps",
@@ -307,7 +330,7 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: Bell,
     row: "Show notifications",
     keywords:
-      "notify notification alert desktop os finished done permission question ask error rate limit sound taskbar dock badge attention",
+      "notify notification alert desktop os finished done permission question ask failed error usage limit rate limit sound taskbar dock badge attention",
   },
   {
     title: "Nav panel threads",
@@ -324,6 +347,21 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: SquareKanban,
     row: "Task threads",
     keywords: "board hide group nav panel",
+  },
+  {
+    title: "Default sort",
+    description: "The order a board's tasks are in",
+    panel: "board",
+    icon: ArrowDownUp,
+    keywords:
+      "order newest oldest created updated untouched manual tasks columns kanban",
+  },
+  {
+    title: "Show tool names",
+    description: "Names beside the icons of the board's toolbar",
+    panel: "board",
+    icon: Type,
+    keywords: "labels text icons buttons toolbar group sort tidy epics kanban",
   },
   {
     title: "Interface font",
@@ -375,6 +413,13 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     keywords: "ide vscode code zed cursor open",
   },
   {
+    title: "HTML files open by default as",
+    description: "Preview the page, or open its source in the editor",
+    panel: "files",
+    icon: FileCode,
+    keywords: "html htm page browser preview source editor open files",
+  },
+  {
     title: "Excluded from watching",
     description: "Glob patterns the Files tab doesn't watch for changes",
     panel: "files",
@@ -389,6 +434,29 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
     icon: ScrollText,
     row: "Scrollback",
     keywords: "history buffer lines output shell",
+  },
+  {
+    title: "Browser program",
+    description: "The browser on this computer that the browser tab runs in",
+    panel: "browser",
+    icon: AppWindow,
+    keywords:
+      "chrome chromium brave edge executable binary path web engine website",
+  },
+  {
+    title: "Allowed sites",
+    description: "The only sites the browser tab opens, besides localhost",
+    panel: "browser",
+    icon: ShieldCheck,
+    keywords:
+      "allow list allowlist whitelist block blocked domain host url web website page subdomain wildcard security",
+  },
+  {
+    title: "Clear browsing data",
+    description: "Delete the browser tab's cookies, storage and cache",
+    panel: "browser",
+    icon: Eraser,
+    keywords: "sign out log out logins sessions history web website",
   },
   {
     title: "Device name",
@@ -448,10 +516,12 @@ export const searchableSettings = (keys: ComposeKeys): SearchableSetting[] => [
   },
   {
     title: "Paired devices",
-    description: "The phones that may connect, and removing one",
+    description:
+      "The phones that may connect, what each may do, and removing one",
     panel: "connectivity",
     icon: Smartphone,
-    keywords: "phones pair revoke forget disconnect mobile android remote",
+    keywords:
+      "phones pair revoke forget disconnect access permission read write control terminal command mobile android remote",
   },
   {
     title: "Debug mode",

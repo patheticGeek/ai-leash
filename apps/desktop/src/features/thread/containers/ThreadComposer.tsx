@@ -1,47 +1,50 @@
+import { useThreadStreamField } from "@ai-leash/client/threads";
+import { addPrefill } from "@ai-leash/core/new-thread";
 import {
   availableCommands,
   insertQuote,
+  localCommandIn,
   localCommandsFor,
-  rememberMention,
+  type Mentioned,
+  mentionedIn,
+  shellCommandIn,
 } from "@ai-leash/core/text";
-import type { Attachment } from "@ai-leash/core/types";
-import {
-  type AnchoredComment,
-  anchorComment,
-  formatReview,
-  linesOf,
-  relativePath,
-  reviewMentions,
-} from "@ai-leash/core/workspace";
+import type { Attachment, ContextUsage, RateLimit } from "@ai-leash/core/types";
+import { formatReview, reviewMentions } from "@ai-leash/core/workspace";
 import { ComposerView, PERMISSION_LEVEL_OPTIONS } from "@ai-leash/ui/composer";
 import {
-  type RateLimit,
   ThreadBanners,
   type TranscriptNoticesProps,
 } from "@ai-leash/ui/thread";
 import { useEffect, useRef, useState } from "react";
-import { useModelVision } from "@/data/backends";
+import { useSeesImages } from "@/data/agents";
+import { giveBack } from "@/data/drafts";
 import { usePreference } from "@/data/preferences";
-import { addPrefill } from "@/lib/newThreadHints";
+import {
+  readReviewComments,
+  useFollowedReview,
+  useReviewComments,
+} from "@/data/review";
 import { formatShortcut, kbdKeys, SHORTCUTS } from "@/lib/shortcuts";
-import { useActiveCheckoutPath } from "@/lib/useActiveCheckoutPath";
+import { useDraftCheckout } from "@/lib/useDraftCheckout";
+import { threadStreams } from "../../../data/threadStreams";
+import { host } from "../../../lib/host";
 import { api } from "../../../lib/tauriApi";
 import {
-  type PermissionMode,
-  reviewCommentsFor,
+  isPermissionMode,
+  levelOf,
+  permissionOf,
   useAppStore,
 } from "../../../store";
 import ReviewDrawer from "../../review/ReviewDrawer";
 import { useAttachments } from "../hooks/useAttachments";
 import { useComposerFocusRequest } from "../hooks/useComposerFocusRequest";
+import { useMentionLookup } from "../hooks/useMentionLookup";
 import { useMentionPicker } from "../hooks/useMentionPicker";
-import { useMessageQueue } from "../hooks/useMessageQueue";
 import type { ThreadControls } from "../hooks/useThread";
+import { useThreadDraft } from "../hooks/useThreadDraft";
 import { useThreadDropTarget } from "../hooks/useThreadDropTarget";
-import { useThreadElicitation } from "../hooks/useThreadElicitation";
-import { useThreadInput } from "../hooks/useThreadInput";
-import { useThreadPermissions } from "../hooks/useThreadPermissions";
-import { useThreadStreamField } from "../hooks/useThreadStream";
+import { useThreadPrompts } from "../hooks/useThreadPrompts";
 import CheckoutBar, { type CheckoutBarProps } from "./CheckoutBar";
 import ElicitationPrompt from "./ElicitationPrompt";
 import PermissionPrompt from "./PermissionPrompt";
@@ -58,11 +61,11 @@ interface ThreadComposerProps {
   // composer's toolbar renders it and `sending` readiness depends on it.
   session: ThreadControls;
   sending: boolean;
-  usage: { prompt: number; completion: number; contextLength?: number } | null;
+  usage: ContextUsage | undefined;
   rateLimit: {
     rateLimit: RateLimit | null;
-    autoResumeArmed: boolean;
     onArmAutoResume: () => void;
+    onAlreadyReset: () => void;
     onDismiss: () => void;
   };
   checkout: CheckoutBarProps;
@@ -80,9 +83,19 @@ interface ThreadComposerProps {
   // or "/compact" — is its own; what those actually do to the thread
   // (talk to the backend, rewrite the transcript) is `ThreadView`'s.
   // `attachments`: the files attached in the box (`useAttachments`),
-  // already staged.
-  onSubmit: (text: string, attachments: Attachment[]) => Promise<void>;
-  onRunShell: (command: string) => Promise<void>;
+  // already staged. `isLater`: once the turn that runs is over.
+  // `review`: the review comments it has, and what's said besides, which the
+  // host writes into one message. `text` is what that comes to.
+  // Both say whether it went out: if not, the box gets it back.
+  onSubmit: (
+    text: string,
+    attachments: Attachment[],
+    isLater?: boolean,
+    review?: { commentIds: string[]; note: string },
+    // What `text` mentions, for its chips until the host's copy is there.
+    mentioned?: Mentioned,
+  ) => Promise<boolean>;
+  onRunShell: (command: string) => Promise<boolean>;
   onCommand: (name: string) => Promise<void>;
   // Resolves to false if the user backed out of stopping.
   onStop: () => Promise<boolean>;
@@ -132,14 +145,14 @@ export default function ThreadComposer({
   const transcriptWidth = usePreference("transcriptWidth");
   const composerMaxRows = usePreference("composerMaxRows");
   const dockRef = useRef<HTMLDivElement>(null);
-  const { input, setInput, setInputValue, textareaRef } =
-    useThreadInput(threadId);
+  const box = useThreadDraft(threadId);
+  const { input, setInput, setInputValue, fieldRef } = box;
   // Quoted transcript text: in at the caret as a Markdown quote, then the
   // caret after it, ready for the reply.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs only for a new quote object
   useEffect(() => {
     if (!quote) return;
-    const el = textareaRef.current;
+    const el = fieldRef.current;
     const value = el?.value ?? input;
     const start = el?.selectionStart ?? value.length;
     const end = el?.selectionEnd ?? value.length;
@@ -150,26 +163,11 @@ export default function ThreadComposer({
     onQuoteInserted?.();
   }, [quote]);
   // `/` from anywhere (and the palette's "Focus message box") lands here.
-  useComposerFocusRequest(textareaRef, takesFocusRequests);
-  const permissions = useThreadPermissions(
-    threadId,
-    !!session.modeOptions,
-    onError,
-  );
-  const elicitation = useThreadElicitation(threadId, onError);
-  const queue = useMessageQueue(threadId, session.backend, onError);
+  useComposerFocusRequest(fieldRef, takesFocusRequests);
+  const prompts = useThreadPrompts(threadId, onError);
   // Files attached in the box — pasted, dropped anywhere on the dock, or
   // picked with the attach button.
-  const attach = useAttachments(
-    dockRef,
-    onError,
-    session.imagesUnsupportedReason,
-  );
-  // `sending` as of now, for after an await.
-  const sendingRef = useRef(sending);
-  useEffect(() => {
-    sendingRef.current = sending;
-  }, [sending]);
+  const attach = useAttachments(box, dockRef, onError, session.imagesRefused);
   // "/help" shows a banner above the composer rather than adding an entry
   // to the transcript — closed by its own dismiss button or, more usually,
   // implicitly by sending the next message (see the top of `send()`).
@@ -178,27 +176,31 @@ export default function ThreadComposer({
   // without a real click.
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   // Draft review comments left on file lines (`features/review/`).
-  const reviewComments = useAppStore((s) => reviewCommentsFor(s, threadId));
-  const deleteReviewComment = useAppStore((s) => s.deleteReviewComment);
-  const checkoutPath = useActiveCheckoutPath();
-  const projectRoot = useAppStore((s) => s.projectRoot);
+  useFollowedReview(threadId);
+  const reviewComments = useReviewComments(threadId);
+  const projectId = useAppStore((s) => s.projectId) ?? undefined;
+  const worktreePath = useDraftCheckout().worktreePath ?? undefined;
 
-  const { backend, model } = session;
-  const backendReady = backend.ready;
+  const { options, isReady } = session;
+  const canCompact = options?.canCompact ?? false;
 
   // The app's own commands, then the connected agent's (`slashCommands.ts`).
-  const localCommands = localCommandsFor(backend.caps.compaction);
-  const allCommands = availableCommands(
-    backend.caps.compaction,
-    session.agentCommands,
-  );
+  const localCommands = localCommandsFor(canCompact);
+  const allCommands = availableCommands(canCompact, options?.commands ?? []);
   const mention = useMentionPicker(
     input,
     setInputValue,
-    textareaRef,
-    useActiveCheckoutPath(),
+    fieldRef,
+    threadId ? { threadId } : { projectId, worktreePath },
     threadId,
-    projectRoot,
+  );
+  // A thread, file or tab dragged onto the dock (or "Mention in thread") is
+  // written in as its token; `drop` is what the box shows while one is over it.
+  const drop = useThreadDropTarget(threadId, dockRef, mention.insertMention);
+  // What the text's mention tokens name now, and what's about to be dropped.
+  const resolveMention = useMentionLookup(
+    drop && drop !== "self" ? `${input} ${drop.token}` : input,
+    threadId,
   );
   // A new-thread hint put text in the box, after anything already typed there:
   // focus with the caret at the end, where `@thread:` opens its menu.
@@ -207,24 +209,14 @@ export default function ThreadComposer({
     if (!prefill) return;
     const next = addPrefill(input, prefill.text);
     setInputValue(next);
-    const el = textareaRef.current;
+    const el = fieldRef.current;
     el?.focus();
     el?.setSelectionRange(next.length, next.length);
     mention.syncCaret(next);
   }, [prefill]);
-  // A thread dragged onto the dock (or "Mention in thread") is written in as
-  // `@thread:<handle> `; `threadDrop` is the hint shown while one is over it.
-  const threadDrop = useThreadDropTarget(
-    threadId,
-    dockRef,
-    mention.insertThreadMention,
-  );
-
   // Local commands run entirely client-side — never sent to the model/agent
-  // as a prompt. Blocked while `sending`: "/clear"/"/compact" mid-turn would
-  // let that turn's own `push_message` calls land right back in the history
-  // either just wiped or is about to replace (see `thread::clear_thread`'s
-  // doc comment).
+  // as a prompt. Blocked while `sending`, as the host doesn't do "/clear" or
+  // "/compact" in the middle of a turn, which writes to the history they change.
   async function runLocalCommand(name: string) {
     if (sending) {
       onError(`/${name} runs once the agent has finished this turn.`);
@@ -240,128 +232,104 @@ export default function ThreadComposer({
     }
   }
 
-  // The local command `text` is, alone ("/compact"), or null.
-  function localCommandIn(text: string): string | null {
-    const name = /^\/(\S+)$/.exec(text)?.[1];
-    return name && localCommands.some((c) => c.name === name) ? name : null;
+  // Hands over what's in the box, or puts it back if the host doesn't take it:
+  // in the box it was sent from, as another can be here by then.
+  async function submit(text: string, isLater = false) {
+    const mentioned = mentionedIn(text, resolveMention);
+    setInputValue("");
+    const attachments = attach.take();
+    if (await onSubmit(text, attachments, isLater, undefined, mentioned))
+      return;
+    giveBack(box.of, { text, attachments });
   }
 
   async function send() {
     setHelpOpen(false);
-    // A leading space before "!" (" !foo") escapes out of shell mode — for
-    // when you actually want to send a message starting with "!" as text.
-    // Checked on the raw, untrimmed value, since trim() below would
-    // otherwise erase the one signal that distinguishes it from the shell
-    // escape.
-    const isEscapedBang = input.startsWith(" !");
     const text = input.trim();
     // "!<command>" never reaches the model — it runs as a shell command
     // right away (typing it here *is* the approval); see `onRunShell`.
-    const bangMatch = !isEscapedBang && /^!(\S.*)$/s.exec(text);
-    if (bangMatch) {
+    const command = shellCommandIn(input);
+    if (command) {
       if (sending) return;
       setInputValue("");
-      await onRunShell(bangMatch[1]);
+      if (!(await onRunShell(command))) {
+        giveBack(box.of, { text: input, attachments: [] });
+      }
       return;
     }
-    const local = localCommandIn(text);
+    const local = localCommandIn(text, localCommands);
     if (local) {
       await runLocalCommand(local);
       return;
     }
-    const hasAttachments = attach.attachments.length > 0;
-    if ((!text && !hasAttachments) || sending || !backendReady) return;
+    const hasAttachments = box.attachments.length > 0;
+    if ((!text && !hasAttachments) || sending || !isReady) return;
     // Still copying one in: send once it's there.
     if (attach.pending.length > 0) return;
-    setInputValue("");
-    const attachments = attach.take();
-    await onSubmit(text, attachments);
+    await submit(text);
   }
 
-  // Appends the current input to the back of the queue, delivered in order
-  // through `onSubmit` as the turn ahead of it finishes.
+  // Has the current input wait behind what's queued already, to go as the
+  // turns ahead of it finish.
   async function queueMessage() {
     const text = input.trim();
     // A local command is never a prompt: queued, it would go to the agent
     // as text once the turn ended. Ctrl+Enter or Queue on one runs it like
     // Enter does (it waits for the turn: `runLocalCommand`).
-    const local = localCommandIn(text);
+    const local = localCommandIn(text, localCommands);
     if (local) {
       await runLocalCommand(local);
       return;
     }
-    if ((!text && attach.attachments.length === 0) || attach.pending.length > 0)
+    if ((!text && box.attachments.length === 0) || attach.pending.length > 0)
       return;
-    setInputValue("");
-    const attachments = attach.take();
-    // The turn may have ended meanwhile, and the queue only flushes when it
-    // does.
-    if (sendingRef.current && threadId) queue.enqueue(text, attachments);
-    else await onSubmit(text, attachments);
+    await submit(text, sending);
   }
 
-  // "Send review": every draft comment, re-anchored in its file's current
-  // text (the open tab's, else the file on disk), as one message — with
-  // whatever's in the box as the review's overall note.
+  // "Send review": every draft comment, with its lines where they are in the
+  // files by now, as one message — with whatever's in the box as the review's
+  // overall note.
   async function sendReview() {
-    if (!threadId || sending || !backendReady) return;
-    const comments = reviewComments;
-    if (comments.length === 0 || attach.pending.length > 0) return;
-    const note = input.trim();
-    const { openFiles } = useAppStore.getState();
-    const anchored = await Promise.all(
-      comments.map(async (comment): Promise<AnchoredComment> => {
-        const relPath = relativePath(comment.path, checkoutPath);
-        if (comment.isRemoved) {
-          const { startLine, endLine, snippet } = comment;
-          return {
-            comment,
-            anchor: { startLine, endLine, outdated: false },
-            code: snippet,
-            relPath,
-          };
-        }
-        let content = openFiles.find((f) => f.path === comment.path)?.content;
-        if (content === undefined) {
-          content = await api
-            .readFileText(threadId, comment.path)
-            .catch(() => undefined);
-        }
-        const anchor =
-          content === undefined
-            ? {
-                startLine: comment.startLine,
-                endLine: comment.endLine,
-                outdated: true,
-              }
-            : anchorComment(comment, content);
-        return {
-          comment,
-          anchor,
-          code:
-            anchor.outdated || content === undefined
-              ? comment.snippet
-              : linesOf(content, anchor.startLine, anchor.endLine),
-          relPath,
-        };
-      }),
+    if (!threadId || sending || !isReady) return;
+    if (reviewComments.length === 0 || attach.pending.length > 0) return;
+    // Only those that were there: more may be left while it goes out.
+    const seen = new Set(reviewComments.map((c) => c.id));
+    const comments = (await readReviewComments(threadId)).filter((c) =>
+      seen.has(c.id),
     );
+    // Sent or deleted by another client.
+    if (comments.length === 0) return;
+    const note = input.trim();
     setHelpOpen(false);
+    const noted = mentionedIn(note, resolveMention);
     setInputValue("");
     const attachments = attach.take();
-    // The files it attaches show as chips on the sent message, like picked
-    // `@` mentions.
-    for (const path of reviewMentions(anchored)) rememberMention(path);
-    await onSubmit(formatReview(anchored, note), attachments);
-    // Only the ones sent: more may have been left while it went out.
-    for (const c of comments) deleteReviewComment(threadId, c.id);
+    const text = formatReview(comments, note);
+    const review = { commentIds: comments.map((c) => c.id), note };
+    // The files the comments are on show as chips on the sent message, as
+    // those the note mentions do.
+    const files = [
+      ...new Set([...reviewMentions(comments), ...(noted.files ?? [])]),
+    ];
+    const mentioned = { ...noted, files };
+    if (await onSubmit(text, attachments, false, review, mentioned)) return;
+    giveBack(box.of, { text: note, attachments });
   }
 
-  // An explicit stop means "I don't want this to keep going": the backend
-  // holds the queue at that turn's end instead of sending the next one
-  // (`cancel_prompt`), and what's queued stays for Send now.
+  // An explicit stop means "I don't want this to keep going": the host holds
+  // the queue at that turn's end instead of sending the next one, and what's
+  // queued stays for Send now.
   async function stop() {
     await onStop();
+  }
+
+  function onQueued(method: "queue.remove" | "queue.send_now") {
+    return (messageId: number) => {
+      if (!threadId) return;
+      host
+        .request(method, { threadId, messageId })
+        .catch((e: unknown) => onError(String(e)));
+    };
   }
 
   // Typing: the text and, for the `@` picker, the caret, in one render.
@@ -370,33 +338,35 @@ export default function ThreadComposer({
     mention.syncCaret(value);
   }
 
-  const usedTokens = usage ? usage.prompt + usage.completion : null;
-  const hasImages = attach.attachments.some((a) => a.kind === "image");
-  const vision = useModelVision(
-    backend.kind === "acp" ? "" : backend.id,
-    model,
-    hasImages,
-  );
-  const { pendingPermission, respondPermission, permissionMode } = permissions;
-  const { pendingElicitation, respondElicitation } = elicitation;
-  const todo = useThreadStreamField(threadId, "plans")?.todo ?? null;
-  const { effortOptions, modeOptions } = session;
+  const usedTokens = usage ? usage.promptTokens + usage.completionTokens : null;
+  const hasImages = box.attachments.some((a) => a.kind === "image");
+  const model = options?.model ?? "";
+  const agent = options?.agent;
+  // An agent program says so itself (`imagesRefused`).
+  const isAsked = hasImages && !agent?.isExternal;
+  const seesImages = useSeesImages(agent?.id ?? "", model, isAsked);
+  const { permission, question } = prompts;
+  const todo =
+    useThreadStreamField(threadStreams, threadId, "plans")?.todo ?? null;
+  const { effort, mode } = options ?? {};
+  const level = levelOf(options?.permission);
 
   return (
     <ComposerView
       dockRef={dockRef}
-      textareaRef={textareaRef}
+      fieldRef={fieldRef}
+      resolveMention={resolveMention}
+      historyKey={threadId ?? `new:${projectId}`}
       onHeightChange={onHeightChange}
       isFloating={floating}
       isCompact={compact}
       width={transcriptWidth}
       value={input}
       onChange={onInputChange}
-      onInputKeyDown={mention.onKeyDown}
       onSend={() => void send()}
       onStop={() => void stop()}
       isRunning={sending}
-      isReady={backendReady}
+      isReady={isReady}
       isComposeMode={composeMode}
       maxRows={composerMaxRows}
       keyHints={{
@@ -405,15 +375,15 @@ export default function ThreadComposer({
         focus: kbdKeys(SHORTCUTS.focusComposer.keys),
       }}
       commands={allCommands}
-      commandSource={backend.id}
+      commandSource={agent?.id}
       mentions={mention.menu}
-      threadDrop={threadDrop}
+      drop={drop}
       todo={todo}
       attachments={{
-        items: attach.attachments,
+        items: box.attachments,
         pending: attach.pending,
         isDragOver: attach.isDragOver,
-        imagesUnsupportedReason: session.imagesUnsupportedReason,
+        imagesUnsupportedReason: session.imagesRefused,
         onAttach: () =>
           void attach.pickFiles().catch((e) => onError(String(e))),
         onRemove: attach.remove,
@@ -422,10 +392,10 @@ export default function ThreadComposer({
         onPaste: attach.onPaste,
       }}
       queue={{
-        messages: queue.queued,
+        messages: session.queue,
         onQueue: () => void queueMessage(),
-        onCancel: queue.remove,
-        onSendNow: queue.sendNow,
+        onCancel: onQueued("queue.remove"),
+        onSendNow: onQueued("queue.send_now"),
       }}
       review={
         threadId !== null && reviewComments.length > 0
@@ -433,7 +403,11 @@ export default function ThreadComposer({
               count: reviewComments.length,
               onSend: () => void sendReview(),
               drawer: (
-                <ReviewDrawer threadId={threadId} comments={reviewComments} />
+                <ReviewDrawer
+                  threadId={threadId}
+                  comments={reviewComments}
+                  onError={onError}
+                />
               ),
             }
           : null
@@ -442,74 +416,79 @@ export default function ThreadComposer({
         usedTokens !== null
           ? {
               usedTokens,
-              contextLength: usage?.contextLength ?? session.contextLength,
+              contextLength:
+                usage?.contextLength ?? options?.contextLength ?? null,
             }
           : null
       }
       toolbar={{
         model: {
-          options: session.backendOptions,
-          activeKey: session.activeBackendKey,
-          label: session.activeBackendLabel,
-          onSelect: session.selectBackendOption,
-          blockedReason: session.sendBlockedReason,
-          isPending: session.modelSwitchPending,
+          options: session.modelOptions,
+          activeKey: session.modelKey,
+          label: session.modelLabel,
+          onSelect: session.selectModelRow,
+          blockedReason: session.blocked,
+          isPending: options?.isLoading,
           isOpen: modelPickerOpen,
           onOpenChange: setModelPickerOpen,
         },
-        effort: effortOptions && {
-          options: effortOptions.options,
-          value: session.effortChoice ?? effortOptions.currentValue,
+        effort: effort && {
+          options: effort.options,
+          value: effort.value ?? "",
           onSelect: session.selectEffort,
         },
         // The agent's own modes when it has them, else AI Leash's permission
         // levels.
-        permission: modeOptions
+        permission: mode
           ? {
-              options: modeOptions.options.map((o) => ({
+              options: mode.options.map((o) => ({
                 value: o.value,
                 label: o.name,
-                subtitle: o.description,
+                subtitle: o.description ?? null,
               })),
-              value: session.modeChoice ?? modeOptions.currentValue,
+              value: mode.value ?? "",
               onSelect: session.selectMode,
             }
-          : {
+          : level && {
               options: PERMISSION_LEVEL_OPTIONS,
-              value: permissionMode,
-              onSelect: (value) =>
-                permissions.setPermissionMode(value as PermissionMode),
-              isWarning: permissionMode === "full-access",
+              value: level,
+              onSelect: (value) => {
+                if (!isPermissionMode(value)) return;
+                session.selectPermission(permissionOf(value));
+              },
+              isWarning: level === "full-access",
             },
-        modelId: backend.caps.freeTextModel
-          ? { value: model, onChange: session.setModel }
-          : null,
+        modelId:
+          session.modelId === null
+            ? null
+            : { value: session.modelId, onChange: session.setModelId },
       }}
       banners={
         <ThreadBanners
           running={<RunningBanner threadId={threadId} />}
           notices={notices}
           rateLimit={rateLimit.rateLimit}
-          autoResumeArmed={rateLimit.autoResumeArmed}
           onArmAutoResume={rateLimit.onArmAutoResume}
+          onAlreadyReset={rateLimit.onAlreadyReset}
           onDismissRateLimit={rateLimit.onDismiss}
           helpOpen={helpOpen}
           commands={allCommands}
           onCloseHelp={() => setHelpOpen(false)}
-          noVisionModel={hasImages && vision === false ? model : null}
+          noVisionModel={isAsked && seesImages === false ? model : null}
         />
       }
       prompt={
-        pendingPermission ? (
+        permission ? (
           <PermissionPrompt
-            request={pendingPermission}
-            onRespond={respondPermission}
+            request={permission}
+            onRespond={prompts.respondPermission}
+            onAlwaysAllow={prompts.alwaysAllow}
           />
-        ) : pendingElicitation ? (
+        ) : question ? (
           <ElicitationPrompt
-            key={pendingElicitation.id}
-            request={pendingElicitation}
-            onRespond={respondElicitation}
+            key={question.id}
+            request={question}
+            onRespond={prompts.respondQuestion}
           />
         ) : null
       }

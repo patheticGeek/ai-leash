@@ -30,3 +30,33 @@ notify-rust = "4.18"
 serde.workspace = true
 serde_json.workspace = true
 reqwest.workspace = true
+tokio = { version = "1", features = ["sync"] }
+
+# What was copied in the Browser tab goes on the clipboard (`src/browser.rs`):
+# through GTK on Linux, in the version Tauri uses, whose window the clipboard's
+# owner has to be on Wayland.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+arboard = { version = "3", default-features = false }
+
+# How the system looks (`src/desktop_look/`), in the versions Tauri uses.
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAccessibility", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["block2", "NSDistributedNotificationCenter", "NSNotification", "NSOperation", "NSString", "NSUserDefaults"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_UI_Accessibility",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+tempfile = "3"

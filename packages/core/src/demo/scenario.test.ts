@@ -8,7 +8,7 @@ import {
 } from "./scenario.ts";
 
 const valid = () => ({
-  version: 1,
+  version: 2,
   title: "Demo",
   scenes: [
     {
@@ -29,11 +29,10 @@ const valid = () => ({
             type: "sub_agent_start",
             payload: {
               callId: "c",
-              subThreadId: "sub",
+              threadId: "sub",
               description: "d",
               prompt: "p",
               model: "m",
-              effort: null,
             },
           },
         },
@@ -88,8 +87,8 @@ describe("parseScenario", () => {
   });
 
   it("names the version it can't read", () => {
-    expect(errorFor({ ...valid(), version: 2 })).toBe(
-      "version: unsupported version 2, expected 1",
+    expect(errorFor({ ...valid(), version: 1 })).toBe(
+      "version: unsupported version 1, expected 2",
     );
     expect(errorFor("nope")).toBe('scenario: expected an object, got "nope"');
   });
@@ -126,7 +125,7 @@ describe("parseScenario", () => {
         j.scenes[0].steps[3] = {
           at: 1,
           kind: "event",
-          event: { type: "tool_result", payload: { id: "x" } as never },
+          event: { type: "tool_result", payload: { callId: "x" } as never },
         };
       }),
     ).toBe(
@@ -190,10 +189,10 @@ describe("parseScenario", () => {
         at: 0,
         kind: "event",
         thread: "sub",
-        event: { type: "done", payload: null },
+        event: { type: "title", payload: "Sub" },
       }),
     ).toBe(
-      "scenes[0].steps[8].thread: a sub-agent's thread takes no done events",
+      "scenes[0].steps[8].thread: a sub-agent's thread takes no title events",
     );
     expect(
       bad({ at: 0, kind: "user", thread: "sub", action: { type: "send" } }),
@@ -246,6 +245,13 @@ describe("parseScenario", () => {
       'thread: no thread "x" in the scene',
     );
     expect(bad({ type: "open_work" })).toBe("open: expected a boolean");
+    expect(bad({ type: "open_handoff" })).toBe("open: expected a boolean");
+    expect(bad({ type: "pick_model", agent: "Antigravity" })).toBe(
+      "model: expected a string, got undefined",
+    );
+    expect(bad({ type: "open_model_picker", query: 1 })).toBe(
+      "query: expected a string, got 1",
+    );
     expect(bad({ type: "open_diff" })).toBe(
       "path: expected a string, got undefined",
     );

@@ -1,18 +1,23 @@
+mod browser;
+#[cfg(test)]
+mod command_list;
 mod commands;
+mod desktop_look;
 mod os_notifications;
-mod shell;
 mod updates;
 
 use ai_leash_core::app_context::AppContext;
-use ai_leash_core::event_sink::FanOut;
 use ai_leash_core::paths::AppPaths;
 use ai_leash_core::state::AppState;
 use ai_leash_core::{
-    acp, attachments, backend, bg_terminals, character, crashlog, db, env, mcp_bridge,
-    notifications, preferences, project_icon, pty, remote, terminals, tools,
+    acp, actions, attachments, backend, bg_terminals, crashlog, db, env, mcp_bridge, notifications,
+    preferences, project_icon, remote, terminals, tools,
 };
 use std::sync::Arc;
 use tauri::Manager;
+
+/// The window's label, and its webview's.
+const MAIN: &str = "main";
 
 /// "dev" for a `cargo tauri dev` build, "PR" for a CI build off a pull
 /// request (`AI_LEASH_BUILD_CHANNEL`, set in `.github/workflows/build-desktop.yml`
@@ -59,22 +64,25 @@ pub fn run() {
     }
 
     let paths = AppPaths::platform();
-    let state = AppState::new(db::Db::open(db::db_path(&paths)));
+    let database = db::Db::open(db::db_path(&paths));
+    db::drop_orphan_terminals(&database);
+    let state = AppState::new(database);
     // Loads last-known-good ACP agent/model data from disk into the
     // state *before* it's ever reachable by a command — doing
     // this inside `.setup()` instead left a real window where the webview
-    // could already be executing and calling `get_acp_agent_catalog` before
+    // could already be executing and asking for the agents before
     // `.setup()` got around to populating it, returning an empty
     // catalog for that first call; `staleTime` then kept that empty
     // result cached client-side until the background refresh
-    // (`commands::set_project_root`, which can take a genuine few
+    // (`projects.open`, which can take a genuine few
     // seconds — real subprocess handshakes) emitted an update to
     // correct it. Filling the state in before Tauri gets it makes
     // "empty because nothing's loaded it yet" impossible by
     // construction, no ordering-with-`.setup()` assumption needed.
     *state.acp_agent_catalog.lock().unwrap() = acp::load_acp_catalog_from_disk(&paths);
-    *state.preferences.lock().unwrap() = preferences::load_preferences_from_disk(&paths);
-    *state.character.lock().unwrap() = character::load_character_from_disk(&paths);
+    let (host, device) = preferences::load_from_disk(&paths);
+    *state.preferences.lock().unwrap() = host;
+    *state.device_preferences.lock().unwrap() = device;
     *state.backends.lock().unwrap() = backend::registry::load_registry_from_disk(&paths);
 
     let app = tauri::Builder::default()
@@ -135,164 +143,57 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            commands::files::set_project_root,
-            commands::files::get_project_root,
-            commands::files::set_thread_root,
-            commands::files::set_view_root,
-            commands::files::get_threads_root,
-            commands::files::list_dir,
+            commands::host::host_request,
+            commands::host::host_subscribe,
+            commands::host::host_unsubscribe,
+            commands::host::host_ack,
             commands::files::open_checkout_folder,
             commands::files::reveal_checkout_entry,
-            commands::files::create_file,
-            commands::files::create_dir,
-            commands::files::rename_path,
-            commands::files::move_path,
-            commands::files::delete_paths,
-            commands::files::get_starting_context,
-            commands::files::search_files,
-            commands::git::git_status,
-            commands::git::git_diff,
-            commands::files::search_mentions,
             commands::attachments::stage_attachment_path,
             commands::attachments::stage_attachment_bytes,
-            commands::attachments::discard_attachment,
             commands::attachments::open_attachment,
-            commands::files::read_file_text,
             commands::files::open_path_externally,
             commands::files::read_file_bytes,
             commands::files::open_file_externally,
-            commands::files::write_file_text,
             commands::files::save_text_file_as,
             commands::files::open_in_ide,
             commands::app::list_system_fonts,
-            commands::app::get_preferences,
-            commands::app::set_preferences,
-            commands::app::get_character_theme,
-            commands::app::set_character_theme,
-            commands::files::detect_agent_clis,
-            commands::backend::refresh_builtin_agents,
-            commands::git::list_git_branches,
-            commands::git::list_git_worktrees,
-            commands::git::get_current_git_branch,
-            commands::git::create_git_worktree,
-            commands::git::delete_git_worktree,
-            commands::git::delete_git_branch,
-            commands::git::checkout_git_branch,
-            commands::git::watch_git_branch,
-            commands::terminals::terminal_spawn,
-            commands::terminals::terminal_write,
-            commands::terminals::terminal_resize,
-            commands::terminals::terminal_kill,
-            commands::terminals::terminal_set_title,
-            commands::terminals::terminal_save_output,
-            commands::terminals::terminal_close,
-            commands::terminals::terminal_prune,
-            commands::backend::get_backends,
-            commands::backend::import_backends,
-            commands::backend::save_backend,
-            commands::backend::delete_backend,
-            commands::backend::set_default_backend,
-            commands::backend::list_backend_models,
-            commands::backend::model_supports_vision,
-            commands::backend::check_backend_connection,
-            commands::thread::send_prompt,
-            commands::thread::retry_last,
-            commands::thread::compact_thread,
-            commands::thread::warm_thread,
-            commands::thread::cancel_prompt,
-            commands::thread::queue_message,
-            commands::thread::list_queued_messages,
-            commands::thread::edit_queued_message,
-            commands::thread::remove_queued_message,
-            commands::thread::move_queued_message,
-            commands::thread::send_queued_message_now,
-            commands::thread::load_thread_history,
-            commands::thread::set_message_duration,
-            commands::thread::get_thread_title,
-            commands::thread::set_thread_title,
-            commands::thread::set_thread_done,
-            commands::thread::set_thread_backend,
-            commands::thread::clear_thread,
-            commands::thread::get_context_usage,
-            commands::thread::get_usage_report,
-            commands::thread::get_owner_usage,
-            commands::acp::get_quota_snapshots,
-            commands::thread::list_sub_agents,
-            commands::thread::get_sub_agent,
-            commands::thread::find_sub_agent,
-            commands::thread::list_running_under_threads,
-            commands::thread::delete_sub_agent,
-            commands::thread::list_threads,
-            commands::thread::list_mention_threads,
-            commands::thread::get_thread,
-            commands::thread::list_projects,
-            commands::thread::project_icon,
-            commands::thread::delete_thread,
-            commands::thread::open_side_thread,
-            commands::board::get_board,
-            commands::board::list_board_summaries,
-            commands::board::open_project_thread,
-            commands::board::create_task,
-            commands::board::update_task,
-            commands::board::move_task,
-            commands::board::delete_task,
-            commands::board::create_epic,
-            commands::board::update_epic,
-            commands::board::delete_epic,
-            commands::board::set_parallel_main_checkout_tasks,
-            commands::board::delete_project_board,
-            commands::board::start_task,
-            commands::board::finish_task,
-            commands::thread::respond_permission,
-            commands::thread::set_permission_mode,
-            commands::acp::respond_elicitation,
-            commands::thread::run_shell_command,
-            commands::acp::get_rate_limit_resume,
-            commands::acp::set_acp_debug_capture,
-            commands::acp::arm_rate_limit_resume,
-            commands::acp::dismiss_rate_limit_resume,
-            commands::acp::clear_rate_limit,
-            commands::acp::get_acp_session_options,
-            commands::acp::set_thread_model,
-            commands::acp::set_thread_effort,
-            commands::acp::set_thread_mode,
-            commands::acp::get_acp_agent_catalog,
-            commands::actions::list_actions,
-            commands::actions::create_action,
-            commands::actions::update_action,
-            commands::actions::delete_action,
-            commands::actions::run_action_cmd,
-            commands::actions::stop_action_cmd,
-            commands::actions::run_snapshot,
-            commands::terminals::list_bg_terminals,
-            commands::terminals::stop_bg_terminal,
             commands::app::report_frontend_crash,
             commands::app::get_crash_log,
             commands::app::clear_crash_log,
             updates::check_for_update,
-            commands::app::set_visible_threads,
-            commands::remote::get_remote_status,
-            commands::remote::set_remote_settings,
-            commands::remote::set_nav_projects,
-            commands::remote::answer_pair_request,
-            commands::remote::revoke_phone,
+            commands::browser::browser_program,
+            commands::browser::browser_devices,
+            commands::browser::browser_open,
+            commands::browser::browser_open_file,
+            commands::browser::browser_navigate,
+            commands::browser::browser_history,
+            commands::browser::browser_allow_once,
+            commands::browser::browser_dismiss_blocked,
+            commands::browser::browser_show,
+            commands::browser::browser_hide,
+            commands::browser::browser_next_frame,
+            commands::browser::browser_input,
+            commands::browser::browser_answer_dialog,
+            commands::browser::browser_close,
+            commands::browser::browser_clear_data,
+            commands::browser::browser_set_tabs,
+            commands::browser::browser_take_over,
+            commands::browser::browser_hand_back,
         ])
         .build(context)
         .expect("error while building tauri application");
-    // Its sink needs the app's handle, so only now. Still before any window
+    // The notifier needs the app's handle, so only now. Still before any window
     // exists (`run` creates them, then calls `.setup()`), so no command can
     // look for it too early.
-    let sink = FanOut(vec![
-        Arc::new(remote::PhoneSink(state.clone())),
-        Arc::new(shell::TauriSink(app.handle().clone())),
-    ]);
+    app.manage(ai_leash_core::host::Page::default());
     app.manage(AppContext::new(
         state,
         paths,
-        Arc::new(sink),
         Arc::new(os_notifications::OsNotifier(app.handle().clone())),
         tauri::async_runtime::handle().inner().clone(),
     ));
+    browser::manage(app.handle());
     app.run(|app_handle, event| {
         if let tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::Focused(focused),
@@ -305,29 +206,12 @@ pub fn run() {
             }
             return;
         }
-        // Kill every still-running Action's process when AI Leash
-        // exits — otherwise a `npm run dev`-style background process
-        // the user forgot about would keep running invisibly. Ordinary
-        // interactive terminal ptys are left alone (unchanged
-        // pre-existing behavior): only Actions get this treatment
-        // since they're the ones meant to run unattended.
         if let tauri::RunEvent::Exit = event {
-            // Terminal tabs' shells end with the app (their output was
-            // saved by the tabs as the window closed); stamp when.
+            browser::shutdown(app_handle);
             let state = &app_handle.state::<AppContext>().state;
+            // Saves what the shells show.
             terminals::finish_all(state);
-            let pty_ids: Vec<String> = state
-                .runs
-                .all()
-                .iter()
-                .filter_map(|run| {
-                    let run = run.lock().unwrap();
-                    run.is_running().then(|| run.pty_id.clone())
-                })
-                .collect();
-            for id in pty_ids {
-                pty::kill(state, &id);
-            }
+            actions::kill_all(state);
             remote::stop(state);
             // Agents' background terminals too (`bg_terminals.rs`).
             bg_terminals::stop_all(state);

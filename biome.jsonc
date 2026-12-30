@@ -15,8 +15,10 @@
       "!!target",
       "!!**/themes",
       "!!**/src/themes",
+      "!!**/theme/src/phone",
       "!!**/src/astryx-themes.ts",
-      "!!**/src/types/generated"
+      "!!**/src/types/generated",
+      "!!docs/plans/**/*.html"
     ]
   },
   "formatter": {
@@ -109,10 +111,46 @@
                       "zustand/**",
                       "@tanstack/**",
                       "@ai-leash/desktop/**",
+                      "@ai-leash/client/**",
                       "@ai-leash/ui/**",
                       "node:*"
                     ],
                     "message": "@ai-leash/core is pure TS: no React, DOM, Node, Astryx, StyleX, Tauri, stores or React Query (see packages/core/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    // @ai-leash/client keeps what a host tells, for every app
+    // (packages/client/AGENTS.md): React hooks, but nothing that renders and
+    // nothing of one app's.
+    {
+      "includes": ["packages/client/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@ai-leash/core/host-local": "Only the desktop's own window has these (see crates/AGENTS.md, The host API)."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "@tauri-apps/**",
+                      "@astryxdesign/**",
+                      "@stylexjs/**",
+                      "zustand",
+                      "zustand/**",
+                      "@ai-leash/ui/**",
+                      "@ai-leash/desktop/**",
+                      "@ai-leash/mobile/**"
+                    ],
+                    "message": "@ai-leash/client is the data side every app shares: no Tauri (take a HostClient), no app's store, no views (see packages/client/AGENTS.md)."
                   }
                 ]
               }
@@ -144,6 +182,7 @@
                       "zustand/**",
                       "@tanstack/*query*",
                       "@tanstack/*query*/**",
+                      "@ai-leash/client/**",
                       "@ai-leash/desktop/**"
                     ],
                     "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
@@ -191,6 +230,7 @@
                       "zustand/**",
                       "@tanstack/*query*",
                       "@tanstack/*query*/**",
+                      "@ai-leash/client/**",
                       "@ai-leash/desktop/**"
                     ],
                     "message": "@ai-leash/ui decides how things look: no Tauri, stores or React Query. Take the data as props and report back through callbacks (see packages/ui/AGENTS.md)."
@@ -220,7 +260,45 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there)."
+                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there).",
+                  "@ai-leash/core/host-local": "Only the desktop's own window has these (see crates/AGENTS.md, The host API)."
+                },
+                "patterns": [
+                  {
+                    "group": ["@astryxdesign/**", "@stylexjs/stylex"],
+                    "message": "No markup in apps: render @ai-leash/ui views and pass them data and callbacks (see packages/ui/AGENTS.md)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    // The window's ways to the backend: the host API, for what a phone could do
+    // too, tauriApi.ts for the shell's own commands, which src-tauri has the
+    // list of (command_list.rs), and useTauriEvent.ts for the shell's own
+    // events. The markup rule is repeated, as above.
+    {
+      "includes": [
+        "apps/desktop/src/**",
+        "!apps/desktop/src/lib/tauriApi.ts",
+        "!apps/desktop/src/lib/hostTransport.ts",
+        "!apps/desktop/src/lib/useTauriEvent.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@astryxdesign/core/CodeBlock": "Use CodeBlock from @ai-leash/ui/primitives: it highlights with the editor's parsers (codeHighlight.ts there).",
+                  "@tauri-apps/api/core": {
+                    "importNames": ["invoke", "Channel"],
+                    "message": "Use `host` from lib/host.ts, or `api` from lib/tauriApi.ts for what only the shell can do (see crates/AGENTS.md, The host API)."
+                  },
+                  "@tauri-apps/api/event": "Follow a topic of `host` from lib/host.ts, or use lib/useTauriEvent.ts for the shell's own events (see crates/AGENTS.md, The host API)."
                 },
                 "patterns": [
                   {

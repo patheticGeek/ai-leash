@@ -1,6 +1,8 @@
 pub(crate) mod action_tools;
 pub(crate) mod attach_project;
 pub(crate) mod board_tools;
+pub(crate) mod browser_tools;
+pub(crate) mod cleanup;
 mod fs_tools;
 pub(crate) mod guidance;
 pub(crate) mod guides;
@@ -11,6 +13,7 @@ pub mod permissions;
 mod schema;
 pub mod shell_tools;
 pub mod sub_agent_tools;
+pub(crate) mod switch_worktree;
 pub(crate) mod terminal_tools;
 pub(crate) mod thread_info;
 
@@ -24,12 +27,12 @@ use similar::{ChangeTag, TextDiff};
 use std::sync::Arc;
 
 pub(crate) use permissions::{
-    level_of, map_level, reject_pending, request_permission, request_permission_with_reason,
-    set_level, PermissionAnswer, PermissionKind, PermissionLevel,
+    level_of, map_level, request_permission, request_permission_with_reason, set_level,
+    PermissionAnswer, PermissionKind, PermissionLevel,
 };
 pub use schema::tool_definitions;
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ToolCall {
     #[serde(default)]
     pub id: Option<String>,
@@ -43,11 +46,28 @@ pub struct ToolCall {
     pub locations: Vec<String>,
 }
 
-#[derive(Clone, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct ToolCallFunction {
     pub name: String,
     #[serde(default)]
     pub arguments: Value,
+}
+
+/// What a tool gives back to the agent that called it.
+#[derive(Debug, Default)]
+pub struct ToolOutput {
+    pub text: String,
+    /// PNG or JPEG files, each whole.
+    pub images: Vec<Vec<u8>>,
+}
+
+impl<T: Into<String>> From<T> for ToolOutput {
+    fn from(text: T) -> Self {
+        Self {
+            text: text.into(),
+            images: Vec::new(),
+        }
+    }
 }
 
 /// What a tool that needs a project says in a projectless thread (see
@@ -141,18 +161,23 @@ pub(crate) fn diff_text(old: &str, new: &str) -> String {
 /// through the MCP bridge (`mcp_bridge::server::dispatch`). An ACP agent's
 /// own permission level already gated the call, so `request_permission`
 /// approves it without a second prompt.
+///
+/// `own_id` is the thread whose agent calls it. `thread_id` is the same, but for
+/// a native sub-agent: then it's the thread that spawned it, which asks the user
+/// and shows the terminals.
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_tool(
     ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
+    own_id: &str,
     call_id: Option<&str>,
     backend: &Arc<dyn Backend>,
     name: &str,
     args: &Value,
-) -> Result<String, String> {
+) -> Result<ToolOutput, String> {
     let state = &ctx.state;
-    let root = commands::get_thread_cwd(state, thread_id)?;
+    let root = commands::get_thread_cwd(state, own_id)?;
 
     // A turn being stopped with its thread mustn't start anything more.
     if crate::db::is_deleted(&state.db, thread_id) {
@@ -168,7 +193,7 @@ pub async fn execute_tool(
             | "list_sub_agents"
             | "read_sub_agent"
             | "list_agent_options"
-    ) && crate::db::is_sub_agent(&state.db, thread_id)
+    ) && crate::db::is_sub_agent(&state.db, own_id)
     {
         return Err("A sub-agent can't spawn or manage sub-agents.".into());
     }
@@ -178,7 +203,11 @@ pub async fn execute_tool(
         return Err(needs_project("Actions"));
     }
 
-    match name {
+    if browser_tools::BROWSER_TOOLS.contains(&name) {
+        return browser_tools::execute(ctx, caller, thread_id, name, args).await;
+    }
+
+    let text = match name {
         "read_file" => fs_tools::read_file(state, thread_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, thread_id, &root, args),
         "grep" => fs_tools::grep(state, thread_id, &root, args),
@@ -199,9 +228,9 @@ pub async fn execute_tool(
         "read_guide" => guides::read_guide(args),
         "open_file" => open_file::open_file(ctx, thread_id, &root, args),
         "attach_to_project" => attach_project::attach_to_project(ctx, thread_id, args),
-        "thread_info" => Ok(thread_info::thread_info(
-            &state.db, thread_id, &root, caller,
-        )),
+        "set_needs_cleanup" => cleanup::set_needs_cleanup(ctx, own_id, args),
+        "switch_worktree" => switch_worktree::switch_worktree(ctx, caller, own_id, args).await,
+        "thread_info" => Ok(thread_info::thread_info(&state.db, own_id, &root, caller)),
         "create_action" => action_tools::create_action(ctx, caller, thread_id, &root, args).await,
         "run_action" => action_tools::run_action(ctx, &root, args),
         "stop_action" => action_tools::stop_action(ctx, &root, args),
@@ -214,5 +243,6 @@ pub async fn execute_tool(
             board_tools::execute(ctx, thread_id, board, args).await
         }
         other => Err(format!("unknown tool `{other}`")),
-    }
+    };
+    text.map(ToolOutput::from)
 }

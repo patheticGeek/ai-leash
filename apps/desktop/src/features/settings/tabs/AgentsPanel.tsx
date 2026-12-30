@@ -1,17 +1,17 @@
 import { AgentsSettings } from "@ai-leash/ui/settings";
 import { useEffect } from "react";
 import {
-  BUILTIN_AGENTS,
-  deleteBackend,
-  refreshBuiltinAgents,
-  saveBackend,
-  useBackends,
-  useDefaultBackendId,
+  checkAgent,
+  checkInstalled,
+  deleteAgent,
+  saveAgent,
+  setDefaultAgent,
+  useAgentConfigs,
+  useDefaultAgent,
   useKeyStorageError,
-} from "../../../data/backends";
+} from "../../../data/agentSettings";
 import { useAgentClis } from "../useAgentClis";
 import ThreadDefaultsCards from "./ThreadDefaultsCards";
-import { useMakeDefaultBackend } from "./useMakeDefaultBackend";
 
 export default function AgentsPanel({
   onDirtyChange,
@@ -21,24 +21,23 @@ export default function AgentsPanel({
   split?: boolean;
 }) {
   const { clis, addCli } = useAgentClis();
-  const backends = useBackends();
-  const defaultId = useDefaultBackendId();
-  const makeDefault = useMakeDefaultBackend();
+  const agents = useAgentConfigs();
+  const defaultId = useDefaultAgent();
   const keyStorageError = useKeyStorageError();
 
   // A CLI or Node.js installed since the last check turns its agent on.
   useEffect(() => {
-    void refreshBuiltinAgents();
+    void checkInstalled();
   }, []);
 
   return (
     <AgentsSettings
-      backends={backends}
+      agents={agents}
       defaultId={defaultId}
-      onMakeDefault={makeDefault}
-      onSave={saveBackend}
-      onDelete={(id) => void deleteBackend(id)}
-      builtins={BUILTIN_AGENTS}
+      onMakeDefault={(id) => void setDefaultAgent(id)}
+      onSave={saveAgent}
+      onDelete={(id) => void deleteAgent(id)}
+      onCheck={checkAgent}
       keyStorageError={keyStorageError}
       clis={clis}
       onAddCli={addCli}

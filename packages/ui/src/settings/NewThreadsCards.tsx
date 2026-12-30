@@ -10,6 +10,9 @@ import {
   type ThreadDefaultRole,
 } from "./settingsCatalog";
 
+export const DEFAULT_AGENT_DESCRIPTION =
+  "The agent a new thread starts on unless you pick another.";
+
 /** The default agent and the per-thread-type defaults: Settings > Agents, under
  * the agent list, and the first-run setup's Thread step. */
 export function NewThreadsCards({
@@ -19,7 +22,7 @@ export function NewThreadsCards({
   renderRole,
 }: {
   /** The agents that can run, in order. */
-  agents: { id: string; label: string }[];
+  agents: { id: string; name: string }[];
   /** The one a thread starts on when nothing picks one; "" with none. */
   defaultId: string;
   onMakeDefault: (id: string) => void;
@@ -32,7 +35,7 @@ export function NewThreadsCards({
         <SettingsRow
           title="Default agent"
           icon={Bot}
-          description="The agent a new thread starts on unless you pick another."
+          description={DEFAULT_AGENT_DESCRIPTION}
           control={
             <Selector
               label="Default agent"
@@ -42,7 +45,7 @@ export function NewThreadsCards({
               value={defaultId}
               placeholder="Add an agent first"
               onChange={(v) => v && onMakeDefault(v)}
-              options={agents.map((a) => ({ value: a.id, label: a.label }))}
+              options={agents.map((a) => ({ value: a.id, label: a.name }))}
             />
           }
         />

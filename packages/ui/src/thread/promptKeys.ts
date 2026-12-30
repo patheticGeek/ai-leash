@@ -9,14 +9,16 @@
 //   they're shown, each with its `Kbd` badge;
 // - Enter takes the primary option (allow once / next / submit);
 // - Escape says no (deny / decline);
-// - ↑ and ↓ move the pick in a one-of question;
+// - ↑ and ↓ move the pick in a one-of question, and between the choices of a
+//   several-of one, where Space ticks;
 // - `[` and `]` step through several pending prompts.
 //
 // `PromptCard` runs this for keys inside the card, and for keys elsewhere in
 // its thread that aren't typing (see there). Inside the prompt, a text field keeps every
 // character key (numbers and brackets type), and only Enter and Escape act
-// there; Enter on a button is left to the button, unless it's the choice
-// already picked: then it goes on, as Enter anywhere else in the card does.
+// there; Enter on a button is left to the button. On a one-of choice's row it
+// picks the row, or goes on when that's the one picked, as Enter anywhere else
+// in the card does.
 
 export type PromptKeyAction =
   | { type: "option"; index: number }
@@ -44,8 +46,10 @@ export interface PromptKeyTarget {
   type?: string;
   role?: string | null;
   isContentEditable?: boolean;
-  // A choice's row that's the picked one (`aria-current`).
+  // A choice's row that's the picked one (`aria-current`, `aria-selected`).
   isPicked?: boolean;
+  // A one-of choice's row (0-based), of a list that leaves Enter to the prompt.
+  optionIndex?: number;
 }
 
 export interface PromptKeyContext {
@@ -55,7 +59,7 @@ export interface PromptKeyContext {
   optionCount: number;
   // How many prompts are waiting; `[`/`]` only act with more than one.
   queueLength: number;
-  // ↑/↓ move the pick: a one-of question, with focus inside its card.
+  // ↑/↓ move among the choices: a question with some, focus inside its card.
   canMove?: boolean;
 }
 
@@ -126,6 +130,11 @@ export function promptKeyAction(
     // A held Enter from the message the user was sending must not run on.
     if (e.repeat || e.shiftKey) return null;
     if (isActivatingTarget(ctx.target) && !ctx.target?.isPicked) return null;
+    // Tabbed to a row without picking it: that comes first.
+    const index = ctx.target?.optionIndex;
+    if (ctx.canMove && index !== undefined && !ctx.target?.isPicked) {
+      return { type: "option", index };
+    }
     return { type: "primary" };
   }
 
@@ -184,6 +193,14 @@ export function truncateLines(
   };
 }
 
+function optionIndexOf(el: HTMLElement): number | undefined {
+  if (el.getAttribute("role") !== "option") return undefined;
+  const list = el.closest('[role="listbox"]');
+  if (list?.getAttribute("aria-multiselectable") === "true") return undefined;
+  const position = Number(el.getAttribute("aria-posinset"));
+  return position > 0 ? position - 1 : undefined;
+}
+
 // `PromptKeyTarget` from a real event target.
 export function promptKeyTarget(
   target: EventTarget | null,
@@ -197,6 +214,9 @@ export function promptKeyTarget(
     type: typeof el.type === "string" ? el.type : undefined,
     role: el.getAttribute("role"),
     isContentEditable: el.isContentEditable,
-    isPicked: el.getAttribute("aria-current") === "true",
+    isPicked:
+      el.getAttribute("aria-current") === "true" ||
+      el.getAttribute("aria-selected") === "true",
+    optionIndex: optionIndexOf(el),
   };
 }

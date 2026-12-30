@@ -15,6 +15,7 @@ use std::sync::Mutex;
 
 mod acp_sessions;
 mod action_last_run;
+mod drafts;
 mod epics;
 mod messages;
 mod migrations;
@@ -23,10 +24,12 @@ mod projects;
 mod queued_messages;
 mod quota;
 mod rate_limit;
+mod review_comments;
 mod side_threads;
 mod sub_agents;
 mod tasks;
 mod terminals;
+mod thread_tasks;
 mod thread_turns;
 mod threads;
 mod usage_ledger;
@@ -36,62 +39,82 @@ pub use acp_sessions::{
     set_acp_agent_session_id, AgentSessionId,
 };
 pub use action_last_run::{clear_last_run_action, get_last_run_action, set_last_run_action};
+pub use drafts::{get_draft, save_draft, SavedDraft};
 pub use epics::{
     create_epic, delete_epic, find_epic, list_epics, update_epic, Epic, EpicPatch, NewEpic,
 };
 pub use messages::{
-    consecutive_agent_messages, delete_message, finish_streaming_message, latest_row_since_turn,
-    load_messages, referenced_attachment_ids, save_message, save_message_from,
-    set_message_attachments, set_message_duration, start_streaming_message,
-    update_streaming_message, update_tool_call, PersistedMessage, StreamingWrite,
+    call_item, consecutive_agent_messages, delete_after_last_user_message, delete_message,
+    find_call, finish_streaming_message, latest_opener, latest_row_since_turn, load_message,
+    load_messages, opens_turn, own_messages_containing, referenced_attachment_ids,
+    reply_of_latest_turn, results_of, save_message, save_message_with, set_message_attachments,
+    set_turn_seconds, start_streaming_message, update_streaming_message, update_tool_call, Beside,
+    PersistedMessage, StreamingWrite,
 };
 #[cfg(test)]
-pub use paired_phones::set_last_seen;
+pub use paired_phones::{break_phones, set_last_seen};
 pub use paired_phones::{
-    delete_phone, list_phones, renew_phone, save_phone, saw_phone, touch_phone,
+    delete_phone, list_phones, renew_phone, save_phone, saw_phone, set_phone_access, touch_phone,
 };
 pub use projects::{
-    ensure_project, list_projects, project_icon_checked, project_icon_path, project_icons,
-    project_root_for_id, set_project_icon, touch_project, ProjectSummary,
+    add_projects, ensure_project, get_project, last_opened_project, list_projects, project_at,
+    project_icon_checked, project_icons, project_root_for_id, project_thread_ids, rename_project,
+    reorder_projects, set_project_icon, touch_project, unlist_project, ProjectSummary,
 };
 pub use queued_messages::{
-    edit_queued_message, enqueue_message, list_queued_messages, move_queued_message,
-    remove_queued_message, requeue_at_head, take_queued_message, NewQueuedMessage, QueuedMessage,
+    edit_queued_message, enqueue_message, has_message_of_client, list_queued_messages,
+    move_queued_message, remove_queued_message, requeue_at_head, take_queued_messages, Enqueued,
+    NewQueuedMessage, QueuedMessage,
 };
-pub use quota::{quota_snapshots, save_quota_snapshot};
+pub use quota::{quotas, save_quota};
 pub use rate_limit::{
-    armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit,
-    set_pending_rate_limit, set_rate_limit_choice,
+    armed_rate_limit_threads, clear_pending_rate_limit, get_pending_rate_limit, limited_threads,
+    reset_rate_limit_early, set_pending_rate_limit, set_rate_limit_choice,
+    waiting_rate_limit_threads,
+};
+pub use review_comments::{
+    add_review_comment, delete_review_comments, edit_review_comment, list_review_comments,
+    SavedComment,
 };
 pub use side_threads::{ensure_side_thread, side_thread_main, side_threads_of};
 pub use sub_agents::{
     delete_sub_agent, find_sub_agent_by_handle, get_sub_agent, get_sub_agent_for_parent,
     get_sub_agent_runtime, interrupt_running_sub_agents, is_sub_agent, list_sub_agents_for_parent,
     record_sub_agent_finished, record_sub_agent_resumed, record_sub_agent_started,
-    running_sub_agent_counts, save_sub_agent_runtime, sub_agent_parent, SubAgentSummary,
+    running_sub_agent_counts, save_sub_agent_runtime, set_started_by, set_sub_agent_checkout,
+    started_by_calls, sub_agent_parent, unlinked_sub_agents, SubAgentSummary,
 };
 pub use tasks::{
-    board_summaries, count_done_tasks, create_task, delete_project_board, delete_task, find_task,
-    finish_task_records, get_task, list_tasks, move_task, parallel_main_checkout_tasks,
-    parse_task_number, running_tasks, set_parallel_main_checkout_tasks, set_task_thread,
-    task_for_thread, task_label, update_task, AgentDefaults, BoardSummary, NewTask, Task,
-    TaskPatch, TASK_PRIORITIES, TASK_SIZES, TASK_STATUSES,
+    board_summaries, change_task, check_done_place, count_done_tasks, create_task,
+    delete_project_board, delete_task, find_task, finish_task_records, get_task, list_tasks,
+    move_task, parallel_main_checkout_tasks, parse_task_number, running_tasks,
+    set_parallel_main_checkout_tasks, set_task_thread, task_for_thread, task_label, update_task,
+    AgentDefaults, DonePlace, NewTask, Task, TaskPatch, TASK_PRIORITIES, TASK_SIZES, TASK_STATUSES,
 };
 pub use terminals::{
-    delete_terminal, end_terminal, load_terminal, prune_terminals, save_terminal_output,
-    set_terminal_title, start_terminal,
+    delete_terminal, drop_orphan_terminals, end_terminal, free_terminal_number, list_terminals,
+    load_terminal, place_terminal, save_terminal_output, set_terminal_name, set_terminal_title,
+    start_terminal, TerminalRow,
 };
-pub use thread_turns::{finish_turn, last_turn, turn_model, TurnModels};
+pub use thread_tasks::{
+    link_tasks, open_tasks_of_thread, open_threads_of_task, threads_of_task, threads_on_board,
+};
+pub use thread_turns::{finish_turn, last_turn, TurnModels};
 pub use threads::{
-    attach_thread_to_project, clear_thread, create_handoff_thread, delete_thread,
-    ensure_project_thread, finish_handoff_thread, get_thread, get_thread_title, is_deleted,
-    list_all_threads, list_mention_threads, list_sub_agent_threads, mark_deleted,
-    note_turn_backend, set_thread_backend, set_thread_done, set_thread_permission_mode,
-    set_thread_title, set_thread_worktree, thread_worktree, ThreadSummary,
+    attach_thread_to_project, borrows_worktree, clear_thread, count_done_threads,
+    create_handoff_thread, create_thread, delete_thread, ensure_project_thread,
+    finish_handoff_thread, get_listed_thread, get_thread, has_thread_in, is_deleted,
+    last_picked_thread, list_active_threads, list_all_threads, list_done_threads,
+    list_mention_threads, list_narrowed_threads, list_project_threads, list_sub_agent_threads,
+    mark_deleted, move_thread_to_worktree, note_turn_backend, pick_for_thread, rename_thread,
+    set_agent_title, set_borrows_worktree, set_needs_cleanup, set_thread_backend, set_thread_done,
+    set_thread_mode, set_thread_permission_mode, set_thread_title, set_thread_worktree,
+    thread_role, thread_worktree, thread_worktrees, threads_by_handle, threads_in_worktree,
+    Narrowed, ThreadSummary,
 };
 pub use usage_ledger::{
-    close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, OwnerUsage,
-    SpendRow, AI_CREDITS, PREMIUM_REQUESTS,
+    close_ledger_turn, insert_ledger_row, owner_usage, usage_report, LedgerRow, AI_CREDITS,
+    PREMIUM_REQUESTS,
 };
 
 /// The connection, plus the streaming messages' text that `StreamingWrite`'s
@@ -114,10 +137,17 @@ pub fn db_path(paths: &AppPaths) -> PathBuf {
     paths.versioned_file("history", "db")
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+pub(crate) fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
 }
 
@@ -200,6 +230,8 @@ impl Db {
                 .expect("failed to initialize terminals table");
             conn.execute_batch(queued_messages::SCHEMA)
                 .expect("failed to initialize queued_messages table");
+            conn.execute_batch(review_comments::SCHEMA)
+                .expect("failed to initialize review_comments table");
             conn.execute_batch(usage_ledger::SCHEMA)
                 .expect("failed to initialize usage_ledger table");
             conn.execute_batch(quota::SCHEMA)

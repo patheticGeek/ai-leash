@@ -1,7 +1,8 @@
+import { showRun } from "@ai-leash/client/terminals";
 import { TerminalBox, terminalColors } from "@ai-leash/ui/panels";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { getPreferences } from "@/data/preferences";
 import "@xterm/xterm/css/xterm.css";
 import {
@@ -9,32 +10,19 @@ import {
   fontStack,
   watchTerminalFonts,
 } from "../../../lib/fontPreferences";
-import { attachRunOutput } from "../../../lib/runOutput";
+import { host } from "../../../lib/host";
 import { terminalKeyFilter } from "../../../lib/shortcuts";
-import { api } from "../../../lib/tauriApi";
+import { enableTerminalLinks } from "../../../lib/terminalLinks";
 
-// A terminal showing one run's output (`run.rs`) rather than a shell of its
-// own: an Action's current or last run (`ActionTerminalTab`) or an agent's
-// background terminal (`BgTerminalTab`). Follows `runId`: a new run resets
-// the terminal and attaches to it, and a finished run still shows its
-// output (see `attachRunOutput` for how the snapshot and live chunks are
-// stitched together without gaps or repeats). Typing and resizing reach the
-// process only while `livePtyId` is set (it's running).
+// A terminal showing what runs, or ran, in the host's terminal `terminalId`
+// rather than a shell of its own: an agent's background terminal
+// (`BgTerminalTab`).
 export default function RunTerminal({
-  runId,
-  livePtyId,
+  terminalId,
 }: {
-  runId: string | null;
-  livePtyId: string | null;
+  terminalId: string | null;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const termRef = useRef<Terminal | null>(null);
-  const refitRef = useRef<(() => void) | null>(null);
-  const livePtyIdRef = useRef<string | null>(livePtyId);
-  // A layout effect, so it's current before the passive effects below read it.
-  useLayoutEffect(() => {
-    livePtyIdRef.current = livePtyId;
-  });
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -52,47 +40,28 @@ export default function RunTerminal({
     term.open(containerRef.current);
     // Ctrl+K (the command palette) goes to the app, not the process.
     term.attachCustomKeyEventHandler(terminalKeyFilter);
-    fit.fit();
-    termRef.current = term;
+    enableTerminalLinks(term);
 
+    let run: ReturnType<typeof showRun> | undefined;
     const refit = () => {
       fit.fit();
-      if (livePtyIdRef.current) {
-        api.terminalResize(livePtyIdRef.current, term.cols, term.rows);
-      }
+      run?.tellSize();
     };
-    refitRef.current = refit;
+    if (terminalId !== null) {
+      run = showRun(host, term, terminalId, { onRunning: refit });
+    }
+    refit();
     const resizeObserver = new ResizeObserver(refit);
     resizeObserver.observe(containerRef.current);
     const unwatchFonts = watchTerminalFonts(term, refit);
-    const onData = term.onData((data) => {
-      if (livePtyIdRef.current) api.terminalWrite(livePtyIdRef.current, data);
-    });
 
     return () => {
       resizeObserver.disconnect();
       unwatchFonts();
-      onData.dispose();
+      run?.stop();
       term.dispose();
-      termRef.current = null;
-      refitRef.current = null;
     };
-  }, []);
-
-  useEffect(() => {
-    const term = termRef.current;
-    if (!term) return;
-    term.reset();
-    if (!runId) return;
-    const detach = attachRunOutput(runId, (bytes) => term.write(bytes));
-    refitRef.current?.();
-    return detach;
-  }, [runId]);
-
-  // A process that just started gets the terminal's real size.
-  useEffect(() => {
-    if (livePtyId) refitRef.current?.();
-  }, [livePtyId]);
+  }, [terminalId]);
 
   return <TerminalBox ref={containerRef} />;
 }

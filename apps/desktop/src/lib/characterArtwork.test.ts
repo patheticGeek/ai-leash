@@ -1,6 +1,5 @@
 import { CHARACTERS } from "@ai-leash/core/workspace";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { subscribeCharacter } from "./character";
 import {
   defaultCharacterArtwork,
   getCharacterArtwork,
@@ -8,6 +7,7 @@ import {
   MAX_CHARACTER_ARTWORK_SIZE,
   removeCharacterArtwork,
   saveCharacterArtwork,
+  subscribeArtwork,
 } from "./characterArtwork";
 
 const storage = new Map<string, string>();
@@ -62,7 +62,7 @@ describe("character artwork", () => {
 
   it("keeps images per character, notifies views, and removes only the chosen image", async () => {
     const changed = vi.fn();
-    const unsubscribe = subscribeCharacter(changed);
+    const unsubscribe = subscribeArtwork(changed);
     const file = new File(["image"], "kitty.png", { type: "image/png" });
     await saveCharacterArtwork("hello-kitty", file);
     await saveCharacterArtwork("kuromi", file);
@@ -114,7 +114,7 @@ describe("character artwork", () => {
 
   it("reports storage failure instead of notifying a successful change", async () => {
     const changed = vi.fn();
-    const unsubscribe = subscribeCharacter(changed);
+    const unsubscribe = subscribeArtwork(changed);
     vi.spyOn(localStorage, "setItem").mockImplementation(() => {
       throw new Error("quota exceeded");
     });

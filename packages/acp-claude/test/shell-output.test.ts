@@ -119,9 +119,7 @@ describe("live shell output (replay)", () => {
     const { turn } = await promptV2(h, sessionId);
     const start = turn.find((u) => u.sessionUpdate === "tool_call_update");
     const id = start?.toolCallId as string;
-    expect(start?.title).toBe(
-      "`for i in 1 2 3; do echo line$i; sleep 2; done`",
-    );
+    expect(start?.title).toBe("Print three lines with two-second pauses");
     expect(chunks(turn, id).join("")).toBe("line1\nline2\nline3\n");
     const end = turn.find(
       (u) => u.toolCallId === id && u.status === "completed",

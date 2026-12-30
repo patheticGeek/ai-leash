@@ -1,88 +1,78 @@
+import type { Preferences } from "@ai-leash/core/types";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getTheme, setTheme } = vi.hoisted(() => ({
-  getTheme: vi.fn(),
-  setTheme: vi.fn(),
+const prefs = vi.hoisted(() => ({
+  current: {} as Partial<Preferences>,
+  listener: null as
+    | null
+    | ((next: Partial<Preferences>, prev: Partial<Preferences>) => void),
+  save: vi.fn(),
 }));
-vi.mock("./tauriApi", () => ({
-  api: { getCharacterTheme: getTheme, setCharacterTheme: setTheme },
+vi.mock("../data/preferences", () => ({
+  getPreferences: () => prefs.current,
+  savePreferences: prefs.save,
+  subscribePreferences: (listener: typeof prefs.listener) => {
+    prefs.listener = listener;
+    return () => {};
+  },
+  usePreference: () => prefs.current.character,
 }));
 
-import {
-  bootCharacter,
-  getCharacterId,
-  setCharacter,
-  subscribeCharacter,
-} from "./character";
+import { bootCharacter, setCharacter } from "./character";
 import { LS_KEYS } from "./localStorageKeys";
 
 const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
   getItem: (key: string) => storage.get(key) ?? null,
+  removeItem: (key: string) => storage.delete(key),
 });
+const styles: string[] = [];
 vi.stubGlobal("document", {
-  getElementById: () => null,
+  getElementById: () => ({ remove: () => styles.splice(0) }),
   createElement: () => ({ id: "", textContent: "" }),
-  head: { appendChild: () => {} },
+  head: {
+    appendChild: (style: { textContent: string }) =>
+      styles.push(style.textContent),
+  },
 });
 
 beforeEach(() => {
   storage.clear();
-  getTheme.mockReset();
-  setTheme.mockReset();
-  setTheme.mockResolvedValue(undefined);
+  styles.splice(0);
+  prefs.current = {};
+  prefs.listener = null;
+  prefs.save.mockReset();
+  prefs.save.mockResolvedValue(undefined);
 });
 
-describe("character theme synchronization", () => {
-  it("migrates the local selection once and restores backend selections thereafter", async () => {
+describe("character theme", () => {
+  it("hands a window's own selection to the computer once", async () => {
     storage.set(LS_KEYS.character, "kuromi");
-    getTheme.mockResolvedValue({ id: "none", persisted: false });
-    await bootCharacter();
-    expect(setTheme).toHaveBeenCalledWith("kuromi");
-    expect(getCharacterId()).toBe("kuromi");
-
-    getTheme.mockResolvedValue({ id: "my-melody", persisted: true });
-    setTheme.mockClear();
-    await bootCharacter();
-    expect(setTheme).not.toHaveBeenCalled();
-    expect(getCharacterId()).toBe("my-melody");
+    bootCharacter();
+    expect(prefs.save).toHaveBeenCalledWith({ character: "kuromi" });
+    await vi.waitFor(() => expect(storage.has(LS_KEYS.character)).toBe(false));
   });
 
-  it("only publishes successful selections, including clearing, and permits retry", async () => {
-    getTheme.mockResolvedValue({ id: "kuromi", persisted: true });
-    await bootCharacter();
-    const changed = vi.fn();
-    const unsubscribe = subscribeCharacter(changed);
-    setTheme.mockRejectedValueOnce(new Error("disk full"));
-    await expect(setCharacter("hello-kitty")).rejects.toThrow("disk full");
-    expect(getCharacterId()).toBe("kuromi");
-    expect(changed).not.toHaveBeenCalled();
-    await setCharacter("none");
-    expect(getCharacterId()).toBe("none");
-    expect(changed).toHaveBeenCalledTimes(1);
-    unsubscribe();
+  it("keeps the computer's selection over the window's", async () => {
+    storage.set(LS_KEYS.character, "kuromi");
+    prefs.current = { character: "my-melody" };
+    bootCharacter();
+    expect(prefs.save).not.toHaveBeenCalled();
+    expect(styles).toHaveLength(1);
+    await vi.waitFor(() => expect(storage.has(LS_KEYS.character)).toBe(false));
   });
 
-  it("serializes selections and does not publish an in-flight change", async () => {
-    getTheme.mockResolvedValue({ id: "none", persisted: true });
-    await bootCharacter();
-    let finish = () => {};
-    setTheme.mockImplementationOnce(
-      () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
-        }),
-    );
-    const first = setCharacter("kuromi");
-    const second = setCharacter("keroppi");
-    await vi.waitFor(() => expect(setTheme).toHaveBeenCalledTimes(1));
-    expect(getCharacterId()).toBe("none");
-    finish();
-    await Promise.all([first, second]);
-    expect(setTheme.mock.calls.map(([id]) => id)).toEqual([
-      "kuromi",
-      "keroppi",
-    ]);
-    expect(getCharacterId()).toBe("keroppi");
+  it("follows the computer's changes, and none takes the theme away", () => {
+    bootCharacter();
+    expect(styles).toHaveLength(0);
+    prefs.listener?.({ character: "keroppi" }, {});
+    expect(styles).toHaveLength(1);
+    prefs.listener?.({ character: "none" }, { character: "keroppi" });
+    expect(styles).toHaveLength(0);
+  });
+
+  it("a selection is saved as a preference", async () => {
+    await setCharacter("pochacco");
+    expect(prefs.save).toHaveBeenCalledWith({ character: "pochacco" });
   });
 });

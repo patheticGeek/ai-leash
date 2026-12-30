@@ -8,7 +8,7 @@ vi.stubGlobal("localStorage", {
 });
 // Load the store first: panelSlice and the store import each other.
 await import("./index");
-const { fromPreThreadNames } = await import("./panelSlice");
+const { fromPreThreadNames, withPageTabs } = await import("./panelSlice");
 
 describe("fromPreThreadNames", () => {
   it("reads tab state saved before the rename to threads", () => {
@@ -53,5 +53,32 @@ describe("fromPreThreadNames", () => {
       panelTabs: [{ id: "file:/a.ts", kind: "file", label: "a.ts" }],
     };
     expect(fromPreThreadNames(saved).panelTabs?.[0]?.label).toBe("a.ts");
+  });
+});
+
+describe("withPageTabs", () => {
+  it("makes an HTML file's preview a Browser tab, where it was", () => {
+    const primary = { id: "primary", kind: "primary" as const, label: "Agent" };
+    const block = {
+      id: "preview:1a",
+      kind: "preview" as const,
+      html: "<p>",
+      label: "Preview",
+    };
+    const trail = { pages: [{ url: "/b", path: "/b.html" }], at: 0 };
+    const page = { path: "/p/a.html", label: "a.html", trail, title: "b.html" };
+    const old = { ...page, id: "preview:file:/p/a.html", reloads: 2 };
+    const saved = {
+      threadTabs: [primary],
+      activeThreadTabId: "primary",
+      panelTabs: [block, { ...old, kind: "preview" as const }],
+      activePanelTabId: old.id,
+    };
+    const id = "browser:t:/p/a.html";
+    expect(withPageTabs("t", saved)).toEqual({
+      ...saved,
+      panelTabs: [block, { ...page, id, kind: "browser" }],
+      activePanelTabId: id,
+    });
   });
 });

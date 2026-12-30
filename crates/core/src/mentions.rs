@@ -1,5 +1,5 @@
 //! `@` file mentions in thread messages (#24). The user types `@path` (picked
-//! from the composer's file picker, `search_mentions`, or added from the
+//! from the composer's file picker, `search`, or added from the
 //! file tree); on send, every `@path` in the message that names a file or
 //! folder inside the thread's checkout is read (`resolve`) and goes
 //! to the agent through `crate::file_context`: appended to the user message
@@ -8,13 +8,14 @@
 //! Either way the stored message ends in a trailer (`MENTIONS_OPEN`) naming
 //! the mentioned paths, which the transcript strips and shows as chips
 //! (`packages/core/src/text/mentions.ts`) and `title_from_message` ignores.
-//! `@thread:` mentions (`crate::board::thread_mentions`) work the same way,
-//! with a trailer of their own that `strip_trailer` strips too.
+//! `@thread:` mentions (`crate::board::thread_mentions`) and `@terminal:` and
+//! `@browser:` ones (`crate::tab_mentions`) work the same way, with trailers of
+//! their own that `strip_trailer` strips too.
 
-use crate::commands::IGNORED_NAMES;
 use crate::file_context::{self, rel_string, Budget, FileContext};
-use serde::Serialize;
-use std::path::{Path, PathBuf};
+use crate::files::IGNORED_NAMES;
+use ai_leash_protocol::composer::MentionableFile;
+use std::path::Path;
 
 /// Starts the stored message's trailer; the frontend splits on it.
 pub const MENTIONS_OPEN: &str = "\n\n<ai-leash-mentions paths='";
@@ -22,14 +23,6 @@ const MENTIONS_CLOSE: &str = "</ai-leash-mentions>";
 /// Walk budget for one picker search, so a huge checkout stays responsive.
 const MAX_WALK_ENTRIES: usize = 50_000;
 const MAX_SEARCH_RESULTS: usize = 50;
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct MentionCandidate {
-    /// Relative to the checkout, `/`-separated.
-    pub path: String,
-    pub is_dir: bool,
-}
 
 /// Ranks paths against one picker query with `nucleo-matcher` (Helix's
 /// port of fzf's algorithm), configured the way the crate documents for file
@@ -66,32 +59,24 @@ impl PathRanker {
     }
 }
 
-/// Files and folders under `checkout_path` fuzzy-matching `query`, best
-/// first — the composer's `@` picker. `.gitignore`-aware like
-/// `search_files`; skips the same `IGNORED_NAMES`.
-pub async fn search_mentions(
-    checkout_path: String,
-    query: String,
-) -> Result<Vec<MentionCandidate>, String> {
-    crate::state::blocking(move || Ok(search_mentions_blocking(checkout_path, query))).await
-}
-
-fn search_mentions_blocking(checkout_path: String, query: String) -> Vec<MentionCandidate> {
-    let root = PathBuf::from(&checkout_path);
-    let mut ranker = PathRanker::new(&query);
-    let walker = ignore::WalkBuilder::new(&root)
+/// Files and folders under `root` fuzzy-matching `query`, best first — the
+/// composer's `@` picker (`composer.mentionable_files`). `.gitignore`-aware
+/// like `files.search`; skips the same `IGNORED_NAMES`.
+pub(crate) fn search(root: &Path, query: &str) -> Vec<MentionableFile> {
+    let mut ranker = PathRanker::new(query);
+    let walker = ignore::WalkBuilder::new(root)
         .hidden(false)
         .filter_entry(|e| !IGNORED_NAMES.contains(&e.file_name().to_string_lossy().as_ref()))
         .build();
-    let mut scored: Vec<(u32, MentionCandidate)> = vec![];
+    let mut scored: Vec<(u32, MentionableFile)> = vec![];
     for entry in walker.flatten().take(MAX_WALK_ENTRIES) {
         if entry.depth() == 0 {
             continue;
         }
         let is_dir = entry.file_type().is_some_and(|t| t.is_dir());
-        let rel = rel_string(&root, entry.path());
+        let rel = rel_string(root, entry.path());
         if let Some(score) = ranker.score(&rel) {
-            scored.push((score, MentionCandidate { path: rel, is_dir }));
+            scored.push((score, MentionableFile { path: rel, is_dir }));
         }
     }
     // Ties go to the shorter path, as in fzf.
@@ -102,6 +87,14 @@ fn search_mentions_blocking(checkout_path: String, query: String) -> Vec<Mention
     });
     scored.truncate(MAX_SEARCH_RESULTS);
     scored.into_iter().map(|(_, c)| c).collect()
+}
+
+/// `path` as a message mentions it, which `mention_tokens` reads back.
+pub(crate) fn token(path: &str) -> String {
+    match path.contains(char::is_whitespace) {
+        true => format!("@\"{path}\""),
+        false => format!("@{path}"),
+    }
 }
 
 /// The `@path` tokens in `message`, in order and deduplicated: `@` at the
@@ -206,15 +199,32 @@ pub fn with_paths_only(message: &str, mentions: &[FileContext]) -> String {
 }
 
 /// `content` without its trailers, if it has any: this file mentions one,
-/// and the thread mentions one before it (`board::thread_mentions`).
+/// and before it the thread mentions one (`board::thread_mentions`) and the
+/// terminal and Browser tab ones (`tab_mentions`).
 pub fn strip_trailer(content: &str) -> &str {
     use crate::board::thread_mentions::{LEGACY_THREAD_MENTIONS_OPENS, THREAD_MENTIONS_OPEN};
-    let end = [MENTIONS_OPEN, THREAD_MENTIONS_OPEN]
+    use crate::tab_mentions::{BROWSER_MENTIONS_OPEN, TERMINAL_MENTIONS_OPEN};
+    let opens = [
+        MENTIONS_OPEN,
+        THREAD_MENTIONS_OPEN,
+        TERMINAL_MENTIONS_OPEN,
+        BROWSER_MENTIONS_OPEN,
+    ];
+    let end = opens
         .iter()
         .chain(LEGACY_THREAD_MENTIONS_OPENS.iter())
         .filter_map(|open| content.find(open))
         .min();
     end.map_or(content, |i| &content[..i])
+}
+
+/// The paths a stored message's trailer names; empty without one.
+pub fn paths(content: &str) -> Vec<String> {
+    content
+        .split_once(MENTIONS_OPEN)
+        .and_then(|(_, rest)| rest.split_once("'>"))
+        .and_then(|(paths, _)| serde_json::from_str(paths).ok())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]

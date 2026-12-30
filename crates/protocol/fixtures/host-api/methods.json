@@ -1,0 +1,2600 @@
+{
+  "projects.list": {
+    "params": [
+      {}
+    ],
+    "results": [
+      {
+        "projects": [
+          {
+            "id": "p-shop",
+            "rootPath": "/home/me/code/shop",
+            "name": "shop",
+            "lastOpenedAt": 1766700000,
+            "iconPath": "public/favicon.svg",
+            "threadCount": 12,
+            "branch": "main"
+          },
+          {
+            "id": "p-new",
+            "rootPath": "/home/me/code/new",
+            "name": "new",
+            "lastOpenedAt": 1766600000
+          }
+        ]
+      },
+      {
+        "projects": []
+      }
+    ]
+  },
+  "projects.add": {
+    "params": [
+      {
+        "rootPath": "/home/me/code/new"
+      }
+    ],
+    "results": [
+      {
+        "project": {
+          "id": "p-new",
+          "rootPath": "/home/me/code/new",
+          "name": "new",
+          "lastOpenedAt": 1766600000,
+          "iconPath": "favicon.ico",
+          "threadCount": 1
+        }
+      }
+    ]
+  },
+  "projects.open": {
+    "params": [
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "projects.rename": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "name": "My shop"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "projects.reorder": {
+    "params": [
+      {
+        "projectIds": [
+          "p-new",
+          "p-shop"
+        ]
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "projects.remove": {
+    "params": [
+      {
+        "projectId": "p-new"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "projects.icon": {
+    "params": [
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "results": [
+      {
+        "dataUrl": "data:image/svg+xml;base64,PHN2Zy8+"
+      },
+      {}
+    ]
+  },
+  "threads.page": {
+    "params": [
+      {
+        "threadId": "t-1",
+        "cursor": "40"
+      }
+    ],
+    "results": [
+      {
+        "items": [
+          {
+            "id": {
+              "messageId": 40,
+              "part": 0
+            },
+            "at": 1766699900,
+            "type": "user",
+            "text": "Why does @terminal:1a2b3c4d say that about @browser:9f8e7d6c?",
+            "terminals": [
+              {
+                "handle": "1a2b3c4d",
+                "title": "Dev server"
+              }
+            ],
+            "browsers": [
+              {
+                "handle": "9f8e7d6c",
+                "title": "Cart"
+              }
+            ]
+          },
+          {
+            "id": {
+              "messageId": 41,
+              "part": 0
+            },
+            "at": 1766700000,
+            "type": "user",
+            "text": "Look at @src/cart.ts and @thread:1f0c2d3e",
+            "attachments": [
+              {
+                "id": "a-1",
+                "kind": "image",
+                "name": "cart.png",
+                "mime": "image/png",
+                "size": 182044,
+                "width": 1280,
+                "height": 720,
+                "isDownscaled": true,
+                "path": "/home/me/.local/share/ai-leash/attachments/a-1.png",
+                "originalPath": "/home/me/Pictures/cart.png"
+              },
+              {
+                "id": "a-2",
+                "kind": "text",
+                "name": "build.log",
+                "mime": "text/plain",
+                "size": 2400110,
+                "isTruncated": true
+              },
+              {
+                "id": "a-3",
+                "kind": "file",
+                "name": "cart.zip",
+                "mime": "application/zip",
+                "size": 90211
+              }
+            ],
+            "files": [
+              "src/cart.ts"
+            ],
+            "threads": [
+              "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+            ],
+            "fromThreadId": "t-project",
+            "clientId": "m-7",
+            "report": {
+              "costs": [
+                {
+                  "amount": 0.42,
+                  "unit": "USD"
+                }
+              ],
+              "permissionDenials": 1,
+              "model": {
+                "id": "claude-sonnet-5.5",
+                "name": "Claude Sonnet 5.5",
+                "provider": "Anthropic",
+                "agent": "Claude Code",
+                "effort": "high",
+                "pickedEffort": "high",
+                "isAuto": true
+              }
+            },
+            "turnSeconds": 84
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 0
+            },
+            "at": 1766700003,
+            "type": "reply",
+            "text": "I'll read it first."
+          },
+          {
+            "id": {
+              "messageId": 43,
+              "part": 1
+            },
+            "at": 1766700004,
+            "type": "tool",
+            "call": {
+              "callId": "call-1",
+              "name": "Read src/cart.ts",
+              "arguments": {
+                "path": "src/cart.ts"
+              },
+              "kind": "read",
+              "locations": [
+                "src/cart.ts"
+              ]
+            },
+            "result": "export const cart = [];"
+          }
+        ],
+        "nextCursor": "41"
+      },
+      {
+        "items": []
+      }
+    ]
+  },
+  "threads.list": {
+    "params": [
+      {},
+      {
+        "cursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      },
+      {
+        "filter": {
+          "status": [
+            "running",
+            "rate_limited"
+          ],
+          "isDone": false,
+          "projectId": "p-shop"
+        }
+      }
+    ],
+    "results": [
+      {
+        "threads": [
+          {
+            "id": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "title": "Fix the cart total",
+            "projectId": "p-shop",
+            "worktreePath": "/home/me/code/shop-worktrees/task-12-cart",
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "pick": {
+              "agent": "claude",
+              "model": "claude-opus-5-6",
+              "effort": "high",
+              "mode": "plan",
+              "permission": "auto_review"
+            },
+            "state": "running",
+            "runningSince": 1766700100,
+            "lastReplyAt": 1766700050,
+            "updatedAt": 1766700100,
+            "runningSubAgents": 2,
+            "runningTerminals": 1
+          },
+          {
+            "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "mainThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "projectId": "p-shop",
+            "pick": {
+              "agent": "claude"
+            },
+            "state": "rate_limited",
+            "updatedAt": 1766700000
+          },
+          {
+            "id": "0d9f6d1e-6a43-4c5b-8d0f-0a4d5c1b2e3f",
+            "title": "Board",
+            "projectId": "p-shop",
+            "isBoard": true,
+            "state": "idle",
+            "updatedAt": 1766600000
+          },
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000
+          }
+        ],
+        "nextCursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+        "done": {
+          "count": 140,
+          "taskCount": 31
+        },
+        "homePath": "/home/me"
+      },
+      {
+        "threads": [],
+        "done": {
+          "count": 0,
+          "taskCount": 0
+        },
+        "homePath": "/home/me"
+      },
+      {
+        "threads": [
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000,
+            "needsCleanup": true
+          }
+        ],
+        "done": {
+          "count": 0,
+          "taskCount": 0
+        },
+        "homePath": "/home/me"
+      }
+    ]
+  },
+  "threads.find": {
+    "params": [
+      {
+        "handle": "1f0c2d3e"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+          "title": "What's in my home folder?",
+          "isDone": true,
+          "state": "finished",
+          "lastReplyAt": 1766500000,
+          "updatedAt": 1766500000
+        }
+      },
+      {
+        "subAgent": {
+          "id": "77aa10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b",
+          "ownerThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+          "description": "Look at the tests",
+          "state": "failed",
+          "model": "claude-haiku-5-5",
+          "effort": "low",
+          "startedAt": 1766700010,
+          "finishedAt": 1766700040,
+          "limitResetsAt": 1766710000
+        }
+      },
+      {}
+    ]
+  },
+  "threads.search": {
+    "params": [
+      {
+        "query": "dark task 12"
+      },
+      {
+        "query": "",
+        "cursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      },
+      {
+        "query": "cart",
+        "filter": {
+          "status": [
+            "finished"
+          ],
+          "isDone": true,
+          "projectId": "p-shop"
+        }
+      }
+    ],
+    "results": [
+      {
+        "threads": [
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000
+          }
+        ],
+        "nextCursor": "1766500000.1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      },
+      {
+        "threads": []
+      }
+    ]
+  },
+  "threads.start": {
+    "params": [
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "projectId": "p-shop",
+        "newWorktree": {
+          "branch": "try-tabs",
+          "base": "main"
+        },
+        "pick": {
+          "agent": "claude",
+          "model": "claude-opus-5-6",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "auto_review"
+        },
+        "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+        "text": "Look at @src/cart.ts and @thread:5b0e7c1a",
+        "attachments": [
+          "0f4e3d2c-1b0a-4998-8877-665544332211.png"
+        ]
+      },
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "projectId": "p-shop",
+        "worktreePath": "/home/me/code/shop-worktrees/try",
+        "command": "git status"
+      },
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+          "projectId": "p-shop",
+          "state": "idle",
+          "updatedAt": 1766700200
+        }
+      }
+    ]
+  },
+  "threads.open_side": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "sideThreadId": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+          "mainThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+          "projectId": "p-shop",
+          "pick": {
+            "agent": "claude"
+          },
+          "state": "rate_limited",
+          "updatedAt": 1766700000
+        }
+      }
+    ]
+  },
+  "threads.pick": {
+    "params": [
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "agent": "claude",
+        "model": "claude-opus-5-6",
+        "effort": "high",
+        "mode": null,
+        "permission": "ask_first"
+      },
+      {
+        "threadId": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+        "model": null,
+        "effort": null,
+        "mode": "plan"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.rename": {
+    "params": [
+      {
+        "threadId": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+        "title": "My home folder"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.set_done": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "isDone": true,
+        "isOnlyThread": true
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "isDone": true,
+        "confirmedTaskId": "task-12"
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "isDone": true,
+        "confirmedCleanup": true,
+        "confirmedLoss": true,
+        "pickedWorktree": "remove"
+      }
+    ],
+    "results": [
+      {
+        "outcome": "changed"
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [
+            " M src/cart.ts",
+            "?? notes.md"
+          ],
+          "unmergedCommits": [
+            "a1b2c3d Round the total"
+          ]
+        }
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [],
+          "unmergedCommits": [],
+          "threadsToCleanUp": [
+            "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+          ]
+        }
+      },
+      {
+        "outcome": "needs_cleanup"
+      },
+      {
+        "outcome": "loses_work",
+        "uncommitted": [
+          "?? notes.md"
+        ],
+        "unmergedCommits": [
+          "a1b2c3d Round the total"
+        ],
+        "needsCleanup": false
+      },
+      {
+        "outcome": "asks_worktree",
+        "worktrees": [
+          {
+            "path": "/home/you/shop.worktrees/cart",
+            "branch": "fix/cart"
+          }
+        ]
+      }
+    ]
+  },
+  "threads.delete": {
+    "params": [
+      {
+        "threadId": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.send": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+        "text": "And the taxes?",
+        "attachments": [
+          "0f4e3d2c-1b0a-4998-8877-665544332211.png"
+        ],
+        "commentIds": [
+          "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
+        ]
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "clientId": "7e1d2c3b-4a5f-4e6d-8c7b-9a0f1e2d3c4b",
+        "text": "And the taxes?"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.stop": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.retry": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.run_command": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "command": "pnpm test"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.clear": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.compact": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.connect": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.edit": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7,
+        "text": "And the shipping?"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.remove": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.move": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7,
+        "index": 0
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "queue.send_now": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "messageId": 7
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "composer.mentionable_threads": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {
+        "projectId": "p-shop"
+      },
+      {}
+    ],
+    "results": [
+      {
+        "threads": [
+          {
+            "id": "9a1c2b3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d",
+            "mainThreadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+            "projectId": "p-shop",
+            "pick": {
+              "agent": "claude"
+            },
+            "state": "rate_limited",
+            "updatedAt": 1766700000
+          },
+          {
+            "id": "1f0c2d3e-7a51-4e0b-9d55-2f6a3c1b8e90",
+            "title": "What's in my home folder?",
+            "isDone": true,
+            "state": "finished",
+            "lastReplyAt": 1766500000,
+            "updatedAt": 1766500000
+          }
+        ]
+      },
+      {
+        "threads": []
+      }
+    ]
+  },
+  "composer.mentionable_files": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop",
+          "worktreePath": "/home/me/code/shop-worktrees/try"
+        },
+        "query": "cart"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "query": ""
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": "src/cart",
+            "isDir": true
+          },
+          {
+            "path": "src/cart/total.ts"
+          }
+        ]
+      },
+      {
+        "files": []
+      }
+    ]
+  },
+  "composer.starting_context": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "worktreePath": "/home/me/code/shop-worktrees/try"
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      },
+      {}
+    ],
+    "results": [
+      {
+        "agentsMd": [
+          "Global AGENTS.md",
+          "AGENTS.md"
+        ],
+        "hasGlobalMemory": true,
+        "hasProjectMemory": true,
+        "skillCount": 4,
+        "actionCount": 3
+      },
+      {
+        "agentsMd": [],
+        "skillCount": 0,
+        "actionCount": 0
+      }
+    ]
+  },
+  "uploads.start": {
+    "params": [
+      {
+        "name": "screen.png",
+        "size": 48213
+      }
+    ],
+    "results": [
+      {
+        "uploadId": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      }
+    ]
+  },
+  "uploads.piece": {
+    "params": [
+      {
+        "uploadId": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a",
+        "offset": 0,
+        "data": "iVBORw0KGgo="
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "uploads.finish": {
+    "params": [
+      {
+        "uploadId": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      }
+    ],
+    "results": [
+      {
+        "attachment": {
+          "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png",
+          "kind": "image",
+          "name": "screen.png",
+          "mime": "image/png",
+          "size": 48213,
+          "width": 1280,
+          "height": 800
+        }
+      }
+    ]
+  },
+  "uploads.discard": {
+    "params": [
+      {
+        "id": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      },
+      {
+        "id": "0f4e3d2c-1b0a-4998-8877-665544332211.png"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "attachments.bytes": {
+    "params": [
+      {
+        "id": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a"
+      },
+      {
+        "id": "3c2b1a09-8f7e-4d6c-9b5a-1f2e3d4c5b6a",
+        "offset": 393216
+      }
+    ],
+    "results": [
+      {
+        "data": "iVBORw0KGgo=",
+        "size": 8,
+        "version": "18a42-8"
+      }
+    ]
+  },
+  "prompts.answer_permission": {
+    "params": [
+      {
+        "promptId": "r1",
+        "isApproved": true
+      },
+      {
+        "promptId": "r3",
+        "isApproved": false,
+        "feedback": "Keep the old button."
+      },
+      {
+        "promptId": "r4",
+        "isApproved": true,
+        "isAlways": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "prompts.answer_question": {
+    "params": [
+      {
+        "promptId": "r2",
+        "answer": {
+          "action": "accept",
+          "content": {
+            "which": "Tabs",
+            "sizes": [
+              "Small",
+              "Large"
+            ],
+            "count": 2,
+            "isFinal": true
+          }
+        }
+      },
+      {
+        "promptId": "r2",
+        "answer": {
+          "action": "decline"
+        }
+      },
+      {
+        "promptId": "r2",
+        "answer": {
+          "action": "cancel"
+        }
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "agents.refresh_models": {
+    "params": [
+      {}
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "agents.sees_images": {
+    "params": [
+      {
+        "agent": "ollama",
+        "model": "qwen3:8b"
+      }
+    ],
+    "results": [
+      {
+        "seesImages": false
+      },
+      {}
+    ]
+  },
+  "agents.check_connection": {
+    "params": [
+      {
+        "agent": "ollama"
+      }
+    ],
+    "results": [
+      {},
+      {
+        "isReachable": true
+      }
+    ]
+  },
+  "agents.check": {
+    "params": [
+      {
+        "agent": "ollama"
+      }
+    ],
+    "results": [
+      {
+        "message": "Could not reach Ollama. Is `ollama serve` running?"
+      },
+      {
+        "isOk": true,
+        "message": "Ollama answers."
+      }
+    ]
+  },
+  "agents.check_installed": {
+    "params": [
+      {}
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "agents.set_default": {
+    "params": [
+      {
+        "agent": "acp-preset-claude-code"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.task": {
+    "params": [
+      {
+        "taskId": "task-1"
+      }
+    ],
+    "results": [
+      {
+        "task": {
+          "id": "task-1",
+          "number": 12,
+          "title": "Split the cart from the checkout",
+          "status": "in_progress",
+          "priority": "high",
+          "size": "m",
+          "epicId": "e-1",
+          "threads": [{ "id": "t-1", "title": "Split the cart" }, { "id": "t-2", "isDone": true }],
+          "threadId": "t-1",
+          "createdAt": 1766600000,
+          "updatedAt": 1766700000,
+          "startedAt": 1766650000,
+          "description": "The cart does **both**.",
+          "pick": {
+            "agent": "claude",
+            "model": "opus",
+            "effort": "high",
+            "mode": "plan",
+            "permission": "ask_first"
+          }
+        }
+      },
+      {
+        "task": {
+          "id": "task-3",
+          "number": 3,
+          "title": "Write the readme",
+          "status": "done",
+          "priority": "medium",
+          "createdAt": 1766600000,
+          "updatedAt": 1766600000,
+          "completedAt": 1766700000
+        }
+      },
+      {
+        "task": {
+          "id": "task-4",
+          "number": 14,
+          "label": "ENG-482",
+          "issueUrl": "https://example.atlassian.net/browse/ENG-482",
+          "pullRequestUrl": "https://example.com/shop/pull/7",
+          "title": "Round the total",
+          "status": "done",
+          "priority": "low",
+          "createdAt": 1766600000,
+          "updatedAt": 1766700000,
+          "completedAt": 1766700000,
+          "isDropped": true
+        }
+      }
+    ]
+  },
+  "board.create_task": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "title": "Split the cart from the checkout",
+        "description": "The cart does **both**.",
+        "status": "backlog",
+        "priority": "high",
+        "size": "m",
+        "epicId": "e-1",
+        "pick": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "ask_first"
+        }
+      },
+      {
+        "projectId": "p-shop",
+        "title": "Fix the build"
+      },
+      {
+        "taskId": "6f2a6f0e-2f4b-4c53-9a1d-0f9d0b7c2a11",
+        "projectId": "p-shop",
+        "title": "Fix the build"
+      },
+      {
+        "projectId": "p-shop",
+        "title": "Round the total",
+        "label": "ENG-482",
+        "issueUrl": "https://example.atlassian.net/browse/ENG-482",
+        "pullRequestUrl": "https://example.com/shop/pull/7"
+      }
+    ],
+    "results": [
+      {
+        "task": {
+          "id": "task-2",
+          "number": 13,
+          "title": "Fix the build",
+          "status": "todo",
+          "priority": "medium",
+          "createdAt": 1766600000,
+          "updatedAt": 1766600000
+        }
+      }
+    ]
+  },
+  "board.update_task": {
+    "params": [
+      {
+        "taskId": "task-1",
+        "title": "Split the cart",
+        "description": "",
+        "status": "review",
+        "beforeTaskId": "task-2",
+        "priority": "low",
+        "size": "xl",
+        "epicId": "e-1",
+        "pick": {}
+      },
+      {
+        "taskId": "task-1",
+        "description": null,
+        "beforeTaskId": null,
+        "size": null,
+        "epicId": null
+      },
+      {
+        "taskId": "task-1",
+        "label": "ENG-482",
+        "issueUrl": "https://example.atlassian.net/browse/ENG-482",
+        "pullRequestUrl": "https://example.com/shop/pull/7"
+      },
+      {
+        "taskId": "task-1",
+        "label": null,
+        "issueUrl": null,
+        "pullRequestUrl": null
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.delete_task": {
+    "params": [
+      {
+        "taskId": "task-1"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.start_task": {
+    "params": [
+      {
+        "taskId": "task-1",
+        "pick": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": "plan",
+          "permission": "ask_first"
+        }
+      },
+      {
+        "taskId": "task-2"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "c0a8012e-5b7d-4f3a-9e21-7d6c5b4a3f2e",
+          "projectId": "p-shop",
+          "state": "idle",
+          "updatedAt": 1766700200
+        }
+      }
+    ]
+  },
+  "board.finish_task": {
+    "params": [
+      {
+        "taskId": "task-1",
+        "beforeTaskId": "task-3",
+        "epicId": "e-1",
+        "confirmedTaskId": "task-1"
+      },
+      {
+        "taskId": "task-1",
+        "epicId": null
+      },
+      {
+        "taskId": "task-1"
+      },
+      {
+        "taskId": "task-1",
+        "isDropped": true,
+        "pickedWorktree": "ask"
+      }
+    ],
+    "results": [
+      {
+        "outcome": "changed"
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [
+            " M src/cart.ts",
+            "?? notes.md"
+          ],
+          "unmergedCommits": [
+            "a1b2c3d Round the total"
+          ]
+        }
+      },
+      {
+        "outcome": "needs_confirmation",
+        "confirmation": {
+          "taskId": "task-12",
+          "taskNumber": 12,
+          "taskLabel": "ENG-482",
+          "taskTitle": "Fix the cart total",
+          "uncommitted": [
+            "?? notes.md"
+          ],
+          "unmergedCommits": []
+        }
+      }
+    ]
+  },
+  "board.create_epic": {
+    "params": [
+      {
+        "projectId": "p-shop",
+        "title": "Checkout",
+        "description": "Everything on the way to paying.",
+        "color": "#a855f7"
+      },
+      {
+        "projectId": "p-shop",
+        "title": "Checkout"
+      }
+    ],
+    "results": [
+      {
+        "epic": {
+          "id": "e-1",
+          "title": "Checkout",
+          "description": "Everything on the way to paying.",
+          "color": "#a855f7",
+          "isArchived": true
+        }
+      },
+      {
+        "epic": {
+          "id": "e-2",
+          "title": "Search",
+          "color": "#22c55e"
+        }
+      },
+      {
+        "epic": {
+          "id": "e-3",
+          "title": "Paying",
+          "color": "#22c55e",
+          "openCount": 2,
+          "doneCount": 3,
+          "droppedCount": 1,
+          "lastChangeAt": 1766700000
+        }
+      }
+    ]
+  },
+  "board.update_epic": {
+    "params": [
+      {
+        "epicId": "e-1",
+        "title": "Paying",
+        "description": "",
+        "color": "#22c55e",
+        "isArchived": false
+      },
+      {
+        "epicId": "e-1",
+        "description": null
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.delete_epic": {
+    "params": [
+      {
+        "epicId": "e-1"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.update": {
+    "params": [
+      {
+        "projectId": "p-notes",
+        "parallelMainCheckoutTasks": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "board.open_thread": {
+    "params": [
+      {
+        "projectId": "p-shop"
+      }
+    ],
+    "results": [
+      {
+        "thread": {
+          "id": "t-board",
+          "projectId": "p-shop",
+          "isBoard": true,
+          "state": "idle",
+          "updatedAt": 1766700000
+        }
+      }
+    ]
+  },
+  "files.list": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src",
+        "cursor": "900"
+      }
+    ],
+    "results": [
+      {
+        "entries": [
+          {
+            "name": "src",
+            "isDir": true
+          },
+          {
+            "name": "cart.db",
+            "cannotOpen": true
+          },
+          {
+            "name": "README.md"
+          }
+        ],
+        "nextCursor": "3"
+      },
+      {
+        "entries": []
+      }
+    ]
+  },
+  "files.search": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "query": "cart ts"
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": "src/cart.ts"
+          },
+          {
+            "path": "fixtures/cart.ts.gz",
+            "cannotOpen": true
+          }
+        ],
+        "isCut": true
+      },
+      {
+        "files": []
+      }
+    ]
+  },
+  "files.changes": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        }
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "cursor": "src/cart.ts"
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": ".env",
+            "isIgnored": true
+          },
+          {
+            "path": "node_modules",
+            "isDir": true,
+            "isIgnored": true
+          },
+          {
+            "path": "src/cart.ts",
+            "change": "modified",
+            "isStaged": true
+          },
+          {
+            "path": "src/total.ts",
+            "change": "renamed",
+            "isStaged": true,
+            "origPath": "src/sum.ts"
+          },
+          {
+            "path": "tests",
+            "isDir": true,
+            "change": "untracked"
+          }
+        ],
+        "nextCursor": "tests"
+      },
+      {
+        "files": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "files.text": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "line": 4200
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "page": 1
+      }
+    ],
+    "results": [
+      {
+        "path": "src/cart.ts",
+        "text": "export const cart = [];\n",
+        "page": 0,
+        "pageCount": 1,
+        "firstLine": 1,
+        "lineCount": 1,
+        "version": "18a3f-18"
+      },
+      {
+        "path": "dist.min.js",
+        "text": "!function(){",
+        "page": 1,
+        "pageCount": 2,
+        "firstLine": 3001,
+        "lineCount": 3001,
+        "version": "18a40-9f000",
+        "isCut": true
+      },
+      {
+        "path": "cart.db",
+        "text": "",
+        "page": 0,
+        "pageCount": 0,
+        "firstLine": 0,
+        "lineCount": 0,
+        "version": "18a41-2000",
+        "isNotText": true
+      }
+    ]
+  },
+  "files.bytes": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "public/logo.png"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "public/logo.png",
+        "offset": 393216
+      }
+    ],
+    "results": [
+      {
+        "data": "iVBORw0KGgo=",
+        "size": 8,
+        "version": "18a42-8"
+      }
+    ]
+  },
+  "files.write": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "text": "export const cart = [];\n",
+        "version": "18a3f-18"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/cart.ts",
+        "text": "export const cart = [];\n"
+      }
+    ],
+    "results": [
+      {
+        "type": "written",
+        "version": "18a43-19"
+      },
+      {
+        "type": "changed",
+        "version": "18a44-2c"
+      },
+      {
+        "type": "changed"
+      }
+    ]
+  },
+  "files.create": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "name": "notes.md"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "folder": "src",
+        "name": "tax.ts"
+      }
+    ],
+    "results": [
+      {
+        "path": "src/tax.ts"
+      }
+    ]
+  },
+  "files.create_folder": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "folder": "src",
+        "name": "taxes"
+      }
+    ],
+    "results": [
+      {
+        "path": "src/taxes"
+      }
+    ]
+  },
+  "files.rename": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts",
+        "name": "taxes.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts",
+        "name": "taxes.ts",
+        "confirmedPath": "src/taxes.ts"
+      }
+    ],
+    "results": [
+      {
+        "type": "moved",
+        "path": "src/taxes.ts"
+      },
+      {
+        "type": "taken",
+        "path": "src/taxes.ts"
+      }
+    ]
+  },
+  "files.move": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "path": "src/tax.ts",
+        "folder": "src/taxes",
+        "confirmedPath": "src/taxes/tax.ts"
+      }
+    ],
+    "results": [
+      {
+        "type": "moved",
+        "path": "src/taxes/tax.ts"
+      },
+      {
+        "type": "taken",
+        "path": "src/taxes/tax.ts"
+      }
+    ]
+  },
+  "files.delete": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "paths": [
+          "src/tax.ts",
+          "notes.md"
+        ]
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "review.files": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "uncommitted"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "branch",
+        "cursor": "src/cart.ts"
+      }
+    ],
+    "results": [
+      {
+        "files": [
+          {
+            "path": "src/total.ts",
+            "origPath": "src/sum.ts",
+            "change": "renamed",
+            "additions": 2,
+            "deletions": 1,
+            "staging": "partly",
+            "version": "3f1b0c5d7e9a2468"
+          },
+          {
+            "path": "public/logo.png",
+            "change": "added",
+            "additions": 0,
+            "deletions": 0,
+            "isBinary": true,
+            "staging": "staged",
+            "version": "a0"
+          },
+          {
+            "path": "pnpm-lock.yaml",
+            "change": "modified",
+            "additions": 4100,
+            "deletions": 3900,
+            "isTooLarge": true,
+            "staging": "unstaged",
+            "version": "a1"
+          }
+        ],
+        "nextCursor": "pnpm-lock.yaml",
+        "base": "origin/main"
+      },
+      {
+        "files": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "review.file": {
+    "params": [
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "uncommitted",
+        "path": "src/cart.ts"
+      },
+      {
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "source": "uncommitted",
+        "path": "src/total.ts",
+        "origPath": "src/sum.ts",
+        "version": "3f1b0c5d7e9a2468",
+        "cursor": "1200"
+      }
+    ],
+    "results": [
+      {
+        "file": {
+          "path": "src/total.ts",
+          "origPath": "src/sum.ts",
+          "change": "renamed",
+          "additions": 2,
+          "deletions": 1,
+          "staging": "partly",
+          "version": "3f1b0c5d7e9a2468"
+        },
+        "hunks": [
+          {
+            "header": "@@ -1,2 +1,3 @@",
+            "text": " export const sum = 0;\n-old\n+new\n+newer"
+          },
+          {
+            "header": "@@ -9 +10 @@",
+            "text": " rest",
+            "isContinued": true
+          }
+        ],
+        "nextCursor": "5"
+      }
+    ]
+  },
+  "review.add_comment": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentId": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "path": "src/cart.ts",
+        "startLine": 3,
+        "endLine": 4,
+        "snippet": "let total = 0;\ntotal += tax;",
+        "body": "Why twice?"
+      },
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentId": "d1b9e4cf-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+        "path": "src/cart.ts",
+        "startLine": 9,
+        "endLine": 9,
+        "snippet": "old();",
+        "body": "Keep this",
+        "isRemoved": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "review.edit_comment": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentId": "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "body": "Why is it added twice?"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "review.delete_comments": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "commentIds": [
+          "c0a8f3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+          "d1b9e4cf-2c3d-4e4f-9a5b-6c7d8e9f0a12"
+        ]
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "git.branches": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "cursor": "40"
+      }
+    ],
+    "results": [
+      {
+        "branches": [
+          {
+            "name": "main",
+            "isCurrent": true
+          },
+          {
+            "name": "task/12-cart"
+          }
+        ],
+        "nextCursor": "2"
+      },
+      {
+        "branches": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "git.worktrees": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        }
+      }
+    ],
+    "results": [
+      {
+        "worktrees": [
+          {
+            "path": "/home/me/code/shop",
+            "branch": "main",
+            "isPrimary": true,
+            "isCurrent": true
+          },
+          {
+            "path": "/home/me/code/shop-worktrees/task-12-cart",
+            "branch": "task/12-cart"
+          },
+          {
+            "path": "/home/me/code/shop-worktrees/try"
+          }
+        ]
+      },
+      {
+        "worktrees": [],
+        "isNotARepository": true
+      }
+    ]
+  },
+  "git.switch": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "main"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop",
+          "worktreePath": "/home/me/code/shop-worktrees/task-12-cart"
+        },
+        "branch": "taxes",
+        "base": "main"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "git.create_worktree": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "task/12-cart"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "taxes",
+        "base": "main"
+      }
+    ],
+    "results": [
+      {
+        "path": "/home/me/code/shop.worktrees/taxes"
+      }
+    ]
+  },
+  "git.delete_worktree": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "path": "/home/me/code/shop-worktrees/task-12-cart"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "path": "/home/me/code/shop-worktrees/task-12-cart",
+        "isForced": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "git.delete_branch": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "taxes"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "branch": "taxes",
+        "isForced": true
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "actions.create": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "name": "dev",
+        "command": "npm run dev"
+      }
+    ],
+    "results": [
+      {
+        "action": {
+          "id": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+          "name": "dev",
+          "command": "npm run dev"
+        }
+      }
+    ]
+  },
+  "actions.update": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "name": "serve",
+        "command": "npm run serve"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "name": "serve"
+      },
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+        "command": "npm start"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "actions.delete": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "actions.run": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
+      }
+    ],
+    "results": [
+      {
+        "action": {
+          "id": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01",
+          "name": "dev",
+          "command": "npm run dev",
+          "run": {
+            "terminalId": "b2f1d4ef-2c3d-4e4f-9a5b-6c7d8e9f0a12",
+            "status": "running",
+            "startedAt": 1766700100
+          },
+          "isLastRun": true
+        }
+      }
+    ]
+  },
+  "actions.stop": {
+    "params": [
+      {
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "actionId": "a1e0c3de-1b2c-4d3e-8f4a-5b6c7d8e9f01"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.start": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "checkout": {
+          "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+        },
+        "cols": 80,
+        "rows": 24,
+        "input": "npm test",
+        "viewer": "window-6f1d"
+      },
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "checkout": {
+          "projectId": "p-shop"
+        },
+        "cols": 80,
+        "rows": 24
+      }
+    ],
+    "results": [
+      {},
+      {
+        "isResumed": true
+      }
+    ]
+  },
+  "terminals.write": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "text": "ls\r"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.resize": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "cols": 120,
+        "rows": 40,
+        "viewer": "window-6f1d"
+      },
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "cols": 44,
+        "rows": 30
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.set_title": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "title": "Server"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.set_name": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23",
+        "name": "Server"
+      },
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.close": {
+    "params": [
+      {
+        "terminalId": "terminal:c3a2e5fa-3d4e-4f5a-8b6c-7d8e9f0a1b23"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "terminals.stop": {
+    "params": [
+      {
+        "terminalId": "3f9a0c1b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.of_thread": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {
+        "own": {
+          "tokens": {
+            "input": 182400,
+            "output": 9210,
+            "reasoning": 4100,
+            "cacheRead": 160000,
+            "cacheWrite": 12000
+          },
+          "costs": [
+            {
+              "amount": 1.27,
+              "unit": "USD"
+            },
+            {
+              "amount": 3.0,
+              "unit": "premium_requests"
+            }
+          ],
+          "turns": 6
+        },
+        "sideThreads": {
+          "tokens": {
+            "input": 41200,
+            "output": 3100
+          },
+          "costs": [
+            {
+              "amount": 0.12,
+              "unit": "USD"
+            }
+          ],
+          "turns": 1
+        },
+        "subAgents": {
+          "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b": {
+            "tokens": {
+              "input": 41200,
+              "output": 3100
+            },
+            "costs": [
+              {
+                "amount": 0.31,
+                "unit": "USD"
+              }
+            ],
+            "turns": 2
+          }
+        },
+        "subAgentTotal": {
+          "tokens": {
+            "input": 41200,
+            "output": 3100
+          },
+          "costs": [
+            {
+              "amount": 0.44,
+              "unit": "USD"
+            }
+          ],
+          "turns": 3
+        }
+      },
+      {}
+    ]
+  },
+  "usage.report": {
+    "params": [
+      {
+        "from": 1764547200,
+        "to": 1767225600
+      },
+      {
+        "from": 1764547200,
+        "to": 1767225600,
+        "cursor": "4200"
+      }
+    ],
+    "results": [
+      {
+        "turns": [
+          {
+            "at": 1766692800,
+            "projectId": "p-shop",
+            "projectName": "shop",
+            "taskId": "k-12",
+            "agent": "claude",
+            "engine": "claude-code",
+            "model": "opus",
+            "costs": [
+              {
+                "amount": 0.42,
+                "unit": "USD"
+              }
+            ]
+          },
+          {
+            "at": 1766696400,
+            "costs": [
+              {
+                "amount": 1.0,
+                "unit": "premium_requests"
+              }
+            ]
+          }
+        ],
+        "nextCursor": "2"
+      },
+      {
+        "turns": []
+      }
+    ]
+  },
+  "usage.resume_at_reset": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.resume_now": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.dismiss_limit": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "usage.forget_limit": {
+    "params": [
+      {
+        "threadId": "88bb10b2-0c3d-4e5f-8a9b-1c2d3e4f5a6b"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "preferences.update": {
+    "params": [
+      {
+        "taskThreads": {
+          "agent": "claude",
+          "model": "opus",
+          "effort": "high",
+          "mode": null,
+          "permission": "auto_review"
+        },
+        "sideThreads": {
+          "agent": null
+        },
+        "projectThreads": {
+          "model": null,
+          "effort": null
+        }
+      },
+      {
+        "autoResumeOnLimit": false,
+        "pickedWorktrees": "remove",
+        "ideCommand": "zed",
+        "watcherExclude": [
+          ".git/objects/**",
+          "**/dist"
+        ],
+        "onboardingDone": true,
+        "character": "kuromi"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "drafts.save": {
+    "params": [
+      {
+        "threadId": "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b",
+        "text": "Also check the",
+        "attachments": [
+          "a-4"
+        ],
+        "updatedAtMs": 1766700000123
+      },
+      {
+        "projectId": "p-shop",
+        "text": "",
+        "updatedAtMs": 1766700000456
+      },
+      {
+        "projectId": "p-shop",
+        "text": "Fix the flaky test",
+        "newWorktree": {
+          "branch": "brave-otter",
+          "base": "main"
+        },
+        "updatedAtMs": 1766700000789
+      }
+    ],
+    "results": [
+      {
+        "draft": {
+          "text": "Also check the",
+          "attachments": [
+            {
+              "id": "a-4",
+              "kind": "image",
+              "name": "image.png",
+              "mime": "image/png",
+              "size": 4021
+            }
+          ],
+          "updatedAtMs": 1766700000123
+        }
+      },
+      {
+        "draft": {
+          "text": "",
+          "updatedAtMs": 1766700000456
+        }
+      },
+      {
+        "draft": {
+          "text": "Fix the flaky test",
+          "newWorktree": {
+            "branch": "brave-otter",
+            "base": "main"
+          },
+          "updatedAtMs": 1766700000789
+        }
+      }
+    ]
+  },
+  "board.check_finish": {
+    "params": [
+      {
+        "taskIds": [
+          "task-1",
+          "task-12"
+        ]
+      }
+    ],
+    "results": [
+      {
+        "confirmations": [
+          {
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "taskLabel": "ENG-482",
+            "taskTitle": "Fix the cart total",
+            "uncommitted": [
+              "?? notes.md"
+            ],
+            "unmergedCommits": []
+          }
+        ]
+      },
+      {
+        "confirmations": []
+      },
+      {
+        "confirmations": [
+          {
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "taskTitle": "Fix the cart total",
+            "uncommitted": [],
+            "unmergedCommits": [],
+            "threadsToCleanUp": [
+              "5b0e7c1a-3f52-4c1e-9d39-6f0a4f1d2c3b"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "board.finish_tasks": {
+    "params": [
+      {
+        "taskIds": [
+          "task-1",
+          "task-12"
+        ],
+        "confirmedTaskIds": [
+          "task-12"
+        ],
+        "pickedWorktree": "keep"
+      },
+      {
+        "taskIds": [
+          "task-1"
+        ]
+      }
+    ],
+    "results": [
+      {
+        "confirmations": [],
+        "worktrees": [
+          {
+            "path": "/home/you/shop.worktrees/cart"
+          }
+        ]
+      },
+      {
+        "confirmations": [
+          {
+            "taskId": "task-12",
+            "taskNumber": 12,
+            "taskLabel": "ENG-482",
+            "taskTitle": "Fix the cart total",
+            "uncommitted": [
+              "?? notes.md"
+            ],
+            "unmergedCommits": []
+          }
+        ]
+      },
+      {
+        "confirmations": []
+      }
+    ]
+  },
+  "threads.link_tasks": {
+    "params": [
+      {
+        "threadId": "t-1",
+        "link": [
+          "task-2"
+        ],
+        "unlink": [
+          "task-3"
+        ]
+      },
+      {
+        "threadId": "t-1",
+        "link": [
+          "task-2"
+        ]
+      }
+    ],
+    "results": [
+      {}
+    ]
+  },
+  "threads.switch_worktree": {
+    "params": [
+      {
+        "threadId": "t-1",
+        "worktreePath": "/home/me/app.worktrees/fix-login"
+      },
+      {
+        "threadId": "t-1",
+        "newWorktree": {
+          "branch": "brave-otter",
+          "base": "main"
+        }
+      },
+      {
+        "threadId": "t-1",
+        "newWorktree": {
+          "branch": "fix/login"
+        }
+      },
+      {
+        "threadId": "t-1"
+      }
+    ],
+    "results": [
+      {}
+    ]
+  }
+}

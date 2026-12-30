@@ -2,7 +2,8 @@
 
 Every project has a Kanban board for planning work as tasks. Open it from
 the **Board** entry at the top of the project's group in the nav panel
-(or the project's **Board** row in the command palette).
+(or the project's **Board** row in the command palette). It's also
+[on your phone](./mobile.md#a-projects-board).
 
 The nav panel lists the five most recently opened projects directly; any
 others are behind **More projects** at the end of its project list (see
@@ -17,17 +18,20 @@ can be dragged between the centre and the side panel; if both leave the
 centre, it says so and waits for a tab to be dragged back. The side panel works as it does
 for any thread: open Files, a Terminal, Actions or a side thread there with
 **+**, and resize or close it. The project thread always works in the
-project's main checkout, so it has no worktree or branch picker. Where
+project's main checkout: the bar under its message box shows that and can't change
+it, while its [branch picker](./ui-shell.md#worktree-and-branch) works as in any thread. Where
 its tab is (and every other tab) is remembered per project.
 
 The board has its own toolbar, a second bar inside the Board tab under
 the tab row: how many tasks are showing and the epic filter at its start,
-then **Group by epic**, **Epics**, board settings and **New task** at its
-end; board settings appears only for projects without git. The top bar
+then **Group by epic**, the sort (named after the order it's in, such as **Newest first**),
+**Tidy up**, **Epics**, **Board settings** and **New task** at its
+end; Board settings appears only for projects without git. Turn off
+**Settings > Board > Show tool names** for icons alone, which need less room. The top bar
 keeps its Actions button and **Open in external editor** on the
 Board, both acting on the project's main checkout. When the board is too
 narrow for all of them (in the side panel, say), Group
-by epic, Epics and available board settings fold into one **⋯** menu;
+by epic, Sort, Tidy up, Epics and available board settings fold into one **⋯** menu;
 narrower still, **New task** shows only its **+** and the filter narrows.
 The columns keep their width and the board scrolls sideways. Columns are
 at least 300px wide (the kanban template's column
@@ -50,14 +54,20 @@ and In progress — a **+** that adds a task straight into it. Review and
 Done have no **+**: tasks get there from their thread or by dragging. An
 empty column says so.
 
-**Done** is always the last column, collapsed by default since it keeps
-growing: a narrow strip showing only "Done" and how many tasks are done.
-Click the strip (**Show done**) to expand it into a normal column; the
-board scrolls to its end so the column is in view. The fold icon in its
-header (**Collapse Done column**) folds it back to the strip. Expanded, it
-shows tasks finished in the last 30 days, with a **Load N older** button
-at the bottom of the column for the rest. Dropping a card on the
-collapsed strip finishes it, just like dropping it into the open column.
+A task that waits in Backlog, Todo or Review shows how many days nobody has
+touched it (**30d**).
+
+**Finish…** on Review finishes several of its tasks at once: it lists them,
+those of the epic you're looking at, all ticked except the ones whose worktree
+has work that would be lost.
+
+**Backlog** and **Done**, the first and the last column, start folded: a
+narrow strip showing only the name and how many tasks there are. Click the
+strip (**Show Done**) to open it as a normal column; for Done the board scrolls
+to its end so the column is in view. The fold icon in its header (**Collapse
+Done column**) folds it back to the strip. Open, Done shows tasks finished in the last 30 days, with a **Load N older** button
+at the bottom of the column for the rest. Dropping a card on a
+strip moves it there, just like dropping it into the open column.
 
 Drag a card to reorder it within a column or to move it to another one.
 While you drag, the card follows the pointer and a dashed placeholder
@@ -65,11 +75,39 @@ marks where it came from. A card's menu can also move it to the end of
 any other column (**Move to ▸**). The card shows a pointer cursor, since
 clicking it opens it.
 
+### Tidying up
+
+**Tidy up** in the toolbar goes through what waits in Todo and Backlog and
+nobody has touched for a day or more, by epic, longest untouched first. For
+each task: **Keep** it, move it **To Backlog** or **To Todo**, or **Drop** it.
+Each of these counts as touching it, so it leaves the list. **Park epic** takes
+a whole epic off the board (see [Epics](#epics)). Click a task to open it.
+
+A **dropped** task is one nobody is going to do. It's in Done, marked
+**Dropped**, and is an ordinary task again once you move it out of there. You
+can also drop one from its card's menu or the task window. If its worktree has
+work that would be lost, you're asked first, as when you finish one.
+
+Nothing is dropped, finished or moved because of its age.
+
+### Sorting
+
+**Sort** in the toolbar puts every column in another order: newest or oldest
+first by when a task was made, or recently updated or longest untouched first.
+**Manual order** is the board's own, the one you drag cards into. While the
+board is sorted you can still drag a card to another column or epic, but not to
+a place within one. Moving a card within its column doesn't count as an update.
+
+A board starts with the newest first. **Settings > Board > Default sort** changes
+that for every board except those where you picked another order with **Sort**:
+each of these keeps its own. Pick the default there to have it follow the
+settings again.
+
 ### Keyboard
 
 The board's cards are one tab stop: Tab goes to the last card you were on
 (at first, the first card), and the next Tab leaves the cards. The columns'
-own buttons (**ⓘ**, **+**, the Done strip, a swimlane's fold) are ordinary
+own buttons (**ⓘ**, **+**, **Finish…**, the strips, a swimlane's fold) are ordinary
 tab stops.
 
 | Key | On a card |
@@ -80,10 +118,10 @@ tab stops.
 | Typing | the next card whose title starts with it |
 | Enter | open the task |
 | Shift+F10, Menu | the card's menu, which also has its **Start** and thread buttons |
-| Space | lift the card: arrows move it (through empty columns and the collapsed Done too), Space or Enter drops it, Esc puts it back |
+| Space | lift the card: arrows move it (through empty and folded columns too), Space or Enter drops it, Esc puts it back |
 
 A moved card keeps focus in its new place. If it's no longer shown (dropped
-in the collapsed Done, say), focus goes to a card next to where it was.
+in a folded column, say), focus goes to a card next to where it was.
 
 ## Tasks
 
@@ -95,6 +133,8 @@ progress column's header, to add a task. A task has:
 - a **priority**: urgent, high, medium or low,
 - a **size**: a T-shirt size from XS to XL, or unsized,
 - an optional **epic**;
+- optionally, an **ID** of its own and links to an **issue** and a
+  **pull request** ([below](#a-tasks-own-id-and-its-links));
 - optionally, **model**, **effort** and **permission** overrides
   for its thread. Anything left at **Settings default** uses Settings >
   Thread > Task thread. The model picker lists **Settings default** (with a
@@ -110,11 +150,31 @@ and the command palette also take `task 12`, `task-12` or `task12` in any
 case. They don't take `#12` (that's a PR or issue) or a bare `12`, which
 could be any number: an agent that writes one is told to write `Task 12`.
 
-A card shows its number and size (**Task 12 · M**), a priority badge, its
+### A task's own ID, and its links
+
+A task can have an **ID** of its own, which is then shown in place of
+`Task 12`: free text of up to 25 characters, such as `ENG-482` for an issue
+that came from Jira or Linear. IDs are per task, not a prefix of the board,
+so one board can mix several trackers' tasks with its own. No two tasks of a
+project have the same one (in any case), and none can be called `Task 9` but
+Task 9 itself. The number stays underneath: `Task 12` always finds the task,
+whatever it's called now.
+
+A task can also link to an **issue** and a **pull request**: any `http(s)`
+address, on any tracker or host. The ID on its card is then a link, to the
+issue, or to the pull request if there's no issue; the card's **⋯** menu opens
+either. All three are set under **ID and links** in the task window.
+
+AI Leash doesn't sync with trackers. An agent that has your tracker's MCP
+server can: ask it to bring issues in, or to keep the two in step. The board's
+tools take and return the ID and both links, so it can tell what it already
+brought in.
+
+A card shows its number, or its own ID, and size (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
 **Start** button if it hasn't been started, the elapsed time and a
-pulsing dot while its thread is working, and a thread button once it has a
-thread.
+pulsing dot while a thread of its is working, and a thread button once it has a
+thread, with their number when it has several.
 
 ### The task window
 
@@ -134,18 +194,21 @@ description; on the right, the agent settings and where its thread runs.
   the field row (size and epic can be cleared with their ×), click the
   pencil to rename it or edit its description. Setting the status to
   Done finishes the task (see [below](#finishing-a-task)).
-- **Its thread** (details only) shows whether the task has started. If not,
-  **Start** starts it straight away with the settings in the side rail.
-  Once it has a thread, you see whether it's working (with a pulsing dot
-  and how long its turn has run), **Stop** while it works, **Open thread**,
-  and its last reply.
-- The **Agent** settings can be changed until the task starts. After
-  that they show what its thread actually runs with — change those in the
-  thread itself. The model picker also offers each provider's default, and
+- **Threads** (details only) lists every thread that's linked to the task, with
+  whether it's working (a pulsing dot and how long its turn has run), idle or
+  done, **Stop** while it works and **Open thread**. While none works on the
+  task, **Start** starts a new one straight away with the settings in the side
+  rail.
+- The **Agent** settings can be changed while the task can be started. After
+  that they show what its thread actually runs with, unless it has several —
+  change those in the thread itself. The model picker also offers each provider's default, and
   effort and permission choices follow the selected provider.
   **Checkout** says "Created on start" until then, and
   afterwards names the worktree and its current branch, each with a copy
   button (the worktree's copies its full path).
+- **ID and links**: the ID, issue and pull request save as you leave each
+  field (or press Enter; Escape puts it back). A link that isn't a full web
+  address says so and isn't saved, and an ID another task has is refused.
 - **Delete task** (bottom left, or the **⋯** menu) asks first. Deleting a
   task keeps its thread, worktree and branch.
 
@@ -188,6 +251,30 @@ sub-agent only reads the board. If an agent calls a board tool its thread
 wasn't given (a name it remembers from earlier, say), the call is refused
 with a message saying which thread can do it.
 
+`list_tasks` leaves out the tasks of parked epics, saying how many there are,
+unless it's asked for that epic. It lists 50 tasks at a time (`limit`, at most
+200), open ones first and then done ones, the latest finished first. When there
+are more it says how many match and which `offset` shows the next.
+
+## A thread's tasks
+
+A thread can work on several tasks, and a task can be in several threads.
+They're all equal, whether the thread was started for the task or was there
+already and took it on. Starting a task links it to its new thread. An agent
+links others to its own thread with `link_tasks`, when it takes them on. Tasks
+that a thread only adds to the board aren't linked, or a thread used for planning
+would collect them all; none can be linked to the project thread.
+
+You can change them too: **Linked tasks…** in a thread's **⋯** menu in the nav
+panel lists the board's open tasks to tick. Hovering the thread shows which it
+has; click one to open it on the board.
+
+On the board, a card shows that one of its threads is working, and has a button
+that opens its thread. With several, the button has their number and opens the
+task, whose window lists them all: those that aren't done first, each with how
+it's doing, **Stop** and **Open thread**. A task can be started, in a new thread,
+while none that isn't done is linked to it.
+
 ## Starting a task
 
 Click the **▶ Start** button on a card that hasn't been started (or
@@ -200,15 +287,14 @@ medium, L and XL high.
 
 Starting a task:
 
-- gives it a thread of its own, listed under **Threads** with the task's
-  number and titled with the task's title — the agent's own name for the
+- gives it a thread of its own, listed under **Threads** and titled with the task's title — the agent's own name for the
   thread (an ACP `session_info_update` title) doesn't replace it;
 - in a git repository, creates a worktree on a new `task/<number>-<title>`
-  branch, off whatever the project's main checkout has checked out, and
+  branch (`task/ENG-482-<title>` for a task with an ID of its own), off whatever the project's main checkout has checked out, and
   runs the thread there — so several tasks can be worked on at once without
   touching each other or your main checkout;
 - moves it to **In progress** and sends the task — its title, priority,
-  size, epic and description, nothing else — as the thread's first
+  size, epic, links and description, nothing else — as the thread's first
   message. Where and how to work comes from the agent's standing
   guidance instead, so the two don't repeat each other: it's Task N, in
   its own worktree on its own branch (commit its work there), to keep the task's
@@ -238,7 +324,7 @@ to, so the receiver knows to reply that way.
 `send_message` takes `to`:
 
 - `"project"`: the sender's project thread.
-- A task's number (`"Task 12"`, or `"task-12"`): a started task's thread in
+- A task's ID or number (`"ENG-482"`, `"Task 12"` or `"task-12"`): a started task's thread in
   the sender's project. A bare `12` or `#12` is refused, since it could be
   any number or a PR. (A bare number that is a thread's handle, since a
   handle can be all digits, goes to that thread.)
@@ -275,7 +361,7 @@ where it is (`in project "name"`, `(no project)`), and its `to` is always
 its handle. The tool's description tells the agent to mention a thread in a
 reply as `@thread:<handle>`, plain text rather than code, which the app
 shows as a chip. A message across projects says so too: the receiver reads
-**Message from Task 3 (title) in project "name"**, and the reply address it
+**Message from the thread "title" in project "name"**, and the reply address it
 is given is the sender's handle, which works from its side.
 
 `read_thread` reads another thread's transcript. Its `thread` takes anything
@@ -340,10 +426,26 @@ for projects without git.
 
 ## Finishing a task
 
-Drag a task to **Done**, set its status to Done, or mark its thread Done when
-you're happy with it. That stops its thread if it's still working, marks the
-thread done, and removes the task's worktree. The branch is kept, so its
-commits stay reachable; merge or delete it as you usually would.
+Drag a task to **Done** or set its status to Done when you're happy with it.
+That closes the threads linked to it that have no other open task: they're
+stopped if they still work, and marked done. A worktree that was made for one
+of them is removed with it, unless another open thread works there;
+for one you picked,
+[you're asked](./threads.md#marking-a-thread-as-done). Actions, terminals and
+background commands that still run in the worktree are stopped first. The
+branch is kept, so its commits stay reachable; merge or delete it as you
+usually would. A worktree that isn't the task's own, or that another thread
+still works in, stays (see [Switch to another
+worktree](./tools.md#switch-to-another-worktree)).
+
+A thread that still works on other tasks isn't closed with the first of them:
+it goes on, with its worktree, until the last is done. An agent that sets a task
+to Done from its own thread doesn't close that thread.
+
+Marking a thread done lists its unfinished tasks, to finish those you tick with
+it: the ones in progress or in review are ticked, unless their worktree has work
+that would be lost or one of their threads has something to clean up. The others
+stay as they are.
 
 If the worktree has uncommitted changes, or commits that aren't on any
 other branch, AI Leash asks before removing it, saying how many there
@@ -351,43 +453,64 @@ are and naming the first few. Choose **Remove worktree** to go ahead, or
 **Keep it open** to deal with them first; the task then stays where it
 was.
 
+If a thread that's closed with it has something to [clean up](./threads.md#cleaning-up-after-a-thread),
+such as an extra worktree or a test table, you're asked about that first,
+whichever way you finish it. An agent that moves a task to Done isn't asked:
+it's refused, with what's in the way.
+
 ## Board settings
 
-The settings button in the top bar opens its settings. Set the agent, model,
-effort and permission the board's tasks start with when they
-don't pick their own. Anything left at **Default** uses the app's default
-agent (Settings > Agents) with the model last used on it.
+**Settings > Board** has how every board looks on this computer: its
+**Default sort** ([Sorting](#sorting)), and **Show tool names**, on unless you
+turn it off, for the names beside the icons in the board's toolbar.
+
+In a project without git the toolbar also has **Board settings**, that
+project's own: whether several of its tasks may run at the same time in the
+one folder they share.
 
 ## Epics
 
-Epics group related tasks. Click **Epics** in the top bar to add, rename,
-recolour (pick one of eight colours from the menu at the start of its
-row), archive or delete them. Deleting an epic keeps its tasks; they
-just have no epic afterwards. Archived epics can't be picked for new tasks.
+Epics group related tasks. **Epics** in the top bar lists them in three
+groups, those something happened to last first, each with how far it is
+("3 in review · 2 to do · 11 done") and when one of its tasks last changed:
+
+- **Active**: on the board.
+- **Parked**: off the board for now. **Park** an epic and its unfinished tasks
+  leave the board with it, those in Review too; **Resume** brings them back.
+- **Finished**: it has had tasks and none is open. That happens by itself, and
+  so does coming back once a task is added.
+
+Only active epics are in the epic menu, in the lanes and offered for tasks.
+**Finish 3 in review…** finishes several of an epic's tasks in Review
+(see [Columns](#columns)). A row's **⋯** menu has the rest: **Show only this
+epic**, **New task**, rename, recolour (one of eight colours) and delete.
+Deleting an epic keeps its tasks; they just have no epic afterwards.
 
 Use the epic menu in the top bar to show one epic's tasks, or only tasks
 with no epic. **Group by epic** (the toggle next to it) splits the board
-into one lane per epic, with **No epic** last, under one shared row of
-column headers that stays pinned while you scroll down. Each lane starts
+into one lane per epic, with **No epic** last. While the board is
+[sorted](#sorting) the lanes are too: the epic whose task comes first is on
+top, so with **Recently updated** that's the one last worked on. The lanes
+share one row of column headers that stays pinned while you scroll down. Each lane starts
 with a header row across the whole board, set off from the lane above by
-a divider: the epic's name (in its colour) and how many tasks it has.
+a divider: the epic's name (in its colour) and how far it is.
 The name stays pinned on the left while you scroll the board sideways.
 Click the chevron next to it to collapse or expand that lane; this is
 remembered per epic. Cards in a lane don't repeat the epic's name.
 Dragging a card into another epic's lane moves it to that epic.
-With Done collapsed, the header row's Done cell is the strip and each
-lane's Done cell is a narrow empty track (still a drop target: it
-finishes the card and moves it to that lane's epic). A lane with no
-cards to show (after the epic filter; collapsed Done shows none) is
+With a column folded, its header cell is the strip and each lane's cell of
+it is a narrow empty track (still a drop target: the card goes to the column
+and to that lane's epic). A lane with no
+cards to show (after the epic filter; a folded column shows none) is
 hidden; a Done cell that only offers **Load older** doesn't count. If
 that hides every lane, the board shows its plain columns instead.
 
-The epic filter, Group by epic and whether Done is expanded are
+The epic filter, Group by epic, the sort and whether Backlog and Done are open are
 remembered per project
 (`useBoardViewPrefs`, under the `boardViewPrefs` localStorage key), so
 each board comes back as you left it after switching boards or
-restarting. If the remembered epic has since been deleted or archived,
-the filter falls back to All epics. **Load older** is kept per project
+restarting. Once the epic you filtered by is finished,
+parked or deleted, the filter falls back to All epics. **Load older** is kept per project
 only for the session; a restart loads recent done tasks again.
 
 ## How it's built
@@ -399,8 +522,13 @@ data and callbacks. The desktop's container is
 (`useBoardViewPrefs`, `useCollapsedLanes`), says which threads are working
 (`useWorkingThreads`), makes the moves, takes a dragged card's thread to
 the composers (`threadDrag`) and opens the dialogs, which are still in that
-folder. Column order, labels and where a moved card lands (`placeTask`) are
-`@ai-leash/core/board`.
+folder. The phone's is `BoardScreen` in `packages/ui/src/mobile/`, one column at a
+time, with the same cards, epic filter and lanes. Both apps follow the topic `board`
+and change it with the `board.*` methods of the host API, and move a card with
+`moveTask` (`@ai-leash/client/board`). Who would work on a task is the host's to say
+(the topic `composer`, asked for a task). Column order, labels, the sorts (`sortTasks`) and where a moved card lands (`placeTask`) are
+`@ai-leash/core/board`. Sorted, a column is one drop target as a whole
+(`createKeyboardDrag` in `boardDrag.ts`).
 
 The board is the Astryx `kanban-board` template (`BoardView.tsx`)
 without its header row: the template's toolbar is merged into the
@@ -408,12 +536,12 @@ window's top band, so the board has one bar of chrome, not two.
 The board's toolbar is the template's own header: a `LayoutHeader`
 (divider, padding 4) holding a `Toolbar` ("Board actions"), with the
 count `Badge` and a `secondary` sm epic `Selector` as its start content,
-and a sm `ToggleButton` for Group by epic, ghost sm Epics and board
-settings `IconButton`s and the `primary` sm New task as its end. How much
+and a sm `ToggleButton` for Group by epic, the `SortMenu`, ghost sm Tidy up (`TidyUpDialog`), Epics and Board
+settings `Button`s (all icon-only without `boardToolNames`) and the `primary` sm New task as its end. How much
 fits follows the board's own width: `useBoardFit` (`boardFit.ts`)
 watches the board's `Layout` with a `ResizeObserver` and `fitForWidth`
-picks `wide` (≥560px, everything), `narrow` (≥440px: the three tools
-become one `MoreMenu`, Group by epic a ✓ item) or `tight` (New task an
+picks `wide` (everything, from what `wideMinFor` says: more with the tools' names than with icons alone), `narrow` (≥440px: the tools
+become one `MoreMenu`, Group by epic a ✓ item and Sort a submenu) or `tight` (New task an
 icon-only `IconButton`, the filter narrower). Measuring the board rather
 than the toolbar's free space means compacting the controls never
 changes the width it's judged by, so it can't flip back and forth; a
@@ -425,25 +553,44 @@ the side panel's edge doesn't share its colour). Each is at
 least `COLUMN_MIN_WIDTH` (300px) and grows to share spare width; the
 swimlane grid uses the same `minmax(300px, 1fr)` tracks, with a
 `min-width` of the columns plus gaps so it scrolls rather than
-squeezing them. Collapsed, Done is `DoneStrip`: a muted `Card`
+squeezing them. Folded, a column is a `ColumnStrip`: a muted `Card`
 `spacing-12` wide holding one ghost `Button` (`aria-expanded`, count
 over a `writing-mode: vertical-rl` label) that's also a dnd-kit
 droppable; in the swimlane grid its track is `spacing-12` too, counted
-in the grid's `min-width`. Expanded or not is the per-project `showDone`
-pref (the stored name predates the column; it means "Done column
-expanded"). Cards (`TaskCard.tsx`) are `Card`s with a priority
+in the grid's `min-width`. Open or not is the per-project `showBacklog`
+and `showDone` prefs. Cards (`TaskCard.tsx`) are `Card`s with a priority
 `Badge`, a `Heading` title, an epic `Token` (`TaskMeta.tsx` maps the
 epic's stored hex colour onto a Token colour) and the `RowFrame` ⋯ menu. Swimlanes
 are one CSS grid with one column per status. Its first row, the column
 headers, is `position: sticky; top: 0`. Each lane is then a header row
 spanning every column (`grid-column: 1 / -1`: a `Divider` and the epic
-`Token`, count and collapse button), followed by that lane's muted cells,
+`Token`, progress and collapse button), followed by that lane's muted cells,
 one per column. The header's content is `position: sticky; left:
 spacing-4` inside the scroller, so the epic name stays in view while the
 columns scroll past. The scroller itself has no padding, so the sticky
 header row pins flush to its top edge and carries the gutter inside it.
 Collapsed lanes are stored in `LS_KEYS.boardCollapsedLanes` as
 `projectRoot` + lane key (the epic id, or `none`).
+
+The board and the counts in the nav panel's cards and the command palette
+come from the host ([one host API](../plans/unified-host-api.md)), in
+`crates/core/src/board/mod.rs`. The topic `board` has a project's tasks in
+their columns' order, its epics and its settings, and tells all of it again
+when any of it changes, by whoever: the window, an agent or another client.
+Which tasks a thread works on is the table `thread_tasks`
+(`db/thread_tasks.rs`), told with the thread as `linkedTasks` and changed with
+`threads.link_tasks`; a board task has them as `threads`
+(`db::threads_on_board`). `tasks.thread_id` only says which thread was made for
+the task, for its worktree and its agent's instructions.
+`board.finish_tasks` finishes several tasks at once, leaving those that would
+lose work or leave something to clean up unless they're in
+`confirmedTaskIds`; `board.check_finish` says beforehand which those are, and
+`lifecycle::Unfinished` is what's checked for one.
+The topic `boards` has every project's counts. In the window,
+`data/board.ts` keeps both in the query cache. A board leaves out its tasks'
+descriptions and picked agents, which can be long: `board.task` has them, and
+the task window asks for that task again whenever its board changes. A dropped
+card is in its new place at once, and goes back if the host refuses.
 
 Drag and drop is still dnd-kit (`PointerSensor` with a 6px threshold, so
 a click still opens the card; `closestCorners`; one `SortableContext`
@@ -489,13 +636,10 @@ started — built from the Astryx `DialogFormDialog` block with the
 rail with a divider, and `LayoutFooter`. The field row is label-less
 `Selector`s (status with its column's `StatusDot`, the priority `Badge`,
 size, the epic `Token`). `NewTaskDialog.tsx` is the empty, editable
-state; `TaskDetailsDialog.tsx` the other two, saving each change with
-`update_task`. Each view takes data and callbacks; the file of the same
-name in the desktop app's `features/board/` is the container that calls
-the backend. Its "Its thread" card reads the thread's live state from
-`useGenerating`, stops it with `cancel_prompt`, and shows the last
-assistant message from `load_thread_history` (its own
-`qk.taskLastReply` query, refetched when a turn ends).
+state; `TaskDetailsDialog.tsx` the other two, saving each change as it's
+made. Each view takes data and callbacks; the file of the same
+name in the desktop app's `features/board/` is the container that asks
+the host. Its threads' live state is from their rows (`useThreadRows`).
 
 `AgentFields.tsx` renders start-time agent pickers (`StartAgentFields`) as
 a `MetadataList` of label-less ghost `Selector`s. In the task window
@@ -511,10 +655,11 @@ in a shared checkout. The finish confirm (`FinishTaskDialog`, driven by
 `useFinishTask.tsx`) and the
 delete confirm are `AlertDialog`s.
 
-The Epics dialog's list is one tab stop (`useRowList` + `RowFrame`): Enter
+The Epics dialog's list is a tree with one tab stop (`useRowList` + `RowFrame`), ← →
+fold its groups (which epic is in which: `epicState`, `@ai-leash/core/board`). Enter
 on a row edits its title (Enter saves, Escape puts it back), and Shift+F10
-opens its menu, which has Rename, Colour, Archive and Delete epic. The
-colour picker and the buttons on the row are for the mouse.
+opens its menu, which has all it can do. The
+buttons on the row are for the mouse.
 
 The task window, start dialog, board settings and epics dialog close on
 a backdrop click through `useDiscardGuard` (`@ai-leash/ui/primitives`), which asks
@@ -528,8 +673,10 @@ open (`isEdited`, which ignores key order and unset values). See
 ## In the nav panel
 
 Each project's **Board** entry shows a spinner while the project thread is
-working (task counts are on the board itself, not in the nav panel). Threads started for a task appear in the same project group,
-titled with the task's title (hover one for its number, or open its card). Use the filter button beside **Projects** to choose how
+working (task counts are on the board itself, not in the nav panel). Threads that work on a task appear in the same project group
+(hover one for its tasks). A thread is called
+by its title alone everywhere; a search for `Task 12` or a task's own ID
+still finds the threads that work on it. Use the filter button beside **Projects** to choose how
 they're listed:
 
 - **Mixed in**: task threads are mixed in with the rest, most recent first.

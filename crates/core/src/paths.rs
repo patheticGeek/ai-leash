@@ -28,8 +28,7 @@ impl AppPaths {
         }
     }
 
-    /// Everything under `config_dir` instead.
-    #[cfg(test)]
+    /// Everything under `config_dir` instead, for a test (the app's, too).
     pub fn at(config_dir: &Path) -> Self {
         AppPaths {
             config_dir: config_dir.to_path_buf(),

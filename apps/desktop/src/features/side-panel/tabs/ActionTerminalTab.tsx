@@ -1,59 +1,42 @@
-import type { ActionSummary } from "@ai-leash/core/types";
 import { TerminalBox } from "@ai-leash/ui/panels";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import "@xterm/xterm/css/xterm.css";
 import { attachActionTerminal } from "../../../lib/actionTerminals";
-import { useActiveCheckoutPath } from "../../../lib/useActiveCheckoutPath";
 import { useActions } from "../../actions/useActions";
 
-// Shows an Action's current or most recent run rather than spawning one —
+// Shows an Action's current or most recent run rather than starting one —
 // unlike TerminalPanel, the process (if any) was started from the Actions
-// tab or by an agent's run_action. Follows the action's `runId`: a new run
-// (a fresh Run after a Stop) resets the terminal and attaches to it, and a
-// finished run still shows its output (see `attachRunOutput` for how the
-// snapshot and live chunks are stitched together without gaps or repeats).
-// Typing and resizing only reach the process while it's running. The xterm
-// itself outlives this component — see `lib/actionTerminals.ts`.
-
+// tab or by an agent's run_action. A new run resets the terminal and attaches
+// to it, and a finished one still shows its output. The xterm itself outlives
+// this component — see `lib/actionTerminals.ts`.
 export default function ActionTerminalTab({ actionId }: { actionId: string }) {
-  // Actions/their run status are scoped to a checkout path (see
-  // `actions.rs`'s `run_key` doc comment), not a thread id — this tab only
-  // ever exists as part of the focused thread's own panel tabs, so
-  // its resolved checkout is always the right one to ask.
-  const checkoutPath = useActiveCheckoutPath();
   const containerRef = useRef<HTMLDivElement>(null);
-  const syncRef = useRef<((actions: ActionSummary[]) => void) | null>(null);
-  const actionsRef = useRef<ActionSummary[]>([]);
-
-  // The same event-fed `qk.actions(checkoutPath)` cache entry every other
-  // Actions view reads — a run starting (new `runId`) or ending re-renders
-  // this and re-runs `sync` below.
-  const { actions: actionsData } = useActions();
-  // A layout effect, so it's current before the passive effects below read it.
-  useLayoutEffect(() => {
-    actionsRef.current = actionsData;
-  });
+  // This tab only ever exists as part of the focused thread's own panel tabs,
+  // so its checkout is always the right one to ask.
+  const { actions, checkout } = useActions();
+  const checkoutPath = checkout?.path;
+  const run = actions.find((action) => action.id === actionId)?.run;
+  const terminalId = run?.terminalId ?? null;
+  const showRef = useRef<((terminalId: string | null) => void) | null>(null);
 
   useEffect(() => {
     if (!containerRef.current || !checkoutPath) return;
-    const { sync, detach } = attachActionTerminal(
+    const { show, detach } = attachActionTerminal(
       checkoutPath,
       actionId,
       containerRef.current,
-      actionsRef.current,
     );
-    syncRef.current = sync;
+    showRef.current = show;
     return () => {
-      syncRef.current = null;
+      showRef.current = null;
       detach();
     };
   }, [actionId, checkoutPath]);
 
-  // Re-derive attach/detach whenever the shared actions list changes (a
-  // `run://status` event patched it).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another terminal is told which run it shows, too.
   useEffect(() => {
-    syncRef.current?.(actionsData);
-  }, [actionsData]);
+    showRef.current?.(terminalId);
+  }, [terminalId, actionId, checkoutPath]);
 
   return <TerminalBox ref={containerRef} />;
 }

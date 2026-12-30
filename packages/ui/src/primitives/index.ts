@@ -44,6 +44,7 @@ export {
   LinkBaseContext,
   MentionBadgeContext,
   RunCommandContext,
+  TabMentionBadgeContext,
   ThreadMentionBadgeContext,
   ThreadMentionTokenContext,
 } from "./markdownContexts";

@@ -1,18 +1,21 @@
 // The project's board, with the visitor's own moves on top of the scene's.
 
-import { placeTask } from "@ai-leash/core/board";
+import { type BoardColumn, placeTask } from "@ai-leash/core/board";
 import type { DemoStep } from "@ai-leash/core/demo";
-import type { Board, TaskStatus } from "@ai-leash/core/types";
+import { isTurnRunning } from "@ai-leash/core/transcript";
+import type { Board } from "@ai-leash/core/types";
 import { BoardView, type BoardViewPrefs } from "@ai-leash/ui/board";
 import { useState } from "react";
 import { boardOf, startsTask, turnStartedAt } from "./sceneData";
 import type { BoardMove, Demo } from "./useDemo";
 
-// Done is open, not a strip: with it the board is long enough to scroll until
+// Backlog and Done are open, not strips: with them the board is long enough to scroll until
 // "In progress" is the first column in view, beside Review.
 const PREFS: BoardViewPrefs = {
   epicFilter: "all",
   groupByEpic: false,
+  sort: "manual",
+  showBacklog: true,
   showDone: true,
   includeOlderDone: false,
 };
@@ -22,7 +25,7 @@ const PREFS: BoardViewPrefs = {
 const SCROLL_LEAD = 1500;
 
 // The column a step takes a card to.
-function columnOf(step: DemoStep): TaskStatus | null {
+function columnOf(step: DemoStep): BoardColumn | null {
   if (step.kind !== "user") return null;
   if (step.action.type === "start_task") return "in_progress";
   return step.action.type === "move_card" ? step.action.to : null;
@@ -32,7 +35,9 @@ function withMoves(board: Board, moves: readonly BoardMove[]): Board {
   let { tasks } = board;
   for (const { taskId, status, beforeId, epicId } of moves) {
     tasks = placeTask(tasks, taskId, status, beforeId).map((t) =>
-      t.id === taskId && epicId !== undefined ? { ...t, epicId } : t,
+      t.id === taskId && epicId !== undefined
+        ? { ...t, epicId: epicId ?? undefined }
+        : t,
     );
   }
   return { ...board, tasks };
@@ -46,7 +51,7 @@ export function BoardPane({ demo }: { demo: Demo }) {
   );
   const working: Record<string, number | null> = {};
   for (const [id, thread] of Object.entries(shown.threads)) {
-    if (thread.running) working[id] = turnStartedAt(thread);
+    if (isTurnRunning(thread.state)) working[id] = turnStartedAt(thread);
   }
   // The columns don't all fit beside the side panel. The board opens at its
   // start, and scrolls whenever a card is about to go somewhere out of view.

@@ -1,19 +1,19 @@
 import type { TodoList } from "@ai-leash/core/transcript";
 import type {
-  AcpCommandInfo,
   GitBranch,
   GitWorktree,
   QueuedMessage,
+  SlashCommand,
 } from "@ai-leash/core/types";
 import type { ComposerToolbarProps } from "./ComposerToolbar";
-import type { MentionOption } from "./MentionMenu";
+import type { MentionOption } from "./mentionOption";
 import { PERMISSION_LEVEL_OPTIONS } from "./permissionModes";
 
 // What the stories of this folder show.
 
-export const commands: AcpCommandInfo[] = [
-  { name: "clear", description: "Start over", hint: null },
-  { name: "compact", description: "Summarize the thread", hint: null },
+export const commands: SlashCommand[] = [
+  { name: "clear", description: "Start over" },
+  { name: "compact", description: "Summarize the thread" },
   { name: "review", description: "Review the diff", hint: "[path]" },
 ];
 
@@ -23,7 +23,7 @@ export const mentions: MentionOption[] = [
   {
     kind: "thread",
     id: "t1",
-    label: "Task 12 · Fix the login redirect",
+    label: "Fix the login redirect",
     isSide: false,
   },
   {
@@ -32,39 +32,36 @@ export const mentions: MentionOption[] = [
     label: "Why does the redirect loop?",
     isSide: true,
   },
+  {
+    kind: "terminal",
+    id: "terminal:5f3a9c12-0000",
+    label: "pnpm dev",
+    source: "shell",
+  },
+  { kind: "terminal", id: "8c1d4e77-0000", label: "Test", source: "action" },
+  { kind: "browser", id: "browser:b07e2a41-0000", label: "Sign in · Acme" },
 ];
 
 export const todo: TodoList = {
   planId: "todos",
-  entries: [
-    { content: "Read the permission code", status: "completed" },
-    { content: "Add the plan permission kind", status: "completed" },
+  items: [
+    { text: "Read the permission code", status: "completed" },
+    { text: "Add the plan permission kind", status: "completed" },
     {
-      content:
-        "Keep each thread's plans in its stream state, rebuilt from the saved transcript on reload",
+      text: "Keep each thread's plans in its stream state, rebuilt from the saved transcript on reload",
       status: "in_progress",
     },
-    { content: "Pin the to-do list above the composer", status: "pending" },
-    { content: "Drop the old popup path", status: "cancelled" },
+    { text: "Pin the to-do list above the composer", status: "pending" },
+    { text: "Drop the old popup path", status: "cancelled" },
   ],
 };
 
 function queuedMessage(
   id: number,
   text: string,
-  error: string | null = null,
+  error?: string,
 ): QueuedMessage {
-  return {
-    id,
-    text,
-    error,
-    threadId: "story",
-    attachments: [],
-    backendId: "claude",
-    model: "sonnet",
-    effort: null,
-    agentMode: null,
-  };
+  return { id, text, error };
 }
 
 export const queued: QueuedMessage[] = [
@@ -118,12 +115,12 @@ export const toolbar: ComposerToolbarProps = {
 
 export const branches: GitBranch[] = [
   { name: "main", isCurrent: true },
-  { name: "fix/login", isCurrent: false },
-  { name: "ui/composer", isCurrent: false },
+  { name: "fix/login" },
+  { name: "ui/composer" },
 ];
 
 export const worktrees: GitWorktree[] = [
   { path: "/repo", branch: "main", isPrimary: true },
-  { path: "/repo.worktrees/fix-login", branch: "fix/login", isPrimary: false },
-  { path: "/repo.worktrees/spike", branch: "spike", isPrimary: false },
+  { path: "/repo.worktrees/fix-login", branch: "fix/login" },
+  { path: "/repo.worktrees/spike", branch: "spike" },
 ];

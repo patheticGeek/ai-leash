@@ -15,6 +15,7 @@ import { BoardPane } from "./BoardPane";
 import { NavPane } from "./NavPane";
 import { paneAt, useIsNarrow } from "./narrow";
 import { Palette } from "./Palette";
+import { Phone } from "./Phone";
 import { ACTIONS } from "./project";
 import { SidePane } from "./SidePane";
 import { subAgentsAt, threadName } from "./sceneData";
@@ -126,6 +127,7 @@ export function Workspace({
       }
       sidePanel={!isNarrow && sidePane}
     >
+      <Phone demo={demo} isNarrow={isNarrow} />
       <Palette
         demo={demo}
         isFramed={isFramed}

@@ -1,15 +1,16 @@
-import { resolveAgent } from "@ai-leash/core/board";
 import { folderName, taskLabel } from "@ai-leash/core/text";
-import type { Epic, NewTask, TaskStatus } from "@ai-leash/core/types";
+import type { BoardEpic, NewTask, TaskStatus } from "@ai-leash/core/types";
 import { NewTaskDialog as NewTaskDialogView } from "@ai-leash/ui/board";
-import { api } from "../../lib/tauriApi";
+import { useRef } from "react";
+import { startTask } from "../../data/board";
+import { host } from "../../lib/host";
 import { TaskAgentFields } from "./AgentFields";
-import { startTaskWith } from "./startTaskWith";
 
 // Creates a task, and starts it with "Start it right away".
 export default function NewTaskDialog({
   open,
   onOpenChange,
+  projectId,
   projectRoot,
   epics,
   status,
@@ -19,8 +20,10 @@ export default function NewTaskDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  // Undefined until the window has the project.
+  projectId: string | undefined;
   projectRoot: string;
-  epics: Epic[];
+  epics: BoardEpic[];
   status?: TaskStatus;
   epicId?: string | null;
   sharedCheckout: boolean;
@@ -28,12 +31,26 @@ export default function NewTaskDialog({
   // closes anyway (a retry would create it twice) and reports it here.
   onStartFailed: (message: string) => void;
 }) {
+  // What was asked for last, until it was made: asked again unchanged, as after
+  // an error, it's the same task.
+  const asked = useRef<{ taskId: string; what: string } | null>(null);
+
   async function create(fields: NewTask, startNow: boolean) {
-    const task = await api.createTask(projectRoot, fields);
+    if (projectId === undefined) return;
+    const params = { projectId, ...fields };
+    const what = JSON.stringify(params);
+    if (asked.current?.what !== what) {
+      asked.current = { taskId: crypto.randomUUID(), what };
+    }
+    const { task } = await host.request("board.create_task", {
+      taskId: asked.current.taskId,
+      ...params,
+    });
+    asked.current = null;
     onOpenChange(false);
     if (startNow) {
-      startTaskWith(task, resolveAgent(task.agent)).catch((err) =>
-        onStartFailed(`${taskLabel(task.number)} was created: ${err}`),
+      startTask(task.id).catch((err) =>
+        onStartFailed(`${taskLabel(task)} was created: ${err}`),
       );
     }
   }
@@ -48,8 +65,8 @@ export default function NewTaskDialog({
       epicId={epicId}
       sharedCheckout={sharedCheckout}
       onCreate={create}
-      renderAgentFields={(agent, onChange) => (
-        <TaskAgentFields value={agent} onChange={onChange} />
+      renderAgentFields={(pick, onChange) => (
+        <TaskAgentFields value={pick} onChange={onChange} />
       )}
     />
   );

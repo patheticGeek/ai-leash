@@ -24,7 +24,7 @@ const MAX_LABEL_CHARS = 80;
 // names.
 function labelOf({
   text,
-  attachments,
+  attachments = [],
 }: Pick<QueuedMessage, "text" | "attachments">): string {
   return text.trim()
     ? shortLabel(text)
@@ -40,10 +40,10 @@ function shortLabel(text: string): string {
 }
 
 // The composer's drawer: one `Token` per message waiting in the
-// thread's queue (`thread/queue.rs`), which the backend sends one per
-// turn — first token goes out next. Each has Send now (a ghost icon tool,
-// like the other row tools) and × to remove it. One whose send failed went
-// back to the head: its icon turns to an alert and its tooltip says why.
+// thread's queue (`thread/queue.rs`), which the backend sends when the turn
+// ends — from the first token on, what's for the same pick as one message. Each
+// has Send now (a ghost icon tool, like the other row tools) and × to remove
+// it. One whose send failed went back to the head: its icon turns to an alert and its tooltip says why.
 // Like Astryx's own drawer (and the Attachments and Review comments ones
 // beside it) it starts open and collapses to an "N Queued messages" summary
 // through its `count`; it unmounts once the queue is empty, so the next
@@ -53,17 +53,23 @@ export default function QueuedDrawer({
   messages,
   onCancel,
   onSendNow,
+  onOpen,
   onFocusLost,
 }: {
   messages: readonly QueuedMessage[];
   onCancel: (id: number) => void;
   onSendNow: (id: number) => void;
+  // A click or Enter on a message, for more to do with it than its buttons: the
+  // phone, which has no menu or tooltip on a chip. Else Enter opens its menu.
+  onOpen?: (id: number) => void;
   // The last message went with focus on it.
   onFocusLost?: () => void;
 }) {
+  const attached = ({ attachments }: QueuedMessage) => attachments?.length ?? 0;
   const rows: ChipRow[] = messages.map((message) => ({
     id: String(message.id),
     label: labelOf(message),
+    onActivate: onOpen && (() => onOpen(message.id)),
     actions: [
       {
         id: "send",
@@ -86,19 +92,29 @@ export default function QueuedDrawer({
           <Text maxLines={8}>
             {message.error && `Not sent: ${message.error}\n\n`}
             {message.text}
-            {message.attachments.length > 0 &&
-              `${message.text ? "\n" : ""}+ ${message.attachments.length} attached`}
+            {attached(message) > 0 &&
+              `${message.text ? "\n" : ""}+ ${attached(message)} attached`}
           </Text>
         }
         delay={600}
       >
-        <ChipOption {...option}>
+        <ChipOption
+          {...option}
+          onClick={
+            onOpen &&
+            ((e) => {
+              // Not on the chip's own buttons.
+              if ((e.target as Element).closest("button")) return;
+              onOpen(message.id);
+            })
+          }
+        >
           <Token
             label={labelOf(message)}
             icon={
               message.error ? (
                 <CircleAlert size={14} />
-              ) : message.attachments.length > 0 ? (
+              ) : attached(message) > 0 ? (
                 <Paperclip size={14} />
               ) : (
                 <ListOrdered size={14} />

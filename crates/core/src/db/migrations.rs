@@ -42,6 +42,21 @@ const MIGRATIONS: &[Migration] = &[
     v23_thread_turns,
     v24_turn_model_details,
     v25_paired_phones,
+    v26_project_list,
+    v27_thread_items,
+    v28_queued_client_id,
+    v29_review_comments,
+    v30_drafts,
+    v31_draft_worktrees,
+    v32_phone_access,
+    v33_renamed_threads,
+    v34_forget_pairings,
+    v35_joined_client_ids,
+    v36_shared_terminals,
+    v37_task_links,
+    v38_needs_cleanup,
+    v39_borrowed_worktrees,
+    v40_own_worktrees,
 ];
 
 /// The version `v21_thread_names` leaves a database at: from here on the
@@ -595,6 +610,142 @@ fn v25_paired_phones(conn: &Connection) {
         .expect("failed to create paired_phones");
 }
 
+/// The projects the user added, in their order (`db::add_projects`). Before,
+/// the window kept that list itself; it hands it over once
+/// (`data/projects.ts`). Guarded, so it stays safe to renumber.
+fn v26_project_list(conn: &Connection) {
+    add_column_if_missing(conn, "projects", "list_position", "INTEGER");
+}
+
+/// What a thread's items need saved (`thread::transcript`): the call a result
+/// answers, what its sender calls a message (`db::Beside`), and the call that
+/// started a sub-agent. Guarded, so it stays safe to renumber.
+fn v27_thread_items(conn: &Connection) {
+    add_column_if_missing(conn, "messages", "client_id", "TEXT");
+    add_column_if_missing(conn, "messages", "answers_message_id", "INTEGER");
+    add_column_if_missing(conn, "messages", "answers_part", "INTEGER");
+    add_column_if_missing(conn, "threads", "started_by_message_id", "INTEGER");
+    add_column_if_missing(conn, "threads", "started_by_part", "INTEGER");
+}
+
+/// A queued message keeps the id its client gave it, so that one that's sent
+/// twice, as an answer can get lost, is still one.
+fn v28_queued_client_id(conn: &Connection) {
+    add_column_if_missing(conn, "queued_messages", "client_id", "TEXT");
+}
+
+/// The comments of a review, which the window kept itself before.
+fn v29_review_comments(conn: &Connection) {
+    conn.execute_batch(super::review_comments::SCHEMA)
+        .expect("failed to add review comments");
+}
+
+/// What's in the message boxes, which the window kept itself before.
+fn v30_drafts(conn: &Connection) {
+    conn.execute_batch(super::drafts::SCHEMA)
+        .expect("failed to add drafts");
+}
+
+/// The worktree a new thread's draft is to have.
+fn v31_draft_worktrees(conn: &Connection) {
+    add_column_if_missing(conn, "drafts", "new_worktree", "TEXT");
+}
+
+/// What the user lets each phone do (`paired_phones.rs`): those already
+/// paired go on as they were.
+fn v32_phone_access(conn: &Connection) {
+    let (name, kind) = super::paired_phones::ACCESS_COLUMN;
+    add_column_if_missing(conn, "paired_phones", name, kind);
+}
+
+/// The user named the thread (`db::rename_thread`): its agent no longer does.
+fn v33_renamed_threads(conn: &Connection) {
+    if has_table(conn, "threads") {
+        add_column_if_missing(conn, "threads", "is_renamed", "INTEGER NOT NULL DEFAULT 0");
+    }
+}
+
+/// Every phone paired until now said its token unencrypted, for anyone on the
+/// network to read. So none of them counts, and each asks again.
+fn v34_forget_pairings(conn: &Connection) {
+    conn.execute("DELETE FROM paired_phones", [])
+        .expect("failed to forget the paired phones");
+}
+
+/// Queued messages that go as one keep all their clients' ids
+/// (`db::Beside`).
+fn v35_joined_client_ids(conn: &Connection) {
+    add_column_if_missing(conn, "messages", "joined_client_ids", "TEXT");
+}
+
+/// What every device is told of a shell (`db::terminals`).
+fn v36_shared_terminals(conn: &Connection) {
+    if has_table(conn, "terminals") {
+        for (name, kind) in super::terminals::SHARED_COLUMNS {
+            add_column_if_missing(conn, "terminals", name, kind);
+        }
+    }
+}
+
+/// Whether a thread only works in its worktree, which isn't its own to remove
+/// (`thread::worktree`).
+fn v39_borrowed_worktrees(conn: &Connection) {
+    if has_table(conn, "threads") {
+        let column = "INTEGER NOT NULL DEFAULT 0";
+        add_column_if_missing(conn, "threads", "borrows_worktree", column);
+    }
+}
+
+/// A thread without a task takes its worktree along too once it's done. Whether
+/// that was made for it wasn't kept so far, so it counts as one that was there
+/// before: the user is asked.
+fn v40_own_worktrees(conn: &Connection) {
+    if has_table(conn, "threads") && has_table(conn, "tasks") {
+        conn.execute(
+            "UPDATE threads SET borrows_worktree = 1
+             WHERE worktree_path IS NOT NULL
+             AND id NOT IN (SELECT thread_id FROM tasks WHERE thread_id IS NOT NULL)",
+            [],
+        )
+        .expect("failed to keep the threads' worktrees");
+    }
+}
+
+/// Whether a thread left something to clean up (`thread::cleanup`).
+fn v38_needs_cleanup(conn: &Connection) {
+    if has_table(conn, "threads") {
+        let column = "INTEGER NOT NULL DEFAULT 0";
+        add_column_if_missing(conn, "threads", "needs_cleanup", column);
+    }
+}
+
+/// What a task is called and linked to elsewhere, whether it was dropped, and
+/// the tasks that a thread works on (`db::thread_tasks`): so far one at most,
+/// the one it was started for.
+fn v37_task_links(conn: &Connection) {
+    if !has_table(conn, "tasks") {
+        return;
+    }
+    add_column_if_missing(conn, "tasks", "label", "TEXT");
+    add_column_if_missing(conn, "tasks", "issue_url", "TEXT");
+    add_column_if_missing(conn, "tasks", "pull_request_url", "TEXT");
+    add_column_if_missing(conn, "tasks", "dropped", "INTEGER NOT NULL DEFAULT 0");
+    conn.execute_batch(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_label
+             ON tasks(project_id, label COLLATE NOCASE) WHERE label IS NOT NULL;
+         CREATE TABLE IF NOT EXISTS thread_tasks (
+             thread_id TEXT NOT NULL,
+             task_id TEXT NOT NULL,
+             position INTEGER NOT NULL,
+             PRIMARY KEY (thread_id, task_id)
+         );
+         CREATE INDEX IF NOT EXISTS idx_thread_tasks_task ON thread_tasks(task_id);
+         INSERT OR IGNORE INTO thread_tasks (thread_id, task_id, position)
+             SELECT thread_id, id, 0 FROM tasks WHERE thread_id IS NOT NULL;",
+    )
+    .expect("failed to link tasks and threads");
+}
+
 /// The thread rename: the chat unit is a *thread* everywhere now (see
 /// `docs/features/threads.md`), so the schema says so too. `conversations`
 /// becomes `threads`; every `conversation_id` (and `owner_`/`from_`
@@ -1047,6 +1198,87 @@ mod tests {
         // Already there (a renumbered migration running again): no error.
         v20_sub_agent_runtime(&conn);
         assert!(has_column(&conn, "conversations", "sub_agent_runtime"));
+    }
+
+    #[test]
+    fn v32_leaves_paired_phones_with_the_access_they_had() {
+        let conn = Connection::open_in_memory().unwrap();
+        v25_paired_phones(&conn);
+        conn.execute_batch(
+            "INSERT INTO paired_phones (id, name, token_hash, paired_at, last_seen_at)
+                 VALUES ('p1', 'Pixel', 'hash', 1, 2);",
+        )
+        .unwrap();
+        v32_phone_access(&conn);
+        // Already there (a renumbered migration running again): no error.
+        v32_phone_access(&conn);
+        let phone: (String, i64) = conn
+            .query_row(
+                "SELECT access, last_seen_at FROM paired_phones WHERE id = 'p1'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(phone, ("read".into(), 2));
+    }
+
+    #[test]
+    fn v40_only_leaves_the_worktrees_made_for_a_task() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE tasks (id TEXT, thread_id TEXT);
+             INSERT INTO tasks VALUES ('a', 'task'), ('b', NULL);
+             CREATE TABLE threads (id TEXT, worktree_path TEXT,
+                 borrows_worktree INTEGER NOT NULL DEFAULT 0);
+             INSERT INTO threads (id, worktree_path) VALUES
+                 ('task', '/wt/a'), ('plain', '/wt/b'), ('main', NULL);",
+        )
+        .unwrap();
+        v40_own_worktrees(&conn);
+        let borrows: String = conn
+            .query_row(
+                "SELECT group_concat(id) FROM threads WHERE borrows_worktree = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(borrows, "plain");
+    }
+
+    #[test]
+    fn v37_links_each_thread_to_the_task_it_was_started_for() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE tasks (id TEXT PRIMARY KEY, project_id TEXT, thread_id TEXT);
+             INSERT INTO tasks VALUES ('a', 'p', 't1'), ('b', 'p', NULL);",
+        )
+        .unwrap();
+        v37_task_links(&conn);
+        v37_task_links(&conn);
+        let links: (String, String, i64) = conn
+            .query_row(
+                "SELECT min(thread_id), min(task_id), count(*) FROM thread_tasks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(links, ("t1".into(), "a".into(), 1));
+    }
+
+    #[test]
+    fn v34_forgets_every_pairing() {
+        let conn = Connection::open_in_memory().unwrap();
+        v25_paired_phones(&conn);
+        conn.execute_batch(
+            "INSERT INTO paired_phones (id, name, token_hash, paired_at, last_seen_at)
+                 VALUES ('p1', 'Pixel', 'hash', 1, 2);",
+        )
+        .unwrap();
+        v34_forget_pairings(&conn);
+        let phones: i64 = conn
+            .query_row("SELECT count(*) FROM paired_phones", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(phones, 0);
     }
 
     #[test]

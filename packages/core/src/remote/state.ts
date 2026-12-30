@@ -1,11 +1,13 @@
+import type { HostMethods, HostTopics } from "../types/index.ts";
 import type {
   HostMessage,
+  RemoteAccess,
   RemoteProject,
   RemotePrompt,
   RemoteThread,
 } from "./messages.ts";
 import {
-  readCharacter,
+  readAccess,
   readProject,
   readPrompts,
   readRemoteState,
@@ -19,16 +21,32 @@ export interface RemoteState {
   threads: RemoteThread[];
   /** Oldest first. */
   prompts: RemotePrompt[];
-  /** The desktop's Sanrio character theme (`readCharacter`): left out until
-   * it has said, and by desktops from before there were themes. */
-  character?: string;
+  /** What of the host API (`../host`) it has, by name. Null: none of it, as
+   * with a computer from before the host API. */
+  methods: string[] | null;
+  topics: string[] | null;
+  /** What this phone may do with it, as last heard. Anything else is answered
+   * with `not_allowed`. */
+  access: RemoteAccess;
 }
 
 export const EMPTY_REMOTE_STATE: RemoteState = {
   projects: [],
   threads: [],
   prompts: [],
+  methods: null,
+  topics: null,
+  access: { level: "read" },
 };
+
+/** Whether the desktop has a method or topic of the host API. Not whether this
+ * phone may use it: `access` says that. */
+export function supports(
+  { methods, topics }: Pick<RemoteState, "methods" | "topics">,
+  name: keyof HostMethods | keyof HostTopics,
+): boolean {
+  return [methods, topics].some((names) => names?.includes(name));
+}
 
 /** One this app can show, and so answer. */
 export type AnswerablePrompt = Exclude<RemotePrompt, { kind: "unknown" }>;
@@ -61,16 +79,20 @@ export function applyHostMessage(
   message: HostMessage,
 ): RemoteState {
   switch (message.type) {
+    case "welcome": {
+      const { methods = null, topics = null } = message;
+      const access = readAccess(message.access);
+      return { ...state, methods, topics, access };
+    }
+    case "access":
+      return { ...state, access: readAccess(message.access) };
     case "snapshot":
       return readRemoteState({
+        ...state,
         projects: message.projects,
         threads: message.threads,
         prompts: message.prompts,
-        // Its own message, after the snapshot.
-        character: state.character,
       });
-    case "character_theme":
-      return { ...state, character: readCharacter(message.character) };
     case "projects":
       return { ...state, projects: message.projects.map(readProject) };
     case "thread": {

@@ -63,7 +63,8 @@ export default function MessageFooter({
   const copy = useCharacterCopy();
   return (
     <ChatMessageMetadata
-      xstyle={isInset ? turnInset.inset : undefined}
+      // Its message's own gap to it is the only one (`ThreadEntry`).
+      xstyle={isInset ? [turnInset.inset, turnInset.row] : undefined}
       timestamp={<Timestamp value={time} format="time" />}
       // A fragment, not a stack: its items join the metadata row itself, so
       // they share its gap, and "Worked for" gets the same "·" separator the

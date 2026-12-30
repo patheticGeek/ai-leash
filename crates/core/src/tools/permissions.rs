@@ -1,9 +1,8 @@
 use crate::app_context::AppContext;
-use crate::db;
+use crate::prompts;
 use crate::state::AppState;
 use crate::thread_context::BackendKind;
 pub use ai_leash_protocol::prompts::{PermissionKind, PermissionRequest};
-use serde_json::json;
 use uuid::Uuid;
 
 /// The user's answer to a permission prompt: yes or no, and (for a
@@ -11,6 +10,8 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PermissionAnswer {
     pub approved: bool,
+    /// Not only this once, where that was offered.
+    pub is_always: bool,
     pub feedback: Option<String>,
 }
 
@@ -18,7 +19,7 @@ impl PermissionAnswer {
     pub fn approved() -> Self {
         Self {
             approved: true,
-            feedback: None,
+            ..Self::default()
         }
     }
 }
@@ -32,8 +33,9 @@ pub enum PermissionLevel {
     /// Asks before every action that needs approval.
     #[default]
     AskFirst,
-    /// File edits inside the project run without asking; shell commands,
-    /// memory and Actions still ask.
+    /// File edits inside the project, and what's done in the agent's browser on
+    /// sites the user allowed, run without asking; shell commands, memory and
+    /// Actions still ask.
     AutoReview,
     /// Runs everything without asking.
     FullAccess,
@@ -92,18 +94,18 @@ pub(crate) fn set_level(state: &AppState, thread_id: &str, level: PermissionLeve
 /// Whether a tool call from `caller` waits on the user's answer. Only our
 /// own native loop asks: an ACP agent calls AI Leash's tools through the MCP
 /// bridge, and its own permission level (or its own prompt) already gated
-/// that call, so asking again would ask twice. `project_edit`: the call only
-/// changes a file inside the project, which Auto-review runs.
+/// that call, so asking again would ask twice. `in_auto_review`: the call is of
+/// the kind Auto-review runs.
 pub(crate) fn needs_prompt(
     caller: BackendKind,
     level: PermissionLevel,
-    project_edit: bool,
+    in_auto_review: bool,
 ) -> bool {
     match caller {
         BackendKind::Acp => false,
         BackendKind::Native => match level {
             PermissionLevel::AskFirst => true,
-            PermissionLevel::AutoReview => !project_edit,
+            PermissionLevel::AutoReview => !in_auto_review,
             PermissionLevel::FullAccess => false,
         },
     }
@@ -117,17 +119,16 @@ pub(crate) async fn request_permission(
     caller: BackendKind,
     thread_id: &str,
     kind: PermissionKind,
-    project_edit: bool,
+    in_auto_review: bool,
     title: String,
     detail: String,
 ) -> bool {
     let state = &ctx.state;
-    if !needs_prompt(caller, level_of(state, thread_id), project_edit) {
+    if !needs_prompt(caller, level_of(state, thread_id), in_auto_review) {
         return true;
     }
-    prompt(ctx, thread_id, kind, title, detail, None)
-        .await
-        .approved
+    let request = request(ctx, thread_id, kind, title, detail);
+    prompt(ctx, request).await.approved
 }
 
 /// An ACP agent's own `session/request_permission` (`acp::permissions`),
@@ -146,195 +147,73 @@ pub(crate) async fn request_permission_with_reason(
     if level_of(state, thread_id) == PermissionLevel::FullAccess {
         return PermissionAnswer::approved();
     }
-    prompt(ctx, thread_id, kind, title, detail, reason).await
+    let request = PermissionRequest {
+        reason,
+        ..request(ctx, thread_id, kind, title, detail)
+    };
+    prompt(ctx, request).await
 }
 
-/// Shows the prompt and waits for `respond_permission`.
-async fn prompt(
+pub(crate) enum SiteAnswer {
+    Once,
+    Always,
+    No,
+}
+
+/// Asks whether the agent's browser may open a site that isn't on the user's
+/// list. It always asks: that list is the user's own, and says nothing about
+/// what an agent may do otherwise.
+pub(crate) async fn ask_for_site(
+    ctx: &AppContext,
+    thread_id: &str,
+    host: &str,
+    url: &str,
+) -> SiteAnswer {
+    let title = format!("Open {host}");
+    let request = PermissionRequest {
+        can_always_allow: true,
+        ..request(ctx, thread_id, PermissionKind::Site, title, url.into())
+    };
+    match prompt(ctx, request).await {
+        PermissionAnswer {
+            approved: false, ..
+        } => SiteAnswer::No,
+        PermissionAnswer {
+            is_always: true, ..
+        } => SiteAnswer::Always,
+        _ => SiteAnswer::Once,
+    }
+}
+
+fn request(
     ctx: &AppContext,
     thread_id: &str,
     kind: PermissionKind,
     title: String,
     detail: String,
-    reason: Option<String>,
-) -> PermissionAnswer {
-    let state = &ctx.state;
-    let id = Uuid::new_v4().to_string();
-    let owner_thread_id = crate::commands::owner_thread_id(state, thread_id);
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    state
-        .pending_permissions
-        .lock()
-        .unwrap()
-        .insert(id.clone(), (thread_id.to_string(), tx));
-    crate::notifications::on_permission(ctx, thread_id, &title);
-    let _ = ctx.emit(
-        "permission://request",
-        PermissionRequest {
-            id,
-            thread_id: thread_id.to_string(),
-            owner_thread_id,
-            kind,
-            title,
-            detail,
-            reason,
-        },
-    );
-    rx.await.unwrap_or_default()
-}
-
-/// Rejects every prompt `thread_ids` wait on, for threads being deleted: a
-/// stopped native turn is still held by an open one.
-pub(crate) fn reject_pending(ctx: &AppContext, thread_ids: &[String]) {
-    let state = &ctx.state;
-    let rejected: Vec<_> = {
-        let mut pending = state.pending_permissions.lock().unwrap();
-        let ids: Vec<String> = pending
-            .iter()
-            .filter(|(_, (thread, _))| thread_ids.contains(thread))
-            .map(|(id, _)| id.clone())
-            .collect();
-        ids.into_iter()
-            .filter_map(|id| Some((pending.remove(&id)?.1, id)))
-            .collect()
-    };
-    for (tx, id) in rejected {
-        let _ = tx.send(PermissionAnswer::default());
-        let _ = ctx.emit("permission://resolved", json!({ "id": id }));
+) -> PermissionRequest {
+    PermissionRequest {
+        id: Uuid::new_v4().to_string(),
+        thread_id: thread_id.to_string(),
+        owner_thread_id: crate::commands::owner_thread_id(&ctx.state, thread_id),
+        kind,
+        title,
+        detail,
+        reason: None,
+        can_always_allow: false,
     }
 }
 
-/// Resolves a pending request and lets every subscriber (not just whichever
-/// `ThreadView`/popover instance happened to call this — a sub-agent's
-/// request is answered from its *parent* project's popover, see
-/// `permissionForThread` in `store.ts`) know it's no longer pending, via
-/// `permission://resolved`. Frontend state (`pendingPermissions` in
-/// `store.ts`) is keyed by `threadId`, not `id`, so the event only needs to
-/// carry `id` — the store already knows how to find which thread's entry
-/// that belongs to. `feedback`: what to change, with a rejected plan (blank
-/// is none); an ACP agent gets it in the response's `_meta`.
-pub(crate) fn respond(
-    ctx: &AppContext,
-    id: &str,
-    approved: bool,
-    feedback: Option<String>,
-) -> Result<(), String> {
-    let state = &ctx.state;
-    if let Some((_, tx)) = state.pending_permissions.lock().unwrap().remove(id) {
-        let feedback = feedback
-            .map(|f| f.trim().to_string())
-            .filter(|f| !f.is_empty());
-        let _ = tx.send(PermissionAnswer { approved, feedback });
-        let _ = ctx.emit("permission://resolved", json!({ "id": id }));
-        Ok(())
-    } else {
-        Err("no such permission request".into())
-    }
-}
-
-pub fn respond_permission(
-    ctx: &AppContext,
-    id: String,
-    approved: bool,
-    feedback: Option<String>,
-) -> Result<(), String> {
-    respond(ctx, &id, approved, feedback)
-}
-
-/// Sets a thread's permission level (`PermissionLevel`), from the level
-/// picker next to the model picker (`ComposerToolbar.tsx`). The level itself is
-/// in memory (`AppState::permission_levels`: enforcement has to be instant,
-/// so it can't round-trip through SQLite) and always changes, regardless of
-/// `persist`.
-///
-/// The choice is also persisted to `threads.permission_mode`, but only
-/// when `persist` is true — the frontend passes `false` when it's only
-/// forcing the level back to Ask first without touching the saved choice
-/// (the agent's own levels are in charge — see `useThreadPermissions.ts`).
-/// A still-unsent new thread never calls this at all: it has no thread id
-/// until its first message, when `threadSlice.promoteDraft` flushes
-/// its pick.
-pub(crate) fn choose_level(
-    ctx: &AppContext,
-    thread_id: &str,
-    project_root: &str,
-    level: &str,
-    persist: bool,
-) -> Result<(), String> {
-    let state = &ctx.state;
-    let level = PermissionLevel::parse(level)
-        .ok_or_else(|| format!("unknown permission level {level:?}"))?;
-    set_level(state, thread_id, level);
-    if persist {
-        db::set_thread_permission_mode(&state.db, thread_id, project_root, level.id());
-        // See `thread::history::emit_thread_changed`'s doc comment — same
-        // event, inlined rather than shared across the module boundary for
-        // one call site.
-        let _ = ctx.emit(
-            "thread://changed",
-            json!({ "threadId": thread_id, "reason": "permission" }),
-        );
-    }
-    Ok(())
-}
-
-pub fn set_permission_mode(
-    ctx: &AppContext,
-    thread_id: String,
-    project_root: String,
-    level: String,
-    persist: bool,
-) -> Result<(), String> {
-    choose_level(ctx, &thread_id, &project_root, &level, persist)
+/// Shows the prompt and waits for its answer. Without one it's a no.
+async fn prompt(ctx: &AppContext, request: PermissionRequest) -> PermissionAnswer {
+    crate::notifications::on_permission(ctx, &request.thread_id, &request.title);
+    let answer = prompts::ask_permission(ctx, request).await;
+    answer.unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app_context::tests::test_context;
-
-    #[test]
-    fn an_answer_reaches_who_asked_and_closes_the_prompt() {
-        let t = test_context();
-        let (tx, mut rx) = tokio::sync::oneshot::channel();
-        t.ctx
-            .state
-            .pending_permissions
-            .lock()
-            .unwrap()
-            .insert("p1".into(), ("t1".into(), tx));
-
-        respond(&t.ctx, "p1", false, Some(" smaller steps ".into())).unwrap();
-        let answer = rx.try_recv().unwrap();
-        assert!(!answer.approved);
-        assert_eq!(answer.feedback.as_deref(), Some("smaller steps"));
-        assert_eq!(
-            t.events.take(),
-            [("permission://resolved".into(), json!({ "id": "p1" }))]
-        );
-
-        // Answered already: nothing to resolve a second time.
-        assert!(respond(&t.ctx, "p1", true, None).is_err());
-        assert!(t.events.take().is_empty());
-    }
-
-    #[test]
-    fn only_a_saved_level_is_announced() {
-        let t = test_context();
-        choose_level(&t.ctx, "t1", "/proj", "full-access", false).unwrap();
-        assert_eq!(level_of(&t.ctx.state, "t1"), PermissionLevel::FullAccess);
-        assert!(t.events.take().is_empty());
-
-        choose_level(&t.ctx, "t1", "/proj", "auto-review", true).unwrap();
-        assert_eq!(level_of(&t.ctx.state, "t1"), PermissionLevel::AutoReview);
-        assert_eq!(
-            t.events.take(),
-            [(
-                "thread://changed".into(),
-                json!({ "threadId": "t1", "reason": "permission" })
-            )]
-        );
-    }
 
     #[test]
     fn native_caller_is_prompted_by_level() {

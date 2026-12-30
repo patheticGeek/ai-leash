@@ -7,11 +7,13 @@ export type { ActionsPanelProps } from "./ActionsPanel";
 export { ActionsPanel } from "./ActionsPanel";
 export type { ActionsSplitButtonProps } from "./ActionsSplitButton";
 export { ActionsSplitButton } from "./ActionsSplitButton";
+export type { BrowserPanelProps } from "./BrowserPanel";
+export { BrowserPanel, BrowserUnavailable } from "./BrowserPanel";
 export { CommentThread } from "./CommentThread";
 export type { DebugEvent, DebugEventsPanelProps } from "./DebugEventsPanel";
 export { DebugEventsPanel } from "./DebugEventsPanel";
 export type { DiffReview } from "./DiffLines";
-export type { DiffPanelProps } from "./DiffPanel";
+export type { DiffHunks, DiffPanelProps } from "./DiffPanel";
 export { DiffPanel, NoDiffPanel } from "./DiffPanel";
 export type {
   DeleteThreadDialogProps,
@@ -24,8 +26,6 @@ export {
   RenameTerminalDialog,
 } from "./dialogs";
 export type {
-  FileEntry,
-  FileMatch,
   FilesPanelProps,
   NameOutcome,
 } from "./FilesPanel";
@@ -37,10 +37,12 @@ export type {
   MediaFileViewProps,
 } from "./FileView";
 export { BinaryFileView, FileEditorFrame, MediaFileView } from "./FileView";
+export type { FileEntry, FileMatch } from "./fileRows";
 export { TabSlotBox, TerminalBox } from "./HostBox";
 export type { HtmlPreviewPanelProps } from "./HtmlPreviewPanel";
 export { HtmlPreviewPanel } from "./HtmlPreviewPanel";
 export { OpenInEditorButton } from "./OpenInEditorButton";
+export type { PagePicture, PageViewProps } from "./PageView";
 export type { PanelRow, PanelRowsProps } from "./PanelRows";
 export { PanelRows } from "./PanelRows";
 export {
@@ -61,11 +63,17 @@ export type {
   StripTab,
   TabDragProps,
   TabIconTone,
+  TabPlaceholder,
   TabStripProps,
 } from "./TabStrip";
 export { TabStrip } from "./TabStrip";
+export { tabSlotAt } from "./tabSlot";
 export type { TerminalColors } from "./terminalColors";
-export { terminalColors } from "./terminalColors";
-export { useConnectRequestToast, useOpenOutsideToast } from "./toasts";
+export { terminalColors, terminalFont } from "./terminalColors";
+export {
+  useConnectRequestToast,
+  useOpenOutsideToast,
+  useOpenSiteToast,
+} from "./toasts";
 export type { UsageCardsProps } from "./UsageCards";
 export { UsageCards } from "./UsageCards";

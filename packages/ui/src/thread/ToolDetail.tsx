@@ -1,9 +1,18 @@
-import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import {
+  isToolError,
+  type PanelEntry,
+  type QuestionCall,
+} from "@ai-leash/core/transcript";
 import type { Plan, PlanItemStatus } from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
+import { HStack } from "@astryxdesign/core/HStack";
 import { Icon, type IconColor } from "@astryxdesign/core/Icon";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
+import { Text } from "@astryxdesign/core/Text";
+import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
+import * as stylex from "@stylexjs/stylex";
 import {
   Circle,
   CircleCheck,
@@ -11,12 +20,20 @@ import {
   CircleSlash,
   ClipboardList,
   Eye,
+  Globe,
   type LucideIcon,
 } from "lucide-react";
 import { type KeyboardEvent, useContext } from "react";
 import { CodeBlock, Markdown } from "../primitives";
 import { ThreadSurfaceContext } from "./threadSurface";
+import { rowIcon } from "./turnInset";
 import { transcriptControl } from "./useTranscriptKeys";
+
+const styles = stylex.create({
+  // Agent- and user-written plain text: its line breaks kept, wrapped in full.
+  plain: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+  waiting: { color: colorVars["--color-text-warning"], whiteSpace: "nowrap" },
+});
 
 // The parts of a `toolCalls.ts` row that are components, kept apart so that
 // module exports no components and this one only components (Fast Refresh).
@@ -37,6 +54,7 @@ export function PreviewFileButton({ path }: { path: string }) {
       {...transcriptControl}
       variant="ghost"
       size="sm"
+      xstyle={rowIcon.inToolRow}
       label="Preview"
       icon={<Icon icon={Eye} size="sm" />}
       onKeyDown={keepPress}
@@ -60,6 +78,7 @@ export function OpenPlanButton({ text }: { text: string }) {
       {...transcriptControl}
       variant="ghost"
       size="sm"
+      xstyle={rowIcon.inToolRow}
       label="Open"
       tooltip="Open the plan in the side panel"
       icon={<Icon icon={ClipboardList} size="sm" />}
@@ -69,6 +88,36 @@ export function OpenPlanButton({ text }: { text: string }) {
         onOpenPlan();
       }}
     />
+  );
+}
+
+// On a call of the agent's browser tools: that it waits for the user, and the
+// way to its tab. Like Preview, it keeps its click and keys to itself.
+export function BrowserCallExtras({ isRunning }: { isRunning: boolean }) {
+  const { browser } = useContext(ThreadSurfaceContext);
+  if (!browser) return null;
+  return (
+    <HStack gap={1} vAlign="center">
+      {isRunning && browser.isTaken && (
+        <Text type="supporting" xstyle={styles.waiting}>
+          Waiting for you to hand back
+        </Text>
+      )}
+      <IconButton
+        {...transcriptControl}
+        variant="ghost"
+        size="sm"
+        xstyle={rowIcon.inToolRow}
+        label="Show the browser"
+        tooltip="Show the browser"
+        icon={<Icon icon={Globe} size="sm" />}
+        onKeyDown={keepPress}
+        onClick={(e) => {
+          e.stopPropagation();
+          browser.onShow();
+        }}
+      />
+    </HStack>
   );
 }
 
@@ -116,6 +165,7 @@ const ITEM_ICON: Record<
   in_progress: { icon: CircleDot, color: "accent" },
   completed: { icon: CircleCheck, color: "success" },
   cancelled: { icon: CircleSlash, color: "tertiary" },
+  unknown: { icon: Circle, color: "tertiary" },
 };
 
 // A checklist item's status, as its icon.
@@ -128,16 +178,51 @@ export function PlanItemIcon({ status }: { status: PlanItemStatus }) {
 // status as the icon, or the proposal's text.
 export function PlanDetail({ plan }: { plan: Plan }) {
   if (plan.kind === "text") return <Markdown content={plan.text} />;
+  if (plan.kind !== "items") return null;
   return (
     <List density="compact" edge="flush">
-      {plan.entries.map((item, i) => (
+      {plan.items.map((item, i) => (
         <ListItem
           // biome-ignore lint/suspicious/noArrayIndexKey: items have no id, and a list is replaced whole
           key={i}
-          label={item.content}
+          label={item.text}
           startContent={<PlanItemIcon status={item.status} />}
         />
       ))}
     </List>
+  );
+}
+
+const NO_ANSWER: Record<QuestionCall["outcome"], string> = {
+  waiting: "Waiting for your answer",
+  answered: "Skipped",
+  declined: "You declined to answer",
+  unanswered: "No answer",
+};
+
+// A question row's expanded detail: each question, small, with its answer
+// under it.
+export function QuestionDetail({ call }: { call: QuestionCall }) {
+  return (
+    <VStack gap={3} width="100%">
+      {call.message && (
+        <Text size="sm" color="secondary" xstyle={styles.plain}>
+          {call.message}
+        </Text>
+      )}
+      {call.questions.map(({ question, answer }) => (
+        <VStack key={question} gap={0.5}>
+          <Text size="sm" color="secondary" xstyle={styles.plain}>
+            {question}
+          </Text>
+          <Text
+            color={answer === null ? "secondary" : "primary"}
+            xstyle={styles.plain}
+          >
+            {answer ?? NO_ANSWER[call.outcome]}
+          </Text>
+        </VStack>
+      ))}
+    </VStack>
   );
 }

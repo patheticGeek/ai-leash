@@ -1,133 +1,166 @@
+import type { PickParams, ThreadPick } from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
-import { getThreads } from "../data/threads";
+import { getThread, threadMade } from "../data/threads";
+import { host } from "../lib/host";
 import { LS_KEYS } from "../lib/localStorageKeys";
-import { api } from "../lib/tauriApi";
 import type { AppStore } from "./index";
 import { localStorageJson } from "./localStorageJson";
-import { isOpenSideThread } from "./panelSlice";
-import type { ThreadSummary } from "./threadSlice";
+import { legacyPermissionMode, permissionOf } from "./permissionSlice";
 
-// Which backend a thread talks to, and its own model/effort choice
-// there. `backendId` is a registry id (`data/backends.ts`); `model` is an
-// Ollama model name, a free-text OpenAI-compatible model id, or an ACP
-// agent's own model value ("" = the backend's default); `effort` and
-// `agentMode` (the agent's own permission mode, e.g. "acceptEdits") are only
-// used by an ACP agent that offers them.
-export interface ThreadBackendSelection {
-  backendId: string;
-  model: string;
-  effort: string | null;
-  agentMode: string | null;
+export type PickChange = Omit<PickParams, "threadId">;
+
+/** What's picked for a thread: what its row says, with what's changed here
+ * since. */
+export function withChange(
+  saved: ThreadPick | undefined,
+  change: PickChange | undefined,
+): ThreadPick {
+  const { agent, model, effort, mode, permission } = change ?? {};
+  const next = <T>(value: T | null | undefined, before: T | undefined) =>
+    value === undefined ? before : (value ?? undefined);
+  return {
+    agent: next(agent, saved?.agent),
+    model: next(model, saved?.model),
+    effort: next(effort, saved?.effort),
+    mode: next(mode, saved?.mode),
+    permission: next(permission, saved?.permission),
+  };
 }
 
-// The pre-DB `LS_KEYS.backendByThread` blob held one of these per
-// thread — only read once, to migrate a row that has no `backend` yet.
-function fromLegacyEntry(value: unknown): ThreadBackendSelection | null {
-  if (!value || typeof value !== "object") return null;
-  const v = value as Record<string, unknown>;
-  const str = (x: unknown) => (typeof x === "string" ? x : "");
-  if (v.kind === "acp" && str(v.acpActiveId)) {
-    return {
-      backendId: str(v.acpActiveId),
-      model: str(v.acpModel),
-      effort: str(v.acpEffort) || null,
-      agentMode: null,
-    };
-  }
-  if (v.kind === "builtin" && str(v.providerActiveId)) {
-    return {
-      backendId: str(v.providerActiveId),
-      model: str(v.model),
-      effort: null,
-      agentMode: null,
-    };
-  }
-  return null;
+/** What's picked for a thread right now, for code outside React. */
+export const currentPick = (
+  s: Pick<AppStore, "pickChanges">,
+  threadId: string,
+): ThreadPick => withChange(getThread(threadId)?.pick, s.pickChanges[threadId]);
+
+// By thread, while a change is on its way to the host: one at a time, as the
+// one that comes last holds. `next` is what was picked since.
+interface Saving {
+  next: PickChange | null;
+  saved: Promise<void>;
+}
+const saving = new Map<string, Saving>();
+
+/** Resolves once the host has the thread and what was picked for it so far.
+ * Rejects if the thread can't be made. */
+export async function threadReady(threadId: string): Promise<void> {
+  await threadMade(threadId);
+  await saving.get(threadId)?.saved;
+}
+
+/** Resolves once the host has everything that was picked so far: a new thread
+ * starts as the last one goes on. */
+export async function picksSaved(): Promise<void> {
+  await Promise.all([...saving.values()].map((s) => s.saved));
 }
 
 export interface SelectionSlice {
-  // Per-thread backend choice, keyed by thread id. Mirrors the
-  // thread row's `backend`/`model`/`effort`/`agent_mode` columns. A
-  // still-unsent new thread has no id and keeps its choice in
-  // `draft.selection` instead.
-  backendByThread: Record<string, ThreadBackendSelection>;
-  setThreadBackend: (
-    threadId: string,
-    selection: ThreadBackendSelection,
-  ) => void;
-  // Drops a deleted thread's entry — Rust already dropped the row.
-  forgetThreadBackend: (threadId: string) => void;
-  // Seeds `backendByThread` from freshly loaded rows — called once from
-  // `threadSlice.loadAllThreads`. A row without a `backend` yet
-  // falls back to the old localStorage blob once, and the blob is removed.
-  hydrateThreadBackendFromRows: (rows: ThreadSummary[]) => void;
+  // What was picked here for a thread and isn't saved yet. Its row
+  // (`Thread.pick`) has the rest, whoever picked it, so nothing keeps a copy
+  // that could go stale. A still-unsent new thread has no id and keeps its
+  // choice in its draft instead.
+  pickChanges: Record<string, PickChange>;
+  // Picks something for a thread, from its next message on.
+  changePick: (threadId: string, change: PickChange) => void;
+  // Before the host kept the picks, each window did: hands those over, once.
+  // They can be for a thread that isn't loaded here.
+  importOldPicks: () => Promise<void>;
 }
 
 export const selectionSlice: StateCreator<AppStore, [], [], SelectionSlice> = (
   set,
-  get,
 ) => ({
-  backendByThread: {},
+  pickChanges: {},
 
-  setThreadBackend: (threadId, selection) => {
+  changePick: (threadId, change) => {
     set((s) => ({
-      backendByThread: { ...s.backendByThread, [threadId]: selection },
+      pickChanges: {
+        ...s.pickChanges,
+        [threadId]: { ...s.pickChanges[threadId], ...change },
+      },
     }));
-    // Only persist a listed thread — `promoteDraft` puts the entry in
-    // place just before listing it, and `markThreadStarted` flushes it
-    // right after.
-    // A side thread's row is hidden (never listed) but already exists.
-    // `null` for a thread with no project, which is persisted all the same.
-    const listed = getThreads().find((c) => c.id === threadId);
-    const isSide = !listed && isOpenSideThread(get(), threadId);
-    if ((!listed && !isSide) || !selection.backendId) return;
-    const projectRoot = listed ? listed.projectRoot : get().projectRoot;
-    void api.setThreadBackend(
-      threadId,
-      projectRoot,
-      selection.backendId,
-      selection.model || null,
-      selection.effort,
-      selection.agentMode,
-    );
+    const mine = saving.get(threadId);
+    if (mine) {
+      mine.next = { ...mine.next, ...change };
+      return;
+    }
+    const started: Saving = { next: change, saved: Promise.resolve() };
+    const save = async () => {
+      while (started.next) {
+        const { next } = started;
+        started.next = null;
+        try {
+          await threadMade(threadId);
+          await host.request("threads.pick", { threadId, ...next });
+        } catch (e) {
+          console.error(e);
+        }
+        // The row has it: the host tells of a change before it answers. Or it
+        // couldn't be saved, and the row is what holds.
+        set((s) => {
+          const { [threadId]: _, ...pickChanges } = s.pickChanges;
+          if (started.next) pickChanges[threadId] = started.next;
+          return { pickChanges };
+        });
+      }
+      saving.delete(threadId);
+    };
+    saving.set(threadId, started);
+    started.saved = save();
   },
 
-  forgetThreadBackend: (threadId) =>
-    set((s) => {
-      if (!(threadId in s.backendByThread)) return s;
-      const backendByThread = { ...s.backendByThread };
-      delete backendByThread[threadId];
-      return { backendByThread };
-    }),
-
-  hydrateThreadBackendFromRows: (rows) => {
-    const legacy = localStorageJson.read<Record<string, unknown>>(
-      LS_KEYS.backendByThread,
-      {},
-    );
-    const hasLegacy =
-      legacy && typeof legacy === "object" && Object.keys(legacy).length > 0;
-    for (const row of rows) {
-      if (get().backendByThread[row.id]) continue;
-      if (row.backend) {
-        const selection = {
-          backendId: row.backend,
-          model: row.model ?? "",
-          effort: row.effort,
-          agentMode: row.agentMode,
-        };
-        set((s) => ({
-          backendByThread: {
-            ...s.backendByThread,
-            [row.id]: selection,
-          },
-        }));
-        continue;
-      }
-      if (!hasLegacy) continue;
-      const migrated = fromLegacyEntry(legacy[row.id]);
-      if (migrated) get().setThreadBackend(row.id, migrated);
+  importOldPicks: async () => {
+    const read = (key: string) =>
+      localStorageJson.read<Record<string, unknown> | null>(key, null) ?? {};
+    const backends = read(LS_KEYS.backendByThread);
+    const levels = read(LS_KEYS.permissionMode);
+    const ids = new Set([...Object.keys(backends), ...Object.keys(levels)]);
+    const picks = [...ids].flatMap((threadId): PickParams[] => {
+      const selection = fromLegacyEntry(backends[threadId]);
+      const level = legacyPermissionMode(levels[threadId]);
+      if (!selection && !level) return [];
+      return [
+        {
+          threadId,
+          ...selection,
+          ...(level ? { permission: permissionOf(level) } : {}),
+        },
+      ];
+    });
+    try {
+      if (picks.length > 0)
+        await host.request("threads.import_picks", { picks });
+    } catch (e) {
+      // The next start tries again.
+      console.error(e);
+      return;
     }
-    if (hasLegacy) localStorage.removeItem(LS_KEYS.backendByThread);
+    localStorage.removeItem(LS_KEYS.backendByThread);
+    localStorage.removeItem(LS_KEYS.permissionMode);
   },
 });
+
+// The pre-DB `LS_KEYS.backendByThread` blob held one of these per thread. As a
+// pick it's whole: null for what isn't picked.
+function fromLegacyEntry(value: unknown): PickChange | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  const str = (x: unknown) => (typeof x === "string" && x ? x : null);
+  if (v.kind === "acp" && str(v.acpActiveId)) {
+    return {
+      agent: str(v.acpActiveId) ?? undefined,
+      model: str(v.acpModel),
+      effort: str(v.acpEffort),
+      mode: null,
+    };
+  }
+  if (v.kind === "builtin" && str(v.providerActiveId)) {
+    return {
+      agent: str(v.providerActiveId) ?? undefined,
+      model: str(v.model),
+      effort: null,
+      mode: null,
+    };
+  }
+  return null;
+}

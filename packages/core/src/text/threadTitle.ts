@@ -1,20 +1,21 @@
-import type { ThreadSummary } from "../types/threads.ts";
-import { taskLabel } from "./taskLabel.ts";
+import type { LinkedTask } from "../types/index.ts";
+import { taskSearchText } from "./taskLabel.ts";
 
-// A thread's title, as its nav panel row shows it: a task thread's too,
-// without its number, which the row has no room for.
-export function threadTitle(thread: Pick<ThreadSummary, "title">): string {
+// What a thread is called wherever it's named: its title alone. The tasks it
+// works on aren't part of it.
+export function threadTitle(thread: { title?: string | null }): string {
   return thread.title || "New thread";
 }
 
-// How a thread is named where there's room for which task it is (the command
-// palette, the nav panel row's hover card): a board task's thread leads with
-// its task number, `Task 42 · Fix app colours`.
-export function threadLabel(
-  thread: Pick<ThreadSummary, "title" | "taskNumber">,
-): string {
-  const title = threadTitle(thread);
-  return thread.taskNumber != null
-    ? `${taskLabel(thread.taskNumber)} · ${title}`
-    : title;
+// What a search finds a thread by besides its title: its tasks, however they're
+// written. An older computer only tells of the one it was started for.
+export function threadTasksText({
+  linkedTasks,
+  taskNumber,
+}: {
+  linkedTasks?: LinkedTask[];
+  taskNumber?: number;
+}): string | undefined {
+  const own = taskNumber === undefined ? [] : [{ number: taskNumber }];
+  return (linkedTasks ?? own).map(taskSearchText).join(" ") || undefined;
 }

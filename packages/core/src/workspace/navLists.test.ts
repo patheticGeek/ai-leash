@@ -6,13 +6,13 @@ import {
   splitNavPanelProjects,
 } from "./navLists.ts";
 
-const project = (path: string) => ({ path, name: path });
-const paths = (list: { path: string }[]) => list.map((p) => p.path);
+const project = (id: string) => ({ id, name: id });
+const projectIds = (list: { id: string }[]) => list.map((p) => p.id);
 
 // Projects in their usual (added) order, with when each was last opened.
 function setup(lastOpened: Record<string, number>) {
   const projects = Object.keys(lastOpened).map(project);
-  const recency = (path: string) => lastOpened[path] ?? 0;
+  const recency = (id: string) => lastOpened[id] ?? 0;
   return { projects, recency };
 }
 
@@ -39,7 +39,7 @@ describe("splitNavPanelProjects", () => {
   it("shows exactly five with nothing behind More", () => {
     const { projects, recency } = setup({ a: 1, b: 2, c: 3, d: 4, e: 5 });
     const split = splitNavPanelProjects(projects, recency, "c");
-    expect(paths(split.visible)).toEqual(["a", "b", "c", "d", "e"]);
+    expect(projectIds(split.visible)).toEqual(["a", "b", "c", "d", "e"]);
     expect(split.more).toEqual([]);
   });
 
@@ -55,9 +55,9 @@ describe("splitNavPanelProjects", () => {
     });
     const split = splitNavPanelProjects(projects, recency, null);
     // Usual order kept among the five most recent…
-    expect(paths(split.visible)).toEqual(["a", "c", "d", "f", "g"]);
+    expect(projectIds(split.visible)).toEqual(["a", "c", "d", "f", "g"]);
     // …and the rest most recent first.
-    expect(paths(split.more)).toEqual(["e", "b"]);
+    expect(projectIds(split.more)).toEqual(["e", "b"]);
   });
 
   it("promotes a project opened from More, bumping the least recent", () => {
@@ -75,7 +75,7 @@ describe("splitNavPanelProjects", () => {
       (p) => lastOpened[p] ?? 0,
       "e",
     );
-    expect(paths(before.more)).toEqual(["f"]);
+    expect(projectIds(before.more)).toEqual(["f"]);
 
     // Opening `f` makes it the open project and stamps it.
     lastOpened.f = 6;
@@ -84,15 +84,15 @@ describe("splitNavPanelProjects", () => {
       (p) => lastOpened[p] ?? 0,
       "f",
     );
-    expect(paths(after.visible)).toEqual(["b", "c", "d", "e", "f"]);
-    expect(paths(after.more)).toEqual(["a"]);
+    expect(projectIds(after.visible)).toEqual(["b", "c", "d", "e", "f"]);
+    expect(projectIds(after.more)).toEqual(["a"]);
   });
 
   it("keeps the open project visible before its timestamp arrives", () => {
     const { projects, recency } = setup({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 0 });
     const split = splitNavPanelProjects(projects, recency, "f");
-    expect(paths(split.visible)).toContain("f");
-    expect(paths(split.more)).toEqual(["a"]);
+    expect(projectIds(split.visible)).toContain("f");
+    expect(projectIds(split.more)).toEqual(["a"]);
   });
 
   it("does not reorder visible rows when switching between them", () => {
@@ -100,13 +100,13 @@ describe("splitNavPanelProjects", () => {
     const projects = Object.keys(lastOpened).map(project);
     lastOpened.a = 99;
     const split = splitNavPanelProjects(projects, (p) => lastOpened[p], "a");
-    expect(paths(split.visible)).toEqual(["a", "b", "c"]);
+    expect(projectIds(split.visible)).toEqual(["a", "b", "c"]);
   });
 
   it("never lists a project twice and keeps every one reachable", () => {
     const projects = ["a", "b", "a", "c", "d", "e", "f", "g", "b"].map(project);
     const split = splitNavPanelProjects(projects, () => 0, null);
-    const all = [...paths(split.visible), ...paths(split.more)];
+    const all = [...projectIds(split.visible), ...projectIds(split.more)];
     expect(new Set(all).size).toBe(all.length);
     expect(new Set(all)).toEqual(new Set(["a", "b", "c", "d", "e", "f", "g"]));
     expect(split.visible.length).toBe(5);
@@ -116,26 +116,23 @@ describe("splitNavPanelProjects", () => {
 describe("navLists", () => {
   const thread = (
     id: string,
-    projectRoot: string | null,
+    projectId: string | undefined,
     updatedAt: number,
     more: Partial<NavListThread> = {},
   ) => ({
     id,
-    projectRoot,
+    projectId,
     updatedAt,
-    role: null,
-    taskId: null,
-    done: false,
     ...more,
   });
   const threads = [
     thread("old", "shop", 1),
     thread("task", "shop", 2, { taskId: "t1" }),
     thread("new", "shop", 5),
-    thread("board", "shop", 9, { role: "project" }),
-    thread("loose", null, 4),
-    thread("forgotten", "/home/sam/blog", 3),
-    thread("done", "shop", 8, { done: true }),
+    thread("board", "shop", 9, { isBoard: true }),
+    thread("loose", undefined, 4),
+    thread("unknown", "blog-id", 3),
+    thread("done", "shop", 8, { isDone: true }),
   ];
   const lists = (taskThreads: "all" | "top" | "hide") =>
     navLists(
@@ -151,7 +148,7 @@ describe("navLists", () => {
     expect(ids(all.flatThreads)).toEqual([
       "new",
       "loose",
-      "forgotten",
+      "unknown",
       "task",
       "old",
     ]);
@@ -163,11 +160,12 @@ describe("navLists", () => {
   });
 
   it("keeps the projects' order, those only a thread knows last", () => {
+    const known = [project("empty"), project("shop")];
     expect(lists("all").projects).toEqual([
-      project("empty"),
-      project("shop"),
-      { path: "/home/sam/blog", name: "blog" },
+      ...known,
+      { id: "blog-id", name: "blog" },
     ]);
+    expect(navLists(threads, known, "all").projects).toEqual(known);
   });
 
   it("puts task threads first, or leaves them out", () => {

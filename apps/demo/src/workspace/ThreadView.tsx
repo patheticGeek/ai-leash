@@ -2,8 +2,9 @@
 // or (`isCompact`) in the side panel.
 
 import type { DemoThreadState } from "@ai-leash/core/demo";
-import { insertQuote } from "@ai-leash/core/text";
-import type { SubAgentJob } from "@ai-leash/core/workspace";
+import { insertQuote, threadMentionText } from "@ai-leash/core/text";
+import { isTurnRunning } from "@ai-leash/core/transcript";
+import { fixedWorktree, type SubAgentJob } from "@ai-leash/core/workspace";
 import {
   CheckoutBar,
   ComposerView,
@@ -14,6 +15,7 @@ import {
 import { ReviewDrawer } from "@ai-leash/ui/panels";
 import { UiPickedContext, UiSendContext } from "@ai-leash/ui/primitives";
 import {
+  ElicitationPrompt,
   PermissionPrompt,
   QuoteSelection,
   SideThreadEmpty,
@@ -25,6 +27,7 @@ import {
   useComposerInset,
 } from "@ai-leash/ui/thread";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { answerPermission, answerQuestion, NOTHING_SENT } from "./answers";
 import { DragGhost } from "./DragGhost";
 import {
   ACTIONS,
@@ -34,15 +37,16 @@ import {
   PROJECT,
   ResolveThread,
   ROOT,
+  resolveMention,
   WORKTREES,
 } from "./project";
 import { Running } from "./Running";
 import { reviewOf } from "./review";
 import {
-  answersPermission,
   armsAutoResume,
   opensSideThread,
   picksChoice,
+  picksModel,
   sendsReview,
   turnStartedAt,
 } from "./sceneData";
@@ -51,7 +55,6 @@ import type { Demo } from "./useDemo";
 
 // The agent of a thread that names none, and what the scenarios call it.
 const NATIVE_AGENT = "Native agent";
-const NOTHING_SENT = "This is a scripted demo: no agent runs here.";
 const NO_REPOSITORY = "This demo has no repository behind it.";
 
 // What a git picker does with a pick: it shows the reason it can't.
@@ -60,10 +63,9 @@ const nothing = () => {};
 
 const STARTS_WITH = {
   agentsMd: ["AGENTS.md"],
-  globalMemory: false,
-  projectMemory: true,
-  skills: 1,
-  actions: ACTIONS.length,
+  hasProjectMemory: true,
+  skillCount: 1,
+  actionCount: ACTIONS.length,
 };
 
 export function ThreadView({
@@ -82,7 +84,9 @@ export function ThreadView({
 }) {
   const { scene, shown, visitor, change, say, skipTo, openThread } = demo;
   const { id, agent = NATIVE_AGENT } = thread.meta;
-  const { entries, plans, usage, rateLimit } = thread.state;
+  const { entries, plans, info } = thread.state;
+  const { usage, rateLimit } = info;
+  const running = isTurnRunning(thread.state);
   const isAcp = agent !== NATIVE_AGENT;
   const checkout = checkoutOf(id);
   const isNewThread =
@@ -90,7 +94,25 @@ export function ThreadView({
 
   const { transcriptRef, onComposerHeight } = useComposerInset(isCompact);
   const startedAt = turnStartedAt(thread);
-  const [model, setModel] = useState(thread.meta.model ?? null);
+  // The visitor's pick, else the script's; the same for the picker being open.
+  const [pickedModel, setPickedModel] = useState<string | null>(null);
+  const [isPickerOpen, setPickerOpen] = useState<boolean | null>(null);
+  const model = pickedModel ?? thread.meta.model ?? null;
+  const picker = shown.modelPicker?.thread === id ? shown.modelPicker : null;
+  const isModelsOpen = isPickerOpen ?? picker !== null;
+  // The popover also reports the script opening it, which isn't the visitor's.
+  const onModelsOpenChange = (isOpen: boolean) => {
+    if (isOpen !== isModelsOpen) setPickerOpen(isOpen);
+  };
+  const pickModel = (key: string) => {
+    const picks = picksModel(id, key);
+    // One the script goes on to pick too: go there.
+    const isNext = scene.steps.some(
+      (step) => step.at > demo.position && picks(step, scene),
+    );
+    setPickedModel(isNext ? null : key);
+    if (isNext) skipTo((step) => picks(step, scene), NOTHING_SENT);
+  };
   const [permission, setPermission] = useState("auto-review");
 
   // The script's selection, while it leads.
@@ -102,10 +124,23 @@ export function ThreadView({
   }, [selected, transcriptRef]);
 
   const dockRef = useRef<HTMLDivElement>(null);
+  // The model picker gives the focus back to its button, whose tooltip then
+  // stays up. The script goes on to type, so it leaves the button.
+  const isScriptTyping = thread.composer !== "" && !demo.isHeld;
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (
+      isScriptTyping &&
+      focused instanceof HTMLButtonElement &&
+      dockRef.current?.contains(focused)
+    ) {
+      focused.blur();
+    }
+  }, [isScriptTyping]);
   const drag = shown.drag?.thread === id ? shown.drag : null;
   const picked = shown.picked?.thread === id ? shown.picked.message : null;
   // As in the app, the choices wait for the turn to end.
-  const onChoice = thread.running
+  const onChoice = running
     ? null
     : (message: string) => {
         const isScripted = scene.steps.some(
@@ -139,19 +174,21 @@ export function ThreadView({
   };
 
   const review = reviewOf(demo, thread);
-  const comments = review.comments.map((c) => c.comment);
+  const { comments } = review;
 
   let prompt: ReactNode;
   if (shown.permission?.threadId === id) {
     prompt = (
       <PermissionPrompt
         requests={[shown.permission]}
-        onRespond={(isApproved) => {
-          if (!isApproved) {
-            say("The agent would carry on without it. This demo allows it.");
-          }
-          skipTo(answersPermission, NOTHING_SENT);
-        }}
+        onRespond={(isApproved) => answerPermission(demo, isApproved)}
+      />
+    );
+  } else if (shown.elicitation?.threadId === id) {
+    prompt = (
+      <ElicitationPrompt
+        requests={[shown.elicitation]}
+        onRespond={(answer) => answerQuestion(demo, answer)}
       />
     );
   }
@@ -182,7 +219,7 @@ export function ThreadView({
               <ThreadTranscript
                 cacheKey={`${scene.id}:${id}`}
                 entries={entries}
-                sending={thread.running}
+                sending={running}
                 replyStartedAt={startedAt}
                 allowRetry={false}
                 isCompact={isCompact}
@@ -190,6 +227,9 @@ export function ThreadView({
                 emptyState={sideOf && <SideThreadEmpty mainName={sideOf} />}
                 surface={surface}
                 isLastWorkOpen={demo.isHeld ? undefined : thread.isWorkOpen}
+                isLastHandoffOpen={
+                  demo.isHeld ? undefined : thread.isHandoffOpen
+                }
               />
             </UiPickedContext>
           </UiSendContext>
@@ -219,12 +259,15 @@ export function ThreadView({
           onChange={setDraft}
           onSend={() => say(NOTHING_SENT)}
           onStop={() => say(NOTHING_SENT)}
-          isRunning={thread.running}
+          isRunning={running}
           isFloating={!isNewThread}
           isCompact={isCompact}
           onHeightChange={onComposerHeight}
           dockRef={dockRef}
-          threadDrop={drag?.isOver ? "mention" : null}
+          drop={
+            drag?.isOver ? { token: threadMentionText(drag.mention) } : null
+          }
+          resolveMention={resolveMention}
           review={
             comments.length > 0
               ? {
@@ -233,7 +276,6 @@ export function ThreadView({
                   drawer: (
                     <ReviewDrawer
                       comments={comments}
-                      checkoutPath={checkout.path}
                       onOpen={() => change({ sideTab: "diff" })}
                       onDelete={(c) => review.onDelete(c.id)}
                     />
@@ -244,7 +286,7 @@ export function ThreadView({
           todo={plans.todo}
           usage={
             usage && {
-              usedTokens: usage.prompt + usage.completion,
+              usedTokens: usage.promptTokens + usage.completionTokens,
               contextLength: usage.contextLength ?? null,
             }
           }
@@ -258,7 +300,11 @@ export function ThreadView({
               options: MODELS,
               activeKey: model,
               label: model ?? "Model",
-              onSelect: setModel,
+              onSelect: pickModel,
+              isOpen: isModelsOpen,
+              onOpenChange: onModelsOpenChange,
+              // The script types until the visitor does.
+              query: demo.isHeld ? undefined : picker?.query,
             },
             permission: {
               options: PERMISSION_LEVEL_OPTIONS,
@@ -270,9 +316,11 @@ export function ThreadView({
           prompt={prompt}
           banners={
             <ThreadBanners
-              rateLimit={visitor.isRateLimitHidden ? null : rateLimit}
-              autoResumeArmed={rateLimit?.armed ?? false}
+              rateLimit={visitor.isRateLimitHidden ? null : (rateLimit ?? null)}
               onArmAutoResume={() => skipTo(armsAutoResume, NOTHING_SENT)}
+              onAlreadyReset={() =>
+                say("The app resumes this turn right away.")
+              }
               onDismissRateLimit={() => change({ isRateLimitHidden: true })}
               helpOpen={false}
               commands={[]}
@@ -290,7 +338,8 @@ export function ThreadView({
                   activePath: checkout.path,
                   projectRoot: ROOT,
                   branches: branchesFor(checkout.branch),
-                  isEditable: isNewThread,
+                  fixed: isNewThread ? null : fixedWorktree({}, running),
+                  isStarted: !isNewThread,
                   onOpen: nothing,
                   onSelect: () => say(NO_REPOSITORY),
                   onCreate: noRepository,

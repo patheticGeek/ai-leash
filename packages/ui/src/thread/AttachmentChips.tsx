@@ -15,6 +15,7 @@ import {
   FileText,
   FileWarning,
   FolderOpen,
+  ImageIcon,
   Maximize2,
   X,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import {
   type MouseEvent,
   type ReactNode,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -64,24 +66,35 @@ export function PendingThumbnail({ label }: { label: string }) {
   return <Thumbnail label={label} isLoading xstyle={styles.thumbnail} />;
 }
 
-// Stored images, by attachment: an image's URL is its stored copy's
-// (the host's `assetUrl`), so the webview loads, decodes and caches it
-// natively and the thumbnail and the viewer share one URL. It's
-// used from the first render (the image paints as soon as a frame does,
-// instead of after a JS round trip queued behind the transcript rendering);
-// a decode in the background (`img.decode()`) is how a failed read is
-// noticed, since `Thumbnail` has no error callback. A store
-// (`useSyncExternalStore`) so a failure reaches every chip and the viewer.
+// Images, by attachment: an image's URL is its stored copy's (the host's
+// `assetUrl`), so the webview loads, decodes and caches it natively and the
+// thumbnail and the viewer share one URL. It's used from the first render (the
+// image paints as soon as a frame does, instead of after a JS round trip
+// queued behind the transcript rendering); a decode in the background
+// (`img.decode()`) is how a failed read is noticed, since `Thumbnail` has no
+// error callback. Where the copy is on another computer (the phone), there's no
+// such URL: `LoadImage` gets one. A store (`useSyncExternalStore`) so a change
+// reaches every chip and the viewer.
 type ImageState =
-  // `url` is shown already; the decode check hasn't come back yet.
-  | { status: "loading"; url: string }
+  // With a `url` it's shown already: the decode check hasn't come back yet.
+  | { status: "loading"; url?: string }
   | { status: "ready"; url: string }
   | { status: "error"; error: string };
 
-type AssetUrl = UiHost["assetUrl"];
+type AssetUrl = NonNullable<UiHost["assetUrl"]>;
 
-const images = new Map<string, ImageState>();
-const checked = new Set<string>();
+/** A URL the page can show an attached image from, got from wherever it is.
+ * One function for as long as what it gave stays good. */
+export type LoadImage = (attachment: Attachment) => Promise<string>;
+
+// Where the images come from: one of the two.
+type ImageSource =
+  | { assetUrl: AssetUrl; load?: undefined }
+  | { load: LoadImage; assetUrl?: undefined };
+
+// Each source's own, gone with it.
+const stores = new WeakMap<object, Map<string, ImageState>>();
+const checked = new WeakSet<ImageState>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -90,36 +103,60 @@ function notify() {
   for (const l of listeners) l();
 }
 
+function storeOf({ assetUrl, load }: ImageSource) {
+  const key = load ?? assetUrl;
+  let images = stores.get(key);
+  if (!images) {
+    images = new Map();
+    stores.set(key, images);
+  }
+  return images;
+}
+
 // The image's state, created on first ask without notifying anyone (it's
 // what every reader would compute anyway), so it can back a snapshot.
-function imageState(attachment: Attachment, assetUrl: AssetUrl): ImageState {
+function imageState(attachment: Attachment, source: ImageSource): ImageState {
+  const images = storeOf(source);
   let state = images.get(attachment.id);
   if (!state) {
-    state = attachment.storedPath
-      ? { status: "loading", url: assetUrl(attachment.storedPath) }
+    state = attachment.path
+      ? { status: "loading", url: source.assetUrl?.(attachment.path) }
       : { status: "error", error: "No stored copy of this image." };
     images.set(attachment.id, state);
   }
   return state;
 }
 
-function checkImage(attachment: Attachment, assetUrl: AssetUrl) {
-  const state = imageState(attachment, assetUrl);
-  if (state.status !== "loading" || checked.has(attachment.id)) return;
-  checked.add(attachment.id);
-  const { url } = state;
-  const probe = new Image();
-  probe.src = url;
-  probe.decode().then(
-    () => {
+function checkImage(attachment: Attachment, source: ImageSource) {
+  const images = storeOf(source);
+  let state = imageState(attachment, source);
+  // One that didn't arrive is asked for again when it's next shown.
+  if (state.status === "error" && source.load && attachment.path) {
+    state = { status: "loading" };
+    images.set(attachment.id, state);
+    notify();
+  }
+  if (state.status !== "loading" || checked.has(state)) return;
+  checked.add(state);
+  const decode = async (url: string) => {
+    const probe = new Image();
+    probe.src = url;
+    await probe.decode().catch(() => {
+      throw new Error("Its stored copy couldn't be read.");
+    });
+    return url;
+  };
+  const loaded = source.load
+    ? source.load(attachment).then(decode)
+    : decode(state.url ?? "");
+  loaded.then(
+    (url) => {
       images.set(attachment.id, { status: "ready", url });
       notify();
     },
-    () => {
-      images.set(attachment.id, {
-        status: "error",
-        error: "Its stored copy couldn't be read.",
-      });
+    (e) => {
+      const error = e instanceof Error ? e.message : String(e);
+      images.set(attachment.id, { status: "error", error });
       notify();
     },
   );
@@ -132,20 +169,19 @@ function subscribe(listener: () => void) {
   };
 }
 
-function useImage(attachment: Attachment): ImageState {
-  const { assetUrl } = useUiHost();
-  useEffect(() => checkImage(attachment, assetUrl), [attachment, assetUrl]);
-  return useSyncExternalStore(subscribe, () =>
-    imageState(attachment, assetUrl),
-  );
+function useImage(attachment: Attachment, source: ImageSource): ImageState {
+  useEffect(() => checkImage(attachment, source), [attachment, source]);
+  return useSyncExternalStore(subscribe, () => imageState(attachment, source));
 }
 
 // Every image's state, for the viewer: re-read whenever any image's
 // changes (`version` is the store's snapshot, a stable number).
-function useImages(list: Attachment[]): ImageState[] {
-  const { assetUrl } = useUiHost();
+function useImages(
+  list: readonly Attachment[],
+  source: ImageSource,
+): ImageState[] {
   useSyncExternalStore(subscribe, () => version);
-  return list.map((attachment) => imageState(attachment, assetUrl));
+  return list.map((attachment) => imageState(attachment, source));
 }
 
 // A blank image for the viewer to show for one that failed; its caption
@@ -154,8 +190,8 @@ const BLANK_IMAGE =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
 // What a chip's tooltip says beyond its name: the original path, size, and
-// anything changed on the way in.
-function details(a: Attachment) {
+// anything changed on the way in. No path where that's another computer's.
+function details(a: Attachment, hasPath = true) {
   const size =
     a.kind === "image" && a.width && a.height
       ? `${formatBytes(a.size)} · ${a.width}×${a.height}`
@@ -164,7 +200,7 @@ function details(a: Attachment) {
   return (
     <VStack gap={0}>
       <Text>{a.name}</Text>
-      <Text maxLines={3}>{a.originalPath ?? "Pasted"}</Text>
+      {hasPath && <Text maxLines={3}>{a.originalPath ?? "Pasted"}</Text>}
       <Text>{size}</Text>
       {warning && <Text>{warning}</Text>}
     </VStack>
@@ -173,17 +209,21 @@ function details(a: Attachment) {
 
 function ImageChip({
   attachment,
+  source,
   onOpen,
   onRemove,
   option,
 }: {
   attachment: Attachment;
+  source: ImageSource;
   onOpen: () => void;
   onRemove?: () => void;
   // Set when it's a row of the composer drawer's list (`ChipRows`).
   option?: ChipOptionProps;
 }) {
-  const image = useImage(attachment);
+  const image = useImage(attachment, source);
+  // A path on another computer isn't much to go by.
+  const hasPath = source.load === undefined;
   const thumbnail = (
     <Thumbnail
       src={image.status === "error" ? undefined : image.url}
@@ -200,11 +240,11 @@ function ImageChip({
       content={
         image.status === "error" ? (
           <VStack gap={0}>
-            {details(attachment)}
+            {details(attachment, hasPath)}
             <Text>Couldn't load it: {image.error}</Text>
           </VStack>
         ) : (
-          details(attachment)
+          details(attachment, hasPath)
         )
       }
       delay={400}
@@ -214,8 +254,8 @@ function ImageChip({
   );
 }
 
-// A non-image file: its name and size; clicking offers to open it or show
-// it in the file manager.
+// A non-image file, or an image that isn't here to show: its name and size;
+// clicking offers to open it or show it in the file manager.
 function FileChip({
   attachment,
   onOpen,
@@ -227,9 +267,12 @@ function FileChip({
   onRemove?: () => void;
   option?: ChipOptionProps;
 }) {
+  const { assetUrl } = useUiHost();
   const warning = attachmentWarning(attachment);
   const icon = warning ? (
     <FileWarning size={12} />
+  ) : attachment.kind === "image" ? (
+    <ImageIcon size={12} />
   ) : attachment.kind === "text" ? (
     <FileText size={12} />
   ) : (
@@ -246,7 +289,7 @@ function FileChip({
     onRemove,
   } as const;
   const inTooltip = (chip: ReactNode) => (
-    <Tooltip content={details(attachment)} delay={400}>
+    <Tooltip content={details(attachment, assetUrl !== null)} delay={400}>
       {option ? <ChipOption {...option}>{chip}</ChipOption> : chip}
     </Tooltip>
   );
@@ -313,15 +356,22 @@ export default function AttachmentChips({
   attachments,
   onOpenFile,
   onRemove,
+  loadImage,
+  onViewImages,
   isInDrawer = false,
   onFocusLost,
   children,
 }: {
-  attachments: Attachment[];
+  attachments: readonly Attachment[];
   // Opens a file that isn't an image, or shows it in its folder
   // (`isReveal`); without it those chips have no menu.
   onOpenFile?: (id: string, isReveal: boolean) => void;
   onRemove?: (id: string) => void;
+  // Gets an image that isn't a file of this computer's.
+  loadImage?: LoadImage;
+  // Shows the images in a viewer of the caller's (`AttachmentViewer`), which
+  // lasts when this message is scrolled away.
+  onViewImages?: (images: Attachment[], index: number) => void;
   // In the composer's drawer.
   isInDrawer?: boolean;
   // In the drawer: the last chip was removed with focus on it.
@@ -329,19 +379,27 @@ export default function AttachmentChips({
   // What follows the chips (a `PendingThumbnail`).
   children?: ReactNode;
 }) {
-  const imageAttachments = attachments.filter((a) => a.kind === "image");
+  const source = useImageSource(loadImage);
+  const isShown = (a: Attachment) => a.kind === "image" && source !== null;
+  const imageAttachments = attachments.filter(isShown);
   const [viewing, setViewing] = useState<number | null>(null);
+  const view = (a: Attachment) => {
+    const index = imageAttachments.indexOf(a);
+    if (onViewImages) onViewImages(imageAttachments, index);
+    else setViewing(index);
+  };
   const chip = (a: Attachment, option?: ChipOptionProps) => {
     const common = {
       attachment: a,
       onRemove: onRemove && (() => onRemove(a.id)),
       option,
     };
-    return a.kind === "image" ? (
+    return a.kind === "image" && source ? (
       <ImageChip
         key={a.id}
         {...common}
-        onOpen={() => setViewing(imageAttachments.indexOf(a))}
+        source={source}
+        onOpen={() => view(a)}
       />
     ) : (
       <FileChip
@@ -351,9 +409,10 @@ export default function AttachmentChips({
       />
     );
   };
-  const lightbox = viewing !== null && (
+  const lightbox = viewing !== null && source && (
     <ImageViewer
       images={imageAttachments}
+      source={source}
       index={viewing}
       onIndexChange={setViewing}
       onClose={() => setViewing(null)}
@@ -371,12 +430,12 @@ export default function AttachmentChips({
 
   const actionsOf = (a: Attachment): RowAction[] => {
     const actions: RowAction[] = [];
-    if (a.kind === "image") {
+    if (isShown(a)) {
       actions.push({
         id: "view",
         label: "View",
         icon: Maximize2,
-        onSelect: () => setViewing(imageAttachments.indexOf(a)),
+        onSelect: () => view(a),
       });
     } else if (onOpenFile) {
       actions.push(
@@ -410,10 +469,7 @@ export default function AttachmentChips({
     id: a.id,
     label: a.name,
     actions: actionsOf(a),
-    onActivate:
-      a.kind === "image"
-        ? () => setViewing(imageAttachments.indexOf(a))
-        : undefined,
+    onActivate: isShown(a) ? () => view(a) : undefined,
     render: (option) => chip(a, option),
   }));
   return (
@@ -435,22 +491,49 @@ export default function AttachmentChips({
   );
 }
 
+// Where this app's images come from, if they can be shown at all. The same
+// object from one render to the next, as their states are kept by it.
+function useImageSource(loadImage: LoadImage | undefined): ImageSource | null {
+  const { assetUrl } = useUiHost();
+  return useMemo(
+    () => (loadImage ? { load: loadImage } : assetUrl ? { assetUrl } : null),
+    [loadImage, assetUrl],
+  );
+}
+
+// The viewer of `onViewImages`, for images got by `loadImage`.
+export function AttachmentViewer({
+  loadImage,
+  ...props
+}: {
+  loadImage: LoadImage;
+  images: readonly Attachment[];
+  index: number;
+  onIndexChange: (index: number) => void;
+  onClose: () => void;
+}) {
+  const source = useImageSource(loadImage);
+  return source && <ImageViewer {...props} source={source} />;
+}
+
 // The message's images in a lightbox, open on `index` straight away: each
 // shows as soon as the webview has it (usually already, from its
 // thumbnail), with "Loading…" in its caption until it's decoded, or why it
 // couldn't be read.
 function ImageViewer({
   images: list,
+  source,
   index,
   onIndexChange,
   onClose,
 }: {
-  images: Attachment[];
+  images: readonly Attachment[];
+  source: ImageSource;
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
 }) {
-  const states = useImages(list);
+  const states = useImages(list, source);
   return (
     <Lightbox
       isOpen
@@ -458,7 +541,7 @@ function ImageViewer({
       media={list.map((a, i) => {
         const state = states[i];
         return {
-          src: state.status === "error" ? BLANK_IMAGE : state.url,
+          src: ("url" in state && state.url) || BLANK_IMAGE,
           alt: a.name,
           caption:
             state.status === "ready"

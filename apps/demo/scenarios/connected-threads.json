@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Connected threads",
   "scenes": [
     {
@@ -77,13 +77,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c0",
+              "callId": "c0",
               "name": "Read src/editor/Editor.tsx",
               "arguments": {
                 "path": "src/editor/Editor.tsx"
               },
-              "kind": "read",
-              "locations": []
+              "kind": "read"
             }
           }
         },
@@ -93,7 +92,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c0",
+              "callId": "c0",
               "result": "export function Editor({ doc }: EditorProps) {\n  const [text, setText] = useState(doc.text);\n\n  return <Canvas value={text} onChange={setText} />;\n}\n"
             }
           }
@@ -166,13 +165,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "name": "ai-leash: read_thread",
               "arguments": {
                 "thread": "3f9c2a71"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -182,7 +179,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "result": "Thread `3f9c2a71`: \"How drafts should save\"\nLink it in a reply as @thread:3f9c2a71 (plain text, shown as a chip).\nKind: plain thread\nProject: \"studio\" (/home/you/studio)\nLast activity: 2026-01-15 10:02 (UTC+00:00), 14 minutes ago\nMessage it with send_message to \"3f9c2a71\".\n\nTranscript:\n### User\nWork out how the editor should save drafts. Don't build it yet.\n\n### Agent\nHere's what I'd do:\n\n- **When:** 800 ms after the last keystroke, and never while typing.\n- **Where:** on this device, one draft per document.\n- **What you see:** a quiet *Saved* in the status bar, no dialog."
             }
           }
@@ -273,14 +270,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "name": "Create src/editor/useAutosave.ts",
               "arguments": {
                 "path": "src/editor/useAutosave.ts",
                 "content": "import { useEffect, useState } from \"react\";\nimport { saveDraft } from \"./drafts\";\n\nconst IDLE_MS = 800;\n\n// Saves the draft once typing stops. True when it's saved.\nexport function useAutosave(id: string, text: string) {\n  const [saved, setSaved] = useState(text);\n\n  useEffect(() => {\n    if (text === saved) return;\n    const timer = setTimeout(() => {\n      saveDraft(id, text);\n      setSaved(text);\n    }, IDLE_MS);\n    return () => clearTimeout(timer);\n  }, [id, text, saved]);\n\n  return text === saved;\n}\n"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -290,7 +286,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "result": "Created src/editor/useAutosave.ts"
             }
           }
@@ -301,15 +297,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c3",
+              "callId": "c3",
               "name": "Edit src/editor/Editor.tsx",
               "arguments": {
                 "path": "src/editor/Editor.tsx",
                 "old_string": "useState(doc.text);\n\n  return <Canvas value={text} onChange={setText} />;",
                 "new_string": "useState(doc.text);\n  const isSaved = useAutosave(doc.id, text);\n\n  return (\n    <>\n      <Canvas value={text} onChange={setText} />\n      <StatusBar>{isSaved && \"Saved\"}</StatusBar>\n    </>\n  );"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -319,7 +314,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c3",
+              "callId": "c3",
               "result": "Edited src/editor/Editor.tsx"
             }
           }
@@ -330,14 +325,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c4",
+              "callId": "c4",
               "name": "Create src/editor/useAutosave.test.ts",
               "arguments": {
                 "path": "src/editor/useAutosave.test.ts",
                 "content": "import { act, renderHook } from \"@testing-library/react\";\nimport { expect, it, vi } from \"vitest\";\nimport { useAutosave } from \"./useAutosave\";\n\nit(\"saves once typing stops\", () => {\n  vi.useFakeTimers();\n  const { result, rerender } = renderHook(\n    ({ text }) => useAutosave(\"doc-1\", text),\n    { initialProps: { text: \"\" } },\n  );\n  rerender({ text: \"Hello\" });\n  expect(result.current).toBe(false);\n  act(() => vi.advanceTimersByTime(800));\n  expect(result.current).toBe(true);\n});\n"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -347,7 +341,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c4",
+              "callId": "c4",
               "result": "Created src/editor/useAutosave.test.ts"
             }
           }
@@ -358,13 +352,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c5",
+              "callId": "c5",
               "name": "pnpm test autosave",
               "arguments": {
                 "command": "pnpm test autosave"
               },
-              "kind": "execute",
-              "locations": []
+              "kind": "execute"
             }
           }
         },
@@ -374,7 +367,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c5",
+              "callId": "c5",
               "result": " ✓ src/editor/useAutosave.test.ts (1 test) 38ms\n\n Test Files  1 passed (1)\n      Tests  1 passed (1)\n"
             }
           }
@@ -385,14 +378,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c6",
+              "callId": "c6",
               "name": "ai-leash: send_message",
               "arguments": {
                 "to": "3f9c2a71",
                 "message": "Autosave is in, the way you decided: 800 ms after the last keystroke, on this device, with a quiet *Saved*.\n\nOne gap: closing the tab within those 800 ms still loses the last words. Should it also save on close?"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -402,7 +393,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c6",
+              "callId": "c6",
               "result": "Sent to thread \"How drafts should save\". It answers with send_message if it has something to say; nothing else it writes comes back."
             }
           }
@@ -414,8 +405,8 @@
           "event": {
             "type": "agent_message",
             "payload": {
-              "from": "b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914",
-              "content": "Autosave is in, the way you decided: 800 ms after the last keystroke, on this device, with a quiet *Saved*.\n\nOne gap: closing the tab within those 800 ms still loses the last words. Should it also save on close?"
+              "fromThreadId": "b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914",
+              "text": "Autosave is in, the way you decided: 800 ms after the last keystroke, on this device, with a quiet *Saved*.\n\nOne gap: closing the tab within those 800 ms still loses the last words. Should it also save on close?"
             }
           }
         },
@@ -526,14 +517,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c7",
+              "callId": "c7",
               "name": "mcp__ai-leash__send_message",
               "arguments": {
                 "to": "b71e04d8",
                 "message": "Yes, also save when the tab closes. Everything else stays as decided."
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -544,7 +533,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c7",
+              "callId": "c7",
               "result": "Sent to thread \"Autosave in the editor\". It answers with send_message if it has something to say; nothing else it writes comes back."
             }
           }
@@ -555,8 +544,8 @@
           "event": {
             "type": "agent_message",
             "payload": {
-              "from": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
-              "content": "Yes, also save when the tab closes. Everything else stays as decided."
+              "fromThreadId": "3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483",
+              "text": "Yes, also save when the tab closes. Everything else stays as decided."
             }
           }
         },
@@ -584,15 +573,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c8",
+              "callId": "c8",
               "name": "Edit src/editor/useAutosave.ts",
               "arguments": {
                 "path": "src/editor/useAutosave.ts",
                 "old_string": "  return text === saved;",
                 "new_string": "  useEffect(() => {\n    const save = () => saveDraft(id, text);\n    addEventListener(\"pagehide\", save);\n    return () => removeEventListener(\"pagehide\", save);\n  }, [id, text]);\n\n  return text === saved;"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -647,7 +635,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c8",
+              "callId": "c8",
               "result": "Edited src/editor/useAutosave.ts"
             }
           }

@@ -29,6 +29,8 @@ export interface ComposerToolbarProps {
     // Set to open it from outside ("/model"); else it's opened by its button.
     isOpen?: boolean;
     onOpenChange?: (isOpen: boolean) => void;
+    // Types into its search for the user (the web demo's script).
+    query?: string;
   };
   // The agent's own "thought level" picker; hidden when it has none.
   effort?: {
@@ -37,14 +39,14 @@ export interface ComposerToolbarProps {
     onSelect: (value: string) => void;
   } | null;
   // The agent's own modes, else AI Leash's permission levels
-  // (`PERMISSION_LEVEL_OPTIONS`).
-  permission: {
+  // (`PERMISSION_LEVEL_OPTIONS`); left out until they're known.
+  permission?: {
     options: PermissionModeOption[];
     value: string;
     onSelect: (value: string) => void;
     // Full access: the trigger's warning style.
     isWarning?: boolean;
-  };
+  } | null;
   // Free-text model id, for a provider with no model list to pick from.
   modelId?: { value: string; onChange: (value: string) => void } | null;
 }
@@ -81,6 +83,7 @@ export default function ComposerToolbar({
           dangerMessage={model.blockedReason}
           loading={model.isPending}
           open={model.isOpen ?? isModelOpen}
+          query={model.query}
           onOpenChange={(isOpen) => {
             setIsModelOpen(isOpen);
             model.onOpenChange?.(isOpen);

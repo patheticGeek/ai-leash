@@ -9,7 +9,6 @@
 // mention.
 
 import { MENTION_DRAG_TYPE, mentionToken } from "@ai-leash/core/text";
-import type { GitMarker } from "@ai-leash/core/workspace";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
 import { ContextMenu } from "@astryxdesign/core/ContextMenu";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -18,7 +17,6 @@ import { Layout, LayoutContent } from "@astryxdesign/core/Layout";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import {
@@ -42,21 +40,16 @@ import {
 } from "react";
 import { type RowAction, rowMenuItems } from "../primitives/rowActions";
 import { rowIdAt } from "../primitives/rowIdAt";
-import {
-  type TreeRowNode,
-  TreeRows,
-  type TreeRowTone,
-} from "../primitives/TreeRows";
+import { type TreeRowNode, TreeRows } from "../primitives/TreeRows";
 import type { RowListHandle } from "../primitives/useRowList";
+import {
+  type FileEntry,
+  type FileMatch,
+  FileName,
+  MarkerLetter,
+} from "./fileRows";
 import { NameField } from "./NameField";
 import { PanelRows } from "./PanelRows";
-
-const toneStyles = stylex.create({
-  success: { color: colorVars["--color-text-success"] },
-  warning: { color: colorVars["--color-text-warning"] },
-  error: { color: colorVars["--color-text-error"] },
-  disabled: { color: colorVars["--color-text-disabled"] },
-});
 
 const styles = stylex.create({
   root: { minHeight: "100%", paddingBottom: spacingVars["--spacing-8"] },
@@ -74,29 +67,6 @@ const styles = stylex.create({
 // A row dragged onto a folder moves it there. Separate from
 // `MENTION_DRAG_TYPE`, which drops it into the composer.
 const MOVE_DRAG_TYPE = "application/x-ai-leash-move";
-
-export interface FileEntry {
-  // Its absolute path: the row's id.
-  path: string;
-  name: string;
-  // Its path in the checkout, "/"-separated, a folder's ending in "/": what a
-  // mention of it says.
-  mentionPath: string;
-  isDir: boolean;
-  // False for a file the side panel can't show; it still has its menu.
-  canOpen: boolean;
-  // How a change (or being ignored) tints its name and icon.
-  tone?: TreeRowTone;
-  // A change's letter at the row's end.
-  marker?: GitMarker;
-  // A folder's entries; undefined until they're loaded.
-  children?: readonly FileEntry[];
-}
-
-export interface FileMatch extends FileEntry {
-  // The folder it's in, in the checkout; "" at the top.
-  folder: string;
-}
 
 // What came of a rename or a new item: whether the name field can close (a
 // refused name keeps it open, to fix), and where the item is now.
@@ -119,6 +89,9 @@ export interface FilesPanelProps {
   matches: { query: string; files: readonly FileMatch[] } | "pending" | null;
   onOpen: (entry: FileEntry) => void;
   onMention: (entry: FileEntry) => void;
+  // A row is being dragged, which the composer takes as that path's mention:
+  // its path when the drag starts, null when it ends.
+  onDragMention?: (mentionPath: string | null) => void;
   // Opens the folder an entry is in (or the checkout's) in the file manager.
   onReveal: (entry: FileEntry) => void;
   onRevealRoot: () => void;
@@ -165,21 +138,6 @@ function indexEntries(
   return into;
 }
 
-function MarkerLetter({ marker }: { marker: GitMarker }) {
-  return (
-    <Tooltip content={marker.label} hasHoverIndication={false}>
-      <Text
-        type="code"
-        size="xsm"
-        aria-label={marker.label}
-        xstyle={toneStyles[marker.tone]}
-      >
-        {marker.letter}
-      </Text>
-    </Tooltip>
-  );
-}
-
 export function FilesPanel({
   rootPath,
   entries,
@@ -191,6 +149,7 @@ export function FilesPanel({
   matches,
   onOpen,
   onMention,
+  onDragMention,
   onReveal,
   onRevealRoot,
   onCreate,
@@ -399,6 +358,7 @@ export function FilesPanel({
       e.dataTransfer.setData(MENTION_DRAG_TYPE, mentionPath);
       e.dataTransfer.setData("text/plain", mentionToken(mentionPath));
       e.dataTransfer.effectAllowed = "copy";
+      onDragMention?.(mentionPath);
       // A match has no folders around it to drop it into.
       if (isSearching) return;
       dragged.current = path;
@@ -406,6 +366,7 @@ export function FilesPanel({
       e.dataTransfer.effectAllowed = "copyMove";
     },
     onDragEnd: () => {
+      onDragMention?.(null);
       dragged.current = null;
       setDropTarget(null);
     },
@@ -475,11 +436,7 @@ export function FilesPanel({
         rows={matches.files.map((file) => ({
           id: file.path,
           label: file.name,
-          title: renameField(file) ?? (
-            <Text maxLines={1} xstyle={file.tone && toneStyles[file.tone]}>
-              {file.name}
-            </Text>
-          ),
+          title: renameField(file) ?? <FileName entry={file} />,
           description: file.folder || undefined,
           startContent: <Icon icon={FileText} size="sm" color={file.tone} />,
           endContent: file.marker && <MarkerLetter marker={file.marker} />,

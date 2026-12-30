@@ -3,33 +3,33 @@
 // (`ThreadMentionChip`) and the `@` picker's thread rows. Pure, so the hook
 // (`useThreadSource`) and the picker share it.
 
-import type { ThreadSummary } from "../types/threads.ts";
-import { taskLabel } from "./taskLabel.ts";
+import type { Thread } from "../types/index.ts";
+import { fuzzyFilter } from "./fuzzyMatch.ts";
+import { isThreadQuery, THREAD_PREFIX, tabQueryKind } from "./mentionQuery.ts";
+import { threadTasksText } from "./threadTitle.ts";
 
-// The project thread, a task by number and title ("Task 42 · Fix login"), or
-// a thread by title.
+// The project thread, or a thread by its title.
 export function threadSourceLabel(
-  thread: Pick<ThreadSummary, "role" | "taskNumber" | "title">,
+  thread: Pick<Thread, "isBoard" | "title">,
 ): string {
-  if (thread.role === "project") return "Project thread";
-  if (thread.taskNumber != null) {
-    const title = thread.title || undefined;
-    const number = taskLabel(thread.taskNumber);
-    return title ? `${number} · ${title}` : number;
-  }
+  if (thread.isBoard) return "Project thread";
   return thread.title || "Untitled thread";
 }
 
-// A project's name as the nav panel shows it (the recent project's name, else
-// the folder's), or "No project" for a thread without one.
-export function projectName(
-  root: string | null,
-  recentProjects: readonly { path: string; name: string }[],
-): string {
-  if (root === null) return "No project";
-  return (
-    recentProjects.find((p) => p.path === root)?.name ??
-    root.split(/[\\/]/).filter(Boolean).pop() ??
-    root
-  );
+// As many threads as the file search returns files (`MAX_SEARCH_RESULTS` in
+// `mentions.rs`).
+const MAX_THREADS = 50;
+
+// The threads a mention's `@query` may mean, by their names or their tasks', the
+// best first.
+// None for a `terminal:` or `browser:` one.
+export function threadsForQuery<
+  T extends Pick<Thread, "isBoard" | "title" | "taskNumber" | "linkedTasks">,
+>(query: string, threads: readonly T[]): T[] {
+  if (tabQueryKind(query)) return [];
+  const name = isThreadQuery(query) ? query.slice(THREAD_PREFIX.length) : query;
+  return fuzzyFilter(name, threads, (t) => [
+    threadSourceLabel(t),
+    threadTasksText(t) ?? "",
+  ]).slice(0, MAX_THREADS);
 }

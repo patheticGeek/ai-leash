@@ -1,5 +1,5 @@
-import type { ActionSummary } from "@ai-leash/core/types";
-import { runState } from "@ai-leash/core/workspace";
+import type { Action } from "@ai-leash/core/types";
+import { currentAction, runState } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { ButtonGroup } from "@astryxdesign/core/ButtonGroup";
 import {
@@ -23,40 +23,40 @@ const styles = stylex.create({
   failed: { color: colorVars["--color-text-error"] },
 });
 
-// The action last run in this checkout (persisted by the backend, so it
-// survives a stop or app restart) is "current" and shown on the collapsed
-// button; falls back to the first action defined when none has ever been run
-// or the last-run one was deleted.
-function pickCurrent(actions: readonly ActionSummary[]): ActionSummary | null {
-  return actions.find((a) => a.lastRun) ?? actions[0] ?? null;
-}
-
 export interface ActionsSplitButtonProps {
-  actions: readonly ActionSummary[];
+  actions: readonly Action[];
   // Runs it, or stops it while it runs. The button spins until it resolves.
-  onToggle: (action: ActionSummary) => Promise<void>;
+  onToggle: (action: Action) => Promise<void>;
 }
 
 // The top bar's shortcut for the Actions tab (`ActionsPanel`): a split button
 // showing the last-ran action (or the first one, if none has run yet) that
 // starts/stops it on click, plus a dropdown for jumping to any other
-// action without having to open the side panel. Nothing without Actions.
+// action without having to open the side panel, amber while one of those runs.
+// Nothing without Actions.
 export function ActionsSplitButton({
   actions,
   onToggle,
 }: ActionsSplitButtonProps) {
-  const current = pickCurrent(actions);
+  // Persisted by the backend, so it survives a stop or app restart.
+  const current = currentAction(actions);
   if (!current) return null;
 
   const rest = actions.filter((a) => a.id !== current.id);
   const state = runState(current);
+  // Only the menu shows these, so its button goes amber and names them.
+  const running = rest.filter((a) => runState(a).isRunning).map((a) => a.name);
+  const restLabel =
+    running.length > 0
+      ? `Other actions: ${running.join(", ")} running`
+      : "Other actions";
 
   // Running: amber Stop + amber label. Failed: red Play + red label, exit
   // code in the tooltip. Idle/stopped/exited cleanly: plain Play.
-  const currentTooltip = current.running
+  const currentTooltip = state.isRunning
     ? `${current.name} is running — click to stop`
-    : state.failed
-      ? `${current.name} exited with code ${current.exitCode} — click to run again`
+    : state.hasFailed
+      ? `${current.name} exited with code ${current.run?.exitCode} — click to run again`
       : `Run ${current.name}`;
 
   return (
@@ -66,13 +66,13 @@ export function ActionsSplitButton({
         label={current.name}
         icon={<RunIcon action={current} />}
         // `clickAction` shows the stock spinner while the run/stop call is
-        // in flight — the "starting" state, before `run://status` lands.
+        // in flight — the "starting" state.
         clickAction={() => onToggle(current)}
         tooltip={currentTooltip}
         xstyle={[
           styles.current,
-          current.running && styles.running,
-          !current.running && state.failed && styles.failed,
+          state.isRunning && styles.running,
+          state.hasFailed && styles.failed,
         ]}
       />
       {rest.length > 0 && (
@@ -84,9 +84,15 @@ export function ActionsSplitButton({
             <IconButton
               {...triggerProps}
               size="sm"
-              label="Other actions"
-              tooltip="Other actions"
-              icon={<Icon icon={ChevronDown} size="sm" />}
+              label={restLabel}
+              tooltip={restLabel}
+              icon={
+                <Icon
+                  icon={ChevronDown}
+                  size="sm"
+                  color={running.length > 0 ? "warning" : undefined}
+                />
+              }
             />
           )}
         >

@@ -1,74 +1,64 @@
 import { describe, expect, it } from "vitest";
-import { messagesToEntries } from "../transcript/threadEntries.ts";
-import type { PersistedMessage } from "../types/threads.ts";
+import { isTurnRunning, openedThread } from "../transcript/index.ts";
+import { EMPTY_THREAD_STATE } from "../transcript/threadState.ts";
+import type { ThreadItem } from "../types/generated/host.ts";
 import { sceneStateAt } from "./player.ts";
 import {
   MAX_SLOT_MS,
   MIN_SLOT_MS,
-  scenarioFromMessages,
+  scenarioFromThread,
   streamPieces,
 } from "./record.ts";
 import { parseScenario, sceneDuration } from "./scenario.ts";
 
-let nextId = 1;
-function message(
-  role: string,
-  content: string,
-  createdAt: number,
-  extra: Partial<PersistedMessage> = {},
-): PersistedMessage {
-  return {
-    id: nextId++,
-    role,
-    content,
-    toolCalls: null,
-    createdAt,
-    durationSeconds: null,
-    fromThreadId: null,
-    attachments: [],
-    notice: null,
-    turnReport: null,
-    ...extra,
-  };
-}
+const report = {};
+const id = (messageId: number, part = 0) => ({ messageId, part });
 
-const report = { tokens: { input: 12 }, costs: [], compactions: 0 };
-
-const THREAD: PersistedMessage[] = [
-  message("user", "Fix the parser", 100, { turnReport: report }),
-  message("thinking", "Looking at it.", 103),
-  message("assistant", "Let me read it.", 103, {
-    toolCalls: [
-      {
-        id: "t1",
-        function: { name: "read_file", arguments: { path: "src/p.ts" } },
-      },
-      { id: null, function: { name: "grep", arguments: { q: "x" } } },
-    ],
-  }),
-  message("tool", "file contents", 104),
-  message("tool", "3 matches", 104),
-  message(
-    "plan",
-    JSON.stringify({
-      planId: "p",
-      plan: {
-        kind: "items",
-        entries: [{ content: "Fix", status: "completed" }],
-      },
-    }),
-    105,
-  ),
-  message("assistant", "Fixed it. The parser now handles empty input.", 160, {
-    durationSeconds: 60,
-  }),
-  message("status", "Compacting", 161),
-  message("user", "Thanks", 200),
-  message("assistant", "You're welcome.", 201),
+const THREAD: ThreadItem[] = [
+  {
+    type: "user",
+    id: id(1),
+    at: 100,
+    text: "Fix the parser",
+    report,
+    turnSeconds: 61,
+  },
+  { type: "thinking", id: id(2), at: 103, text: "Looking at it." },
+  { type: "reply", id: id(3), at: 103, text: "Let me read it." },
+  {
+    type: "tool",
+    id: id(3, 1),
+    at: 103,
+    call: {
+      callId: "t1",
+      name: "read_file",
+      arguments: { path: "src/p.ts" },
+    },
+    result: "file contents",
+  },
+  {
+    type: "tool",
+    id: id(3, 2),
+    at: 103,
+    call: { name: "grep", arguments: { q: "x" } },
+    result: "3 matches",
+  },
+  {
+    type: "plan",
+    id: id(6),
+    at: 105,
+    planId: "p",
+    plan: { kind: "items", items: [{ text: "Fix", status: "completed" }] },
+  },
+  { type: "reply", id: id(7), at: 160, text: "Fixed it. It reads more now." },
+  { type: "reply", id: id(8), at: 160, text: "Fixed the tests, too." },
+  { type: "status", id: id(9), at: 161, text: "Compacting" },
+  { type: "user", id: id(10), at: 200, text: "Thanks" },
+  { type: "reply", id: id(11), at: 201, text: "You're welcome." },
 ];
 
-describe("scenarioFromMessages", () => {
-  const scenario = scenarioFromMessages(THREAD, { id: "c1", title: "Parser" });
+describe("scenarioFromThread", () => {
+  const scenario = scenarioFromThread(THREAD, { id: "c1", title: "Parser" });
   const scene = scenario.scenes[0];
 
   it("is a valid scenario", () => {
@@ -81,7 +71,10 @@ describe("scenarioFromMessages", () => {
   it("replays to the same transcript a reload shows", () => {
     const end = sceneStateAt(scene, sceneDuration(scene));
     const replayed = end.threads.c1.state.entries;
-    const loaded = messagesToEntries(THREAD);
+    const loaded = openedThread(EMPTY_THREAD_STATE, {
+      items: THREAD,
+      info: {},
+    }).entries;
     const shape = (e: (typeof loaded)[number]) =>
       e.kind === "text"
         ? `${e.role}:${e.content}`
@@ -92,8 +85,8 @@ describe("scenarioFromMessages", () => {
             : e.kind;
     expect(replayed.map(shape)).toEqual(loaded.map(shape));
     // The report goes on the message that opened its turn.
-    expect(replayed[0]).toMatchObject({ role: "user", report });
-    expect(end.threads.c1.running).toBe(false);
+    expect(replayed[0]).toMatchObject({ role: "user", turn: { report } });
+    expect(isTurnRunning(end.threads.c1.state)).toBe(false);
   });
 
   it("types the user's messages, then sends them", () => {
@@ -132,11 +125,11 @@ describe("scenarioFromMessages", () => {
   it("gives calls without an id one, so their results still match", () => {
     const calls = scene.steps.flatMap((s) =>
       s.kind === "event" && s.event.type === "tool_call"
-        ? [s.event.payload.id]
+        ? [s.event.payload.callId]
         : [],
     );
     expect(calls[0]).toBe("t1");
-    expect(calls[1]).toMatch(/^call-\d+-1$/);
+    expect(calls[1]).toBe("call-3-2");
   });
 });
 

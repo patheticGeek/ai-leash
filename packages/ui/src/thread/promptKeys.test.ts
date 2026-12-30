@@ -91,6 +91,29 @@ describe("promptKeyAction", () => {
     ).toEqual({ type: "primary" });
   });
 
+  it("picks the one-of row Enter is on, unless it's the picked one", () => {
+    const row: PromptKeyTarget = {
+      tagName: "DIV",
+      role: "option",
+      optionIndex: 1,
+    };
+    const canMove = { canMove: true };
+    expect(promptKeyAction(key("Enter"), ctx(row, canMove))).toEqual({
+      type: "option",
+      index: 1,
+    });
+    expect(
+      promptKeyAction(key("Enter"), ctx({ ...row, isPicked: true }, canMove)),
+    ).toEqual({ type: "primary" });
+    // A several-of row has no `optionIndex`: Space ticks it, Enter goes on.
+    expect(
+      promptKeyAction(
+        key("Enter"),
+        ctx({ tagName: "DIV", role: "option" }, canMove),
+      ),
+    ).toEqual({ type: "primary" });
+  });
+
   it("moves the pick with the arrows only where the prompt allows it", () => {
     const canMove = { canMove: true };
     expect(promptKeyAction(key("ArrowDown"), ctx(CARD))).toBeNull();

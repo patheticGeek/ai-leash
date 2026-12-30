@@ -234,6 +234,16 @@ describe("shortcutForEvent", () => {
     }
   });
 
+  // What a browser tab's page asks before it takes a key (`BrowserTab`).
+  it("finds them in the field that types for a page, but for the plain keys", () => {
+    const target = element("TEXTAREA");
+    const mods = { ctrlKey: true, target };
+    const idOf = (k: ReturnType<typeof key>) => shortcutForEvent(k, false)?.id;
+    expect(idOf(key("B", { ...mods, shiftKey: true }))).toBe("openBrowser");
+    expect(idOf(key("b", mods))).toBe("toggleNavPanel");
+    expect(idOf(key("/", { target }))).toBeUndefined();
+  });
+
   it("returns null for keys nothing uses", () => {
     expect(shortcutForEvent(key("q", { ctrlKey: true }), false)).toBeNull();
     expect(shortcutForEvent(key("w", { ctrlKey: true }), false)).toBeNull();

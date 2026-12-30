@@ -12,37 +12,45 @@
 //! - **A phone asks to connect**: `on_pair_request`, from `remote::server`.
 //!
 //! Nothing is sent for a thread the user is looking at: the window is focused
-//! and the frontend reported the thread as on screen (`set_visible_threads`).
+//! and the frontend reported the thread as on screen (`window.set_visible_threads`).
 //!
 //! This decides whether to notify and what to say. Showing it is the host's,
 //! through the context's `Notifier` (`os_notifications.rs` in the app).
 
 use crate::app_context::AppContext;
 use crate::db;
-use crate::preferences::Preferences;
+use crate::host::{Answer, Caller, Handle};
 use crate::state::AppState;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::preferences::DevicePreferences;
+use ai_leash_protocol::registry::WindowSetVisibleThreads;
+use ai_leash_protocol::window::VisibleThreadsParams;
+use chrono::{DateTime, TimeZone};
 use std::collections::{HashMap, HashSet};
+use std::fmt::Display;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// What a notification is for. Each has its own toggle in Settings.
+/// What a notification is for. Settings has a switch for each, but one for
+/// `Ask` and `Permission` together.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Trigger {
     Complete,
     Ask,
     Permission,
-    Error,
+    Failed,
+    UsageLimit,
 }
 
 impl Trigger {
-    fn enabled(self, prefs: &Preferences) -> bool {
+    fn enabled(self, prefs: &DevicePreferences) -> bool {
         prefs.notifications_enabled
             && match self {
                 Trigger::Complete => prefs.notify_on_complete,
-                Trigger::Ask => prefs.notify_on_ask,
-                Trigger::Permission => prefs.notify_on_permission,
-                Trigger::Error => prefs.notify_on_error,
+                Trigger::Ask | Trigger::Permission => prefs.notify_on_prompts,
+                Trigger::Failed => prefs.notify_on_failed,
+                Trigger::UsageLimit => prefs.notify_on_usage_limit,
             }
     }
 
@@ -73,8 +81,7 @@ pub enum Target {
     Connectivity,
 }
 
-/// Shows notifications: the host's side of this module, next to its
-/// `EventSink`.
+/// Shows notifications: the host's side of this module.
 pub trait Notifier: Send + Sync {
     /// Must not block: it's called from the middle of a turn.
     fn show(&self, notification: Notification);
@@ -99,6 +106,9 @@ pub enum TurnOutcome {
 const COALESCE: Duration = Duration::from_secs(5);
 /// A permission request's title can be a whole command.
 const TITLE_CHARS: usize = 60;
+
+/// A turn that ended well, with nothing else to say about it.
+const FINISHED: &str = "Finished";
 
 /// In-memory, in `AppState::notifications`.
 pub struct NotificationState {
@@ -141,8 +151,12 @@ impl NotificationState {
 
 /// The frontend reports which threads are on screen whenever that
 /// changes (`useNotifications.ts`).
-pub fn set_visible_threads(state: &AppState, ids: Vec<String>) {
-    *state.notifications.visible.lock().unwrap() = ids.into_iter().collect();
+impl Handle for WindowSetVisibleThreads {
+    async fn handle(ctx: &AppContext, _: &Caller, p: VisibleThreadsParams) -> Answer<Empty> {
+        let visible = p.thread_ids.into_iter().collect();
+        *ctx.state.notifications.visible.lock().unwrap() = visible;
+        Ok(Empty {})
+    }
 }
 
 /// The app's window gained or lost focus.
@@ -167,30 +181,63 @@ pub fn on_turn_end(ctx: &AppContext, thread_id: &str, outcome: TurnOutcome, cont
         return;
     }
     let news = turn_news(&state.db, thread_id, &outcome, continues);
+    let is_news = news.is_some();
+    let body = news
+        .map(|(trigger, reason)| (trigger, with_reply(&state.db, thread_id, &outcome, &reason)));
     // Settings > Connectivity has its own switches for the phones: the user
     // may be away from this window, or have its notifications off.
-    crate::remote::on_turn_finished(ctx, thread_id, outcome, news.is_some());
-    if let Some((trigger, reason)) = news {
-        notify(ctx, thread_id, trigger, reason.to_string());
+    crate::remote::on_turn_finished(ctx, thread_id, outcome, is_news);
+    if let Some((trigger, body)) = body {
+        notify(ctx, thread_id, trigger, body);
     }
 }
 
-/// What the end of a turn has to tell the user, if anything.
+/// A finished turn's notification says what the agent last wrote, as the
+/// phone's does (`remote::hub`): "Finished" alone tells the user nothing to
+/// answer. Other news keeps its words, with the reply under them.
+fn with_reply(db: &db::Db, thread_id: &str, outcome: &TurnOutcome, reason: &str) -> String {
+    let reply = matches!(outcome, TurnOutcome::Completed)
+        .then(|| db::reply_of_latest_turn(db, thread_id))
+        .flatten()
+        .map(|text| crate::plain_text::of_markdown(&text, crate::remote::REPLY_UNITS))
+        .filter(|text| !text.is_empty());
+    match reply {
+        None => reason.to_string(),
+        Some(reply) if reason == FINISHED => reply,
+        Some(reply) => format!("{reason}\n{reply}"),
+    }
+}
+
+/// What the end of a turn has to tell the user, if anything. A failure and a
+/// usage limit are worded as the phone's notifications are (`strings.xml` in
+/// the host-link plugin).
 fn turn_news(
     db: &db::Db,
     thread_id: &str,
     outcome: &TurnOutcome,
     continues: bool,
-) -> Option<(Trigger, &'static str)> {
+) -> Option<(Trigger, String)> {
     match outcome {
         TurnOutcome::Cancelled => None,
-        TurnOutcome::Failed(_) => Some((Trigger::Error, "Turn failed")),
-        TurnOutcome::RateLimited { .. } => Some((Trigger::Error, "Hit a rate limit")),
+        TurnOutcome::Failed(error) => {
+            let reason = match one_line(error, crate::remote::ERROR_CHARS) {
+                error if error.is_empty() => "Turn failed".to_string(),
+                error => format!("Turn failed: {error}"),
+            };
+            Some((Trigger::Failed, reason))
+        }
+        TurnOutcome::RateLimited { reset_at_ms } => {
+            let reason = match reset_moment(*reset_at_ms, &chrono::Local::now()) {
+                Some(moment) => format!("Usage limit reached, resets {moment}"),
+                None => "Usage limit reached".to_string(),
+            };
+            Some((Trigger::UsageLimit, reason))
+        }
         TurnOutcome::Completed if continues => None,
         TurnOutcome::Completed => {
             let task = db::task_for_thread(db, thread_id);
             if task.as_ref().is_some_and(|t| t.status == "review") {
-                return Some((Trigger::Complete, "Ready for review"));
+                return Some((Trigger::Complete, "Ready for review".to_string()));
             }
             // A task the project thread started reports to it; the project
             // thread's own turn end is the one to hear about. Unless it's
@@ -198,9 +245,23 @@ fn turn_news(
             if task.is_some_and(|t| t.started_by_project) {
                 return None;
             }
-            Some((Trigger::Complete, "Finished"))
+            Some((Trigger::Complete, FINISHED.to_string()))
         }
     }
+}
+
+/// The time at `ms` in `now`'s zone, with the day when that isn't today.
+fn reset_moment<Z: TimeZone>(ms: i64, now: &DateTime<Z>) -> Option<String>
+where
+    Z::Offset: Display,
+{
+    let at = DateTime::from_timestamp_millis(ms)?.with_timezone(&now.timezone());
+    let format = if at.date_naive() == now.date_naive() {
+        "%H:%M"
+    } else {
+        "%a, %b %-d, %H:%M"
+    };
+    Some(at.format(format).to_string())
 }
 
 /// A tool call on `thread_id` (or a sub-agent of it) is waiting for
@@ -220,7 +281,7 @@ pub fn on_ask(ctx: &AppContext, thread_id: &str) {
 /// a toast says so.
 pub fn on_pair_request(ctx: &AppContext, name: &str) {
     let state = &ctx.state;
-    let prefs = state.preferences.lock().unwrap().clone();
+    let prefs = state.device_preferences.lock().unwrap().clone();
     if !prefs.notifications_enabled || state.notifications.focused.load(Ordering::Relaxed) {
         return;
     }
@@ -247,7 +308,7 @@ fn top_level(state: &AppState, thread_id: &str) -> String {
 
 fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
     let state = &ctx.state;
-    let prefs = state.preferences.lock().unwrap().clone();
+    let prefs = state.device_preferences.lock().unwrap().clone();
     if !trigger.enabled(&prefs) {
         return;
     }
@@ -270,12 +331,8 @@ fn notify(ctx: &AppContext, thread_id: &str, trigger: Trigger, body: String) {
     });
 }
 
-/// "Task 12: Fix the build" for a task thread, else the thread's title, else
-/// its project's folder name.
+/// The thread's title, else its project's folder name.
 fn thread_title(state: &AppState, thread_id: &str) -> String {
-    if let Some(task) = db::task_for_thread(&state.db, thread_id) {
-        return format!("Task {}: {}", task.number, task.title);
-    }
     let thread = db::get_thread(&state.db, thread_id);
     let project = thread.as_ref().and_then(|c| {
         std::path::Path::new(&c.project_root)
@@ -321,7 +378,10 @@ mod tests {
         assert_eq!(shown.len(), 1);
         assert_eq!(shown[0].opens, Target::Thread("t1".into()));
         assert_eq!(shown[0].body, "Needs permission: Run shell command");
-        assert_eq!(shown[0].attention, Preferences::default().notify_attention);
+        assert_eq!(
+            shown[0].attention,
+            DevicePreferences::default().notify_attention
+        );
 
         let visible = &t.ctx.state.notifications.visible;
         visible.lock().unwrap().insert("t2".into());
@@ -392,17 +452,64 @@ mod tests {
     }
 
     #[test]
-    fn toggles_gate_each_trigger_and_the_master_switch_all() {
-        let mut prefs = Preferences::default();
-        assert!(Trigger::Complete.enabled(&prefs));
-        assert!(Trigger::Ask.enabled(&prefs));
-        assert!(Trigger::Permission.enabled(&prefs));
-        prefs.notify_on_complete = false;
-        assert!(!Trigger::Complete.enabled(&prefs));
-        prefs.notify_on_error = true;
-        assert!(Trigger::Error.enabled(&prefs));
-        prefs.notifications_enabled = false;
-        assert!(!Trigger::Error.enabled(&prefs));
-        assert!(!Trigger::Ask.enabled(&prefs));
+    fn each_switch_gates_its_triggers_and_the_master_switch_all() {
+        const TRIGGERS: [Trigger; 5] = [
+            Trigger::Complete,
+            Trigger::Failed,
+            Trigger::UsageLimit,
+            Trigger::Ask,
+            Trigger::Permission,
+        ];
+        let silent = |switch_off: fn(&mut DevicePreferences)| {
+            let mut prefs = DevicePreferences::default();
+            switch_off(&mut prefs);
+            TRIGGERS
+                .into_iter()
+                .filter(|trigger| !trigger.enabled(&prefs))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(silent(|_| ()), []);
+        assert_eq!(
+            silent(|p| p.notify_on_complete = false),
+            [Trigger::Complete]
+        );
+        assert_eq!(silent(|p| p.notify_on_failed = false), [Trigger::Failed]);
+        assert_eq!(
+            silent(|p| p.notify_on_usage_limit = false),
+            [Trigger::UsageLimit]
+        );
+        assert_eq!(
+            silent(|p| p.notify_on_prompts = false),
+            [Trigger::Ask, Trigger::Permission]
+        );
+        assert_eq!(silent(|p| p.notifications_enabled = false), TRIGGERS);
+    }
+
+    #[test]
+    fn a_failure_says_what_went_wrong_and_a_usage_limit_when_it_resets() {
+        let t = test_context();
+        let db = &t.ctx.state.db;
+        let body = |outcome| turn_news(db, "t1", &outcome, false).unwrap();
+        let failed = |error: &str| body(TurnOutcome::Failed(error.into()));
+        assert_eq!(
+            failed("Broke\n  badly"),
+            (Trigger::Failed, "Turn failed: Broke badly".into())
+        );
+        assert_eq!(failed(" "), (Trigger::Failed, "Turn failed".into()));
+        let (trigger, said) = body(TurnOutcome::RateLimited { reset_at_ms: 0 });
+        assert_eq!(trigger, Trigger::UsageLimit);
+        assert!(said.starts_with("Usage limit reached, resets "), "{said}");
+    }
+
+    #[test]
+    fn a_reset_has_its_day_unless_it_is_today() {
+        let zone = chrono::FixedOffset::east_opt(2 * 3600).unwrap();
+        let now = zone.with_ymd_and_hms(2026, 12, 29, 21, 0, 0).unwrap();
+        let at = |hours: i64| {
+            let at = now + chrono::Duration::hours(hours);
+            reset_moment(at.timestamp_millis(), &now).unwrap()
+        };
+        assert_eq!(at(2), "23:00");
+        assert_eq!(at(4), "Wed, Dec 30, 01:00");
     }
 }

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Agent thread",
   "scenes": [
     {
@@ -176,7 +176,7 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "name": "spawn_sub_agent",
               "arguments": {
                 "jobs": [
@@ -186,9 +186,7 @@
                   }
                 ],
                 "agent": "Claude Code"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -199,11 +197,10 @@
             "type": "sub_agent_start",
             "payload": {
               "callId": "c1",
-              "subThreadId": "sub-a11y",
+              "threadId": "sub-a11y",
               "description": "Accessibility review",
               "prompt": "Review the welcome screen in src/components/Welcome.tsx for accessibility: headings, labels, focus order, visible focus and contrast. Don't edit anything; report what needs to change and why.",
-              "model": "Claude Code",
-              "effort": null
+              "model": "Claude Code"
             }
           }
         },
@@ -213,7 +210,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "result": "Spawned 1 sub-agent(s): Accessibility review. Results will be appended to this thread as each finishes."
             }
           }
@@ -224,13 +221,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "name": "read_file",
               "arguments": {
                 "path": "src/components/Welcome.tsx"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -267,7 +262,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>\n    </main>\n  );\n}\n"
             }
           }
@@ -287,13 +282,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c3",
+              "callId": "c3",
               "name": "read_file",
               "arguments": {
                 "path": "src/styles/welcome.css"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -304,7 +297,7 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "s1",
+              "callId": "s1",
               "name": "Read Welcome.tsx",
               "arguments": {
                 "file_path": "/home/you/studio/src/components/Welcome.tsx"
@@ -320,7 +313,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c3",
+              "callId": "c3",
               "result": ".welcome button {\n  margin: 4px;\n}\n"
             }
           }
@@ -331,15 +324,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c4",
+              "callId": "c4",
               "name": "edit_file",
               "arguments": {
                 "path": "src/components/Welcome.tsx",
                 "old_string": "<h2>Welcome to Studio!</h2>\n      <button onClick={onSetup}>Set up</button>\n      <button onClick={onTour}>Take a tour</button>",
                 "new_string": "<h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour\n      </a>"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -350,7 +341,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "s1",
+              "callId": "s1",
               "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour\n      </a>\n    </main>\n  );\n}\n"
             }
           }
@@ -361,7 +352,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c4",
+              "callId": "c4",
               "result": "Edited src/components/Welcome.tsx"
             }
           }
@@ -373,14 +364,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "s2",
+              "callId": "s2",
               "name": "grep \"focus-visible\" src/styles",
               "arguments": {
                 "pattern": "focus-visible",
                 "path": "src/styles"
               },
-              "kind": "search",
-              "locations": []
+              "kind": "search"
             }
           }
         },
@@ -390,15 +380,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c5",
+              "callId": "c5",
               "name": "edit_file",
               "arguments": {
                 "path": "src/styles/welcome.css",
                 "old_string": ".welcome button {\n  margin: 4px;\n}",
                 "new_string": ".welcome {\n  display: grid;\n  gap: 16px;\n  max-width: 32rem;\n}\n\n.welcome .primary {\n  font-weight: 600;\n}"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -409,7 +397,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "s2",
+              "callId": "s2",
               "result": "No matches."
             }
           }
@@ -420,7 +408,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c5",
+              "callId": "c5",
               "result": "Edited src/styles/welcome.css"
             }
           }
@@ -431,14 +419,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c6",
+              "callId": "c6",
               "name": "write_file",
               "arguments": {
                 "path": "src/components/Welcome.test.tsx",
                 "content": "import { render, screen } from \"@testing-library/react\";\nimport { expect, it, vi } from \"vitest\";\nimport { Welcome } from \"./Welcome\";\n\nconst show = () => render(<Welcome onSetup={vi.fn()} onTour={vi.fn()} />);\n\nit(\"has one main action\", () => {\n  show();\n  expect(screen.getAllByRole(\"button\")).toHaveLength(1);\n});\n\nit(\"offers the tour as a link\", () => {\n  show();\n  expect(screen.getByRole(\"link\", { name: /tour/ })).toBeVisible();\n});\n\nit(\"starts at a top-level heading\", () => {\n  show();\n  expect(screen.getByRole(\"heading\", { level: 1 })).toBeVisible();\n});\n"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -448,7 +434,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c6",
+              "callId": "c6",
               "result": "Wrote 566 bytes to src/components/Welcome.test.tsx"
             }
           }
@@ -543,13 +529,11 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c7",
+              "callId": "c7",
               "name": "shell",
               "arguments": {
                 "command": "pnpm test welcome"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -582,7 +566,7 @@
           "event": {
             "type": "tool_output",
             "payload": {
-              "id": "c7",
+              "callId": "c7",
               "output": " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow\n"
             }
           }
@@ -593,7 +577,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c7",
+              "callId": "c7",
               "result": " RUN  v5.1.2 /home/you/studio.worktrees/welcome-flow\n\n ✓ src/components/Welcome.test.tsx (3 tests) 212ms\n\n Test Files  1 passed (1)\n      Tests  3 passed (3)\n\n[exit code: 0]"
             }
           }
@@ -845,16 +829,23 @@
           "at": 24100,
           "kind": "event",
           "event": {
+            "type": "done",
+            "payload": null
+          },
+          "thread": "sub-a11y"
+        },
+        {
+          "at": 24100,
+          "kind": "event",
+          "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c8",
+              "callId": "c8",
               "name": "sub_agent_result",
               "arguments": {
                 "sub_thread_id": "sub-a11y",
                 "description": "Accessibility review"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -864,7 +855,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c8",
+              "callId": "c8",
               "result": "The welcome screen is close. Two things to change:\n\n1. **Visible focus.** The tour link has no focus style, so keyboard users lose their place. Give it the same outline as the button.\n2. **Heading level.** The page now starts at `h1`, which is right. Keep it that way.\n\nLabels, tab order and contrast (7.2:1) are fine."
             }
           }
@@ -915,15 +906,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c9",
+              "callId": "c9",
               "name": "edit_file",
               "arguments": {
                 "path": "src/styles/welcome.css",
                 "old_string": "  max-width: 32rem;\n}",
                 "new_string": "  max-width: 32rem;\n}\n\n.welcome :is(a, button):focus-visible {\n  outline: 2px solid currentColor;\n  outline-offset: 3px;\n}"
-              },
-              "kind": null,
-              "locations": []
+              }
             }
           }
         },
@@ -933,7 +922,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c9",
+              "callId": "c9",
               "result": "Edited src/styles/welcome.css"
             }
           }

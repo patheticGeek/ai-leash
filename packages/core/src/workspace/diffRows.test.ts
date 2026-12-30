@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { diffCode, diffRows, rowsOfComment, targetOfRows } from "./diffRows.ts";
+import type { ReviewComment } from "../types/index.ts";
 import {
-  type AnchoredComment,
+  diffCode,
+  diffRows,
+  joinHunks,
+  rowsOfComment,
+  targetOfRows,
+} from "./diffRows.ts";
+import {
+  anchorComment,
   formatReview,
   reviewMentions,
 } from "./reviewComments.ts";
@@ -30,6 +37,24 @@ describe("diffRows", () => {
       [11, 10],
       [undefined, undefined],
     ]);
+  });
+});
+
+describe("joinHunks", () => {
+  it("makes a hunk that two pages split whole again", () => {
+    const { header } = HUNKS[1];
+    const pages = [
+      [HUNKS[0], { header, text: "-gone" }],
+      [
+        {
+          header,
+          text: " end\n\\ No newline at end of file",
+          isContinued: true,
+        },
+      ],
+    ];
+    expect(joinHunks(pages)).toEqual(HUNKS);
+    expect(joinHunks([HUNKS])).toEqual(HUNKS);
   });
 });
 
@@ -79,26 +104,95 @@ describe("rowsOfComment", () => {
   });
 });
 
-describe("a removed line's comment in the review", () => {
-  it("quotes the line and doesn't attach the file for it", () => {
-    const comment: AnchoredComment = {
-      comment: {
-        id: "1",
-        path: "/r/a.ts",
-        startLine: 2,
-        endLine: 2,
-        snippet: "old",
-        body: "Keep this.",
-        createdAt: 0,
-        isRemoved: true,
-      },
-      anchor: { startLine: 2, endLine: 2, outdated: false },
-      code: "old",
-      relPath: "a.ts",
-    };
-    expect(reviewMentions([comment])).toEqual([]);
-    const text = formatReview([comment], "");
+const comment = (more: Partial<ReviewComment>): ReviewComment => ({
+  id: "1",
+  path: "a.ts",
+  startLine: 2,
+  endLine: 2,
+  snippet: "old",
+  body: "Keep this.",
+  createdAtMs: 0,
+  anchor: { startLine: 2, endLine: 2 },
+  ...more,
+});
+
+describe("anchorComment", () => {
+  const at = { startLine: 2, endLine: 3, snippet: "b\nc" };
+
+  it("follows its lines to where they are now", () => {
+    const same = { startLine: 2, endLine: 3 };
+    expect(anchorComment(at, "a\nb\nc")).toEqual(same);
+    expect(anchorComment(at, "a\nb \r\nc\r")).toEqual(same);
+    const moved = { startLine: 4, endLine: 5 };
+    expect(anchorComment(at, "a\nx\ny\nb\nc\nb\nz")).toEqual(moved);
+  });
+
+  it("is outdated, within the file, once they're gone", () => {
+    const isOutdated = true;
+    const old = { startLine: 2, endLine: 3, isOutdated };
+    expect(anchorComment(at, "a\nx\ny\nz")).toEqual(old);
+    const last = { startLine: 1, endLine: 1, isOutdated };
+    expect(anchorComment(at, "a")).toEqual(last);
+  });
+});
+
+// The host's own, which is what's sent, is tested for the same in
+// `crates/core/src/review.rs`.
+describe("the review's message", () => {
+  it("is one message by file", () => {
+    const at = (path: string, startLine: number, endLine: number) =>
+      comment({
+        path,
+        body: " Keep this.\n",
+        anchor: { startLine, endLine },
+      });
+    const comments = [at("a.ts", 5, 5), at("my b.ts", 1, 1), at("a.ts", 7, 9)];
+    expect(formatReview(comments, " Thanks ")).toBe(
+      [
+        "Code review: 3 comments. Please address each one. The files are attached; line numbers are the file's current lines.",
+        "### 1. @a.ts:5\nKeep this.",
+        "### 2. @a.ts:7-9\nKeep this.",
+        '### 3. @"my b.ts":1\nKeep this.',
+        "### Overall\nThanks",
+      ].join("\n\n"),
+    );
+  });
+
+  it("attaches a file once, with each comment's lines as they are now", () => {
+    const comments = [
+      comment({ anchor: { startLine: 5, endLine: 5 } }),
+      comment({ id: "2", anchor: { startLine: 7, endLine: 9 } }),
+    ];
+    expect(reviewMentions(comments)).toEqual(["a.ts"]);
+    const text = formatReview(comments, " Thanks ");
+    expect(text).toContain("Code review: 2 comments.");
+    expect(text).toContain("### 1. @a.ts:5\nKeep this.");
+    expect(text).toContain("### 2. @a.ts:7-9\nKeep this.");
+    expect(text).toMatch(/### Overall\nThanks$/);
+  });
+
+  it("quotes the lines the file doesn't have any more", () => {
+    const outdated = comment({
+      anchor: { startLine: 2, endLine: 2, isOutdated: true },
+    });
+    const text = formatReview([outdated], "");
+    expect(text).toContain("(outdated:");
+    expect(text).toContain("```\nold\n```\nKeep this.");
+  });
+
+  it("quotes a removed line and doesn't attach the file for it", () => {
+    const removed = comment({ isRemoved: true });
+    expect(reviewMentions([removed])).toEqual([]);
+    const text = formatReview([removed], "");
     expect(text).toContain("### 1. `a.ts` removed line 2");
     expect(text).toContain("```\nold\n```\nKeep this.");
+  });
+
+  it("quotes lines of a file outside the checkout", () => {
+    const outside = comment({ path: "/elsewhere/b.ts" });
+    expect(reviewMentions([outside])).toEqual([]);
+    const text = formatReview([outside], "");
+    expect(text).toContain("### 1. `/elsewhere/b.ts` line 2");
+    expect(text).toContain("```\nold\n```");
   });
 });

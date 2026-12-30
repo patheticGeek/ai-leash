@@ -88,5 +88,12 @@
     "reason": "full_moon",
     "message": "Not tonight",
     "until": 5
+  },
+  {
+    "type": "access",
+    "access": {
+      "level": "telepathy",
+      "range": 9
+    }
   }
 ]

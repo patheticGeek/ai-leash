@@ -10,11 +10,25 @@ import { Text } from "@astryxdesign/core/Text";
 import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { useEffect, useRef } from "react";
+
+const FADE = spacingVars["--spacing-4"];
 
 const styles = stylex.create({
   bar: { minHeight: spacingVars["--spacing-10"] },
   // The note gives way first, then truncates; the controls never do.
-  note: { minWidth: 0, flexShrink: 1, flexGrow: 1 },
+  note: { minWidth: 0, flexShrink: 1000, flexGrow: 1 },
+  controls: { minWidth: 0, flexShrink: 1 },
+  // The scenes scroll sideways where they don't all fit, fading out at the
+  // ends. No scrollbar: Previous and Next are right beside it.
+  scenes: {
+    minWidth: 0,
+    overflowX: "auto",
+    scrollbarWidth: "none",
+    paddingInline: FADE,
+    maskImage: `linear-gradient(to right, transparent, black ${FADE}, black calc(100% - ${FADE}), transparent)`,
+  },
+  allScenes: { flexShrink: 0, width: "max-content", maxWidth: "none" },
 });
 
 export interface DemoSceneOption {
@@ -52,6 +66,18 @@ export function SceneSwitcher({
     const next = scenes[(at + delta + scenes.length) % scenes.length];
     if (next) onSceneChange(next.id);
   };
+  // The current one in the middle of the row. Not `scrollIntoView`, which would
+  // also scroll a page around this one.
+  const rowRef = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: sceneId is a trigger-only dep: another scene is the checked one
+  useEffect(() => {
+    const row = rowRef.current;
+    const current = row?.querySelector('[aria-checked="true"]');
+    if (!row || !current) return;
+    const { left, width } = current.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    row.scrollBy({ left: left + width / 2 - (box.left + box.width / 2) });
+  }, [sceneId, isCompact]);
   const playLabel = isPlaying ? "Pause" : "Play";
   return (
     <HStack
@@ -70,7 +96,7 @@ export function SceneSwitcher({
       >
         {isCompact ? scenes[at]?.title : note}
       </Text>
-      <StackItem>
+      <StackItem xstyle={styles.controls}>
         <HStack vAlign="center" gap={1}>
           {onPlayingChange && (
             <IconButton
@@ -91,16 +117,23 @@ export function SceneSwitcher({
             onClick={() => step(-1)}
           />
           {!isCompact && (
-            <SegmentedControl
-              label="Scene"
-              size="sm"
-              value={sceneId}
-              onChange={onSceneChange}
-            >
-              {scenes.map((s) => (
-                <SegmentedControlItem key={s.id} value={s.id} label={s.title} />
-              ))}
-            </SegmentedControl>
+            <HStack ref={rowRef} xstyle={styles.scenes}>
+              <SegmentedControl
+                xstyle={styles.allScenes}
+                label="Scene"
+                size="sm"
+                value={sceneId}
+                onChange={onSceneChange}
+              >
+                {scenes.map((s) => (
+                  <SegmentedControlItem
+                    key={s.id}
+                    value={s.id}
+                    label={s.title}
+                  />
+                ))}
+              </SegmentedControl>
+            </HStack>
           )}
           <IconButton
             variant="ghost"

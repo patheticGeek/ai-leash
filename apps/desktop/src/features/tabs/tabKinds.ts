@@ -5,6 +5,7 @@ import {
   FileDiff,
   FileText,
   FolderTree,
+  Globe,
   type LucideIcon,
   MessageSquare,
   MessagesSquare,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { createElement } from "react";
-import { useThreadSummary } from "../../data/threads";
+import { useThreadRow } from "../../data/threads";
 import type { ShortcutId } from "../../lib/shortcuts";
 import {
   type PanelTabKind,
@@ -26,6 +27,7 @@ import {
 } from "../../store";
 import BoardTab from "../board/BoardTab";
 import ProjectThreadTab from "../board/ProjectThreadTab";
+import BrowserTab from "../browser/BrowserTab";
 import DiffTab from "../diff/DiffTab";
 import PlanTab from "../plan/PlanTab";
 import HtmlPreviewTab from "../preview/HtmlPreviewTab";
@@ -47,7 +49,7 @@ import { fileIcon } from "./fileIcon";
 function PrimaryThreadTab() {
   const threadId = useAppStore((s) => s.activeThreadId);
   const projectRoot = useAppStore((s) => s.projectRoot);
-  const isBoard = useThreadSummary(threadId)?.role === "project";
+  const isBoard = useThreadRow(threadId)?.isBoard;
   // `projectRoot` is null for a thread with no project; a board always has one.
   if (isBoard) return projectRoot && createElement(BoardTab, { projectRoot });
   return createElement(ThreadView, { threadId, projectRoot });
@@ -97,7 +99,7 @@ export interface TabKindDef {
    * for kinds whose live state survives that — a terminal's shell and xterm
    * live in `lib/terminalSessions.ts`, an Action's output is replayed from
    * the run (`attachRunOutput`), the file tree is all query cache, and a
-   * thread's stream lives in `thread/threadStreams.ts`, held open by `keepAlive`
+   * thread's stream lives in `data/threadStreams.ts`, held open by `keepAlive`
    * while the tab is hidden. */
   pauseWhenHidden?: true;
   /** Rendered beside a paused tab's content, outside its `<Activity>`, so it
@@ -142,9 +144,9 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
         ? createElement(SubAgentThreadTab, { subThreadId: tab.subThreadId })
         : null,
     mountMode: "keep-mounted-per-tab",
-    // Its thread is the store's (`subAgentThreads`), fed by its parent's
-    // stream, so it needs no keeper of its own.
     pauseWhenHidden: true,
+    keepAlive: (tab) =>
+      createElement(ThreadStreamKeeper, { threadId: tab.subThreadId }),
     openableFromPicker: false,
     icon: Bot,
   },
@@ -229,6 +231,19 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     hint: "Ask a side question about this thread",
     icon: MessagesSquare,
   },
+  // A website, in a browser that Rust runs (`lib/browserPages.ts`), which lives
+  // on while the tab is hidden: pausing it ends the effect that fetches the
+  // page's pictures. Each pick opens a new one.
+  browser: {
+    kind: "browser",
+    render: (tab) => createElement(BrowserTab, { tab }),
+    mountMode: "keep-mounted-per-tab",
+    pauseWhenHidden: true,
+    openableFromPicker: true,
+    label: "Browser",
+    hint: "Open a website or your dev server",
+    icon: Globe,
+  },
   file: {
     kind: "file",
     render: (tab) =>
@@ -240,7 +255,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDef> = {
     icon: FileText,
   },
   // Active-only: moving an iframe in the DOM reloads it anyway, and its
-  // HTML (or file path) lives on the tab.
+  // HTML lives on the tab.
   preview: {
     kind: "preview",
     render: (tab) => createElement(HtmlPreviewTab, { tab }),
@@ -284,8 +299,9 @@ export const PICKER_TAB_KINDS = Object.values(TAB_KINDS).filter(
   (def) => def.openableFromPicker,
 ) as (TabKindDef & { kind: PanelTabKind })[];
 
-// The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C), in the tab
-// chooser's order. The shortcut for a new side thread opens a new one each time.
+// The side-panel tools with a shortcut (⌃⇧F, T, S, A, D, C, B), in the
+// tab chooser's order. The ones for a terminal, a side thread and a browser open
+// a new one each time.
 export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openFiles", "filetree"],
   ["openTerminal", "terminal"],
@@ -293,4 +309,5 @@ export const PANEL_TOOL_SHORTCUTS: [ShortcutId, PanelTabKind][] = [
   ["openActions", "actions"],
   ["openDiff", "diff"],
   ["newSideThread", "sidethread"],
+  ["openBrowser", "browser"],
 ];

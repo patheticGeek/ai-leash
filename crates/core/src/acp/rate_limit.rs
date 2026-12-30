@@ -13,12 +13,18 @@
 //! "Resume automatically when a limit resets" on (the default), a new limit
 //! is armed as soon as it's recorded, and the banner only offers to cancel.
 
+use super::process::PromptFor;
 use super::AcpCommand;
 use crate::app_context::AppContext;
 use crate::db;
+use crate::host::{blocking, Answer, Caller, Handle};
 use crate::state::AppState;
-use crate::thread::{self, ChatMessage};
-pub use ai_leash_protocol::usage::RateLimitResume;
+use crate::thread::{self, composer, ChatMessage};
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::host::Empty;
+use ai_leash_protocol::registry::*;
+use ai_leash_protocol::transcript::RateLimit;
+use ai_leash_protocol::transcript::ThreadParams;
 use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 use chrono_tz::Tz;
 use regex::Regex;
@@ -228,13 +234,6 @@ fn limit_from_error(error: &agent_client_protocol::Error, now_secs: i64) -> Opti
     })
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 struct Detected {
     message: String,
     reset_at: i64,
@@ -255,38 +254,22 @@ fn detect(db: &db::Db, thread_id: &str) -> Option<Detected> {
     })
 }
 
-impl From<Detected> for RateLimitResume {
-    fn from(d: Detected) -> Self {
-        Self {
-            message: d.message,
-            reset_at: d.reset_at,
-            armed: d.armed,
-        }
-    }
+/// The limit `thread_id` waits for, as its info has it (`thread::live`).
+pub(crate) fn pending_rate_limit(db: &db::Db, thread_id: &str) -> Option<RateLimit> {
+    detect(db, thread_id).map(|d| RateLimit {
+        message: d.message,
+        resets_at: d.reset_at / 1000,
+        is_auto_resuming: d.armed,
+    })
 }
 
-/// Tells the thread's frontend the current pending-limit state
-/// (`null` when there is none).
+/// The thread's pending limit isn't what it was: its followers hear.
 pub(crate) fn publish(ctx: &AppContext, thread_id: &str) {
-    let state = &ctx.state;
-    let payload = detect(&state.db, thread_id).map(RateLimitResume::from);
-    let _ = ctx.emit(&format!("thread://{thread_id}/rate_limit"), payload);
-    refresh_sub_agent_list(ctx, thread_id);
-}
-
-/// A sub-agent's pending limit shows in its parent's running banner
-/// (`list_sub_agents`' `rateLimitResetAt`), so its parent's list is
-/// refetched whenever the limit is recorded or cleared.
-fn refresh_sub_agent_list(ctx: &AppContext, thread_id: &str) {
+    thread::live::info_changed(&ctx.state, thread_id);
+    thread::list::tell(&ctx.state, thread_id);
+    // A sub-agent's shows in its owner's list (`SubAgent::limit_resets_at`).
     if let Some(owner) = db::sub_agent_parent(ctx.db(), thread_id) {
-        let _ = ctx.emit(
-            "sub_agent://lifecycle",
-            serde_json::json!({
-                "threadId": thread_id,
-                "ownerId": owner,
-                "lifecycle": "rate_limit",
-            }),
-        );
+        thread::list::sub_agents_changed(&ctx.state, &owner);
     }
 }
 
@@ -303,7 +286,7 @@ fn spawn_timer(ctx: &AppContext, thread_id: &str, reset_at: i64) {
         let id = id.clone();
         async move {
             loop {
-                let remaining = reset_at + GRACE_MS - now_ms();
+                let remaining = reset_at + GRACE_MS - db::now_ms();
                 if remaining <= 0 {
                     break;
                 }
@@ -332,7 +315,7 @@ pub(crate) fn try_fire(ctx: &AppContext, thread_id: &str) {
     let Some(d) = detect(&state.db, thread_id) else {
         return;
     };
-    if !d.armed || d.reset_at + GRACE_MS > now_ms() {
+    if !d.armed || d.reset_at + GRACE_MS > db::now_ms() {
         return;
     }
     let prompt = resume_prompt(ResumeKind::of(&state.db, thread_id));
@@ -356,6 +339,7 @@ pub(crate) fn try_fire(ctx: &AppContext, thread_id: &str) {
             vec![],
             vec![],
             None,
+            PromptFor::Other,
         ))
         .is_err()
     {
@@ -371,12 +355,7 @@ pub(crate) fn try_fire(ctx: &AppContext, thread_id: &str) {
             attachments: Vec::new(),
         },
     );
-    let _ = ctx.emit(&format!("thread://{thread_id}/user_message"), prompt);
-    let _ = ctx.emit(
-        &format!("thread://{thread_id}/rate_limit"),
-        Option::<RateLimitResume>::None,
-    );
-    refresh_sub_agent_list(ctx, thread_id);
+    publish(ctx, thread_id);
 }
 
 /// Re-arms every resume the user had armed before the app last closed.
@@ -418,7 +397,7 @@ pub(super) fn on_prompt_error(
     error: &agent_client_protocol::Error,
 ) -> bool {
     let state = &ctx.state;
-    if !record_error(&state.db, thread_id, error, now_ms() / 1000) {
+    if !record_error(&state.db, thread_id, error, db::now_ms() / 1000) {
         return false;
     }
     cancel_timer(state, thread_id);
@@ -456,24 +435,47 @@ fn record_error(
     true
 }
 
-pub fn get_rate_limit_resume(ctx: &AppContext, thread_id: String) -> Option<RateLimitResume> {
-    detect(ctx.db(), &thread_id).map(Into::into)
-}
-
-pub fn arm_rate_limit_resume(ctx: &AppContext, thread_id: String) -> Result<(), String> {
-    arm_pending(ctx, &thread_id)
-}
-
-fn arm_pending(ctx: &AppContext, thread_id: &str) -> Result<(), String> {
-    if !arm(ctx, thread_id) {
-        return Err("No usage limit is pending.".into());
+/// The user says the limit has already reset, before its time (they had it
+/// lifted, say): resumes `thread_id`'s turn now. A limit belongs to the
+/// agent's login, so every other thread waiting on the same agent's is over
+/// too, and does what it would at its reset time: an armed one resumes, one
+/// that still asks offers to continue now, and one the user declined stays
+/// as it is. With no live connection a resume stays armed and due, and goes
+/// out once there is one (`try_fire`). If the limit still holds, the prompts
+/// fail on it and it's recorded afresh.
+fn resume_now(ctx: &AppContext, thread_id: String) -> bool {
+    let state = &ctx.state;
+    let now = db::now_ms();
+    let reset_at = now - GRACE_MS;
+    if !db::reset_rate_limit_early(&state.db, &thread_id, reset_at) {
+        return false;
     }
-    publish(ctx, thread_id);
-    Ok(())
+    db::set_rate_limit_choice(&state.db, &thread_id, true);
+    let agent = agent_of(state, &thread_id);
+    let mut lifted = vec![thread_id];
+    if agent.is_some() {
+        for other in db::waiting_rate_limit_threads(&state.db, now) {
+            if agent_of(state, &other) == agent {
+                db::reset_rate_limit_early(&state.db, &other, reset_at);
+                lifted.push(other);
+            }
+        }
+    }
+    for id in &lifted {
+        cancel_timer(state, id);
+        publish(ctx, id);
+        try_fire(ctx, id);
+    }
+    true
 }
 
-pub fn dismiss_rate_limit_resume(ctx: &AppContext, thread_id: String) {
-    dismiss(ctx, &thread_id);
+/// The registry id of the agent `thread_id` runs on, so whose limit it hit.
+fn agent_of(state: &AppState, thread_id: &str) -> Option<String> {
+    if db::is_sub_agent(&state.db, thread_id) {
+        return crate::tools::sub_agent_tools::sub_agent_backend_id(&state.db, thread_id);
+    }
+    let row = db::get_thread(&state.db, thread_id)?;
+    Some(crate::board::messaging::backend_id(state, &row))
 }
 
 fn dismiss(ctx: &AppContext, thread_id: &str) {
@@ -482,17 +484,107 @@ fn dismiss(ctx: &AppContext, thread_id: &str) {
     publish(ctx, thread_id);
 }
 
-/// Forgets a pending limit altogether: the X on a rate-limited sub-agent in
-/// its parent's running banner, for one that isn't needed any more. Its
-/// resume timer stops and the parent's list is refetched (`clear`).
-pub fn clear_rate_limit(ctx: &AppContext, thread_id: String) {
-    clear(ctx, &thread_id);
+/// The thread has no limit to answer for, or it's over.
+fn if_pending(is_pending: bool) -> Answer<Empty> {
+    match is_pending {
+        true => Ok(Empty {}),
+        false => Err(HostError::not_found("No usage limit is pending.")),
+    }
+}
+
+/// `resume`, with the thread's agent running: it goes out on that connection
+/// (`try_fire`). A client that opened the thread has one already
+/// (`threads.connect`), but a phone resumes from what it was only reading.
+fn go_on(
+    ctx: &AppContext,
+    thread_id: &str,
+    resume: impl FnOnce(&AppContext, &str) -> bool,
+) -> Answer<Empty> {
+    let is_pending = || db::get_pending_rate_limit(ctx.db(), thread_id).is_some();
+    let was_pending = is_pending();
+    // A sub-agent runs when its thread has it to.
+    if was_pending && !db::is_sub_agent(ctx.db(), thread_id) {
+        composer::connect(ctx, thread_id)?;
+    }
+    // Connecting sends one that's due, and then there's nothing left to do.
+    let is_sent = was_pending && !is_pending();
+    if_pending(is_sent || resume(ctx, thread_id))
+}
+
+impl Handle for UsageResumeAtReset {
+    async fn handle(ctx: &AppContext, _: &Caller, p: ThreadParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            go_on(&ctx, &p.thread_id, |ctx, thread_id| {
+                let is_armed = arm(ctx, thread_id);
+                if is_armed {
+                    publish(ctx, thread_id);
+                }
+                is_armed
+            })
+        })
+        .await
+    }
+}
+
+impl Handle for UsageResumeNow {
+    async fn handle(ctx: &AppContext, _: &Caller, p: ThreadParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            go_on(&ctx, &p.thread_id, |ctx, thread_id| {
+                resume_now(ctx, thread_id.into())
+            })
+        })
+        .await
+    }
+}
+
+impl Handle for UsageDismissLimit {
+    async fn handle(ctx: &AppContext, _: &Caller, p: ThreadParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            dismiss(&ctx, &p.thread_id);
+            Ok(Empty {})
+        })
+        .await
+    }
+}
+
+/// The X on a sub-agent that waits for a limit, in its parent's running
+/// banner, for one that isn't needed any more.
+impl Handle for UsageForgetLimit {
+    async fn handle(ctx: &AppContext, _: &Caller, p: ThreadParams) -> Answer<Empty> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            clear(&ctx, &p.thread_id);
+            Ok(Empty {})
+        })
+        .await
+    }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::app_context::tests::test_context;
+    use crate::test_support::ask;
+    use ai_leash_protocol::envelope::ErrorCode;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn only_a_pending_limit_can_be_resumed() {
+        let t = test_context();
+        let do_it = |method| {
+            let params = json!({ "threadId": "a" });
+            ask(&t.ctx, &Caller::Window, method, params)
+        };
+        for method in ["usage.resume_at_reset", "usage.resume_now"] {
+            assert_eq!(do_it(method).await.unwrap_err().code, ErrorCode::NotFound);
+        }
+        for method in ["usage.dismiss_limit", "usage.forget_limit"] {
+            assert_eq!(do_it(method).await.unwrap(), json!({}));
+        }
+    }
 
     fn local_secs(y: i32, mo: u32, d: u32, h: u32, mi: u32) -> i64 {
         Local
@@ -701,6 +793,156 @@ mod tests {
         assert_eq!(db::armed_rate_limit_threads(&db), vec!["conv"]);
     }
 
+    /// A connected ACP session for `thread_id`, and what it's sent.
+    pub fn connected(
+        state: &AppState,
+        thread_id: &str,
+    ) -> tokio::sync::mpsc::UnboundedReceiver<AcpCommand> {
+        let (sender, sent) = tokio::sync::mpsc::unbounded_channel();
+        let native = state.backends.lock().unwrap().default_native();
+        state.acp_sessions.lock().unwrap().insert(
+            thread_id.into(),
+            crate::state::AcpSession {
+                launch_command: String::new(),
+                sender,
+                current_prompt_cancel: Default::default(),
+                native,
+                ready: true,
+                model_options: None,
+                effort_options: None,
+                mode_options: None,
+                available_commands: None,
+                images: false,
+                seeded: false,
+            },
+        );
+        sent
+    }
+
+    #[test]
+    fn an_early_reset_resumes_every_thread_waiting_on_that_agent() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        let db = &state.db;
+        let far = db::now_ms() + 3_600_000;
+        // (thread, its agent, the user's answer to its banner)
+        let threads = [
+            ("pressed", "claude", None),
+            ("armed", "claude", Some(true)),
+            ("asking", "claude", None),
+            ("declined", "claude", Some(false)),
+            ("other-agent", "copilot", Some(true)),
+        ];
+        let mut sessions = Vec::new();
+        for (id, agent, answer) in threads {
+            db::set_thread_backend(db, id, "/proj", agent, None, None, None);
+            db::set_pending_rate_limit(db, id, far, "limit");
+            if let Some(armed) = answer {
+                db::set_rate_limit_choice(db, id, armed);
+            }
+            sessions.push((id, connected(state, id)));
+        }
+        // A sub-agent has no connection between runs: its limit just reads
+        // as over.
+        db::record_sub_agent_started(db, "sub", "pressed", "do it", "", None);
+        db::save_sub_agent_runtime(
+            db,
+            "sub",
+            r#"{"backendId":"claude","model":null,"effort":null,"mode":null,"permissionLevel":"ask-first"}"#,
+        );
+        db::set_pending_rate_limit(db, "sub", far, "limit");
+
+        assert!(resume_now(&t.ctx, "pressed".into()));
+
+        // The very message the reset itself would have sent.
+        for (id, sent) in &mut sessions {
+            let prompt = match sent.try_recv() {
+                Ok(AcpCommand::Prompt(text, ..)) => Some(text),
+                _ => None,
+            };
+            let resumes = matches!(*id, "pressed" | "armed");
+            let expected = resumes.then(|| resume_prompt(ResumeKind::Thread).to_string());
+            assert_eq!(prompt, expected, "{id}");
+        }
+        let reset_at = |id: &str| db::get_pending_rate_limit(db, id).map(|p| p.reset_at_ms);
+        assert_eq!(reset_at("pressed"), None);
+        assert_eq!(reset_at("armed"), None);
+        assert!(reset_at("asking").unwrap() < db::now_ms());
+        assert!(!detect(db, "asking").unwrap().armed);
+        assert!(reset_at("sub").unwrap() < db::now_ms());
+        assert_eq!(reset_at("declined"), Some(far));
+        assert_eq!(reset_at("other-agent"), Some(far));
+
+        assert!(!resume_now(&t.ctx, "pressed".into()));
+    }
+
+    /// As from a phone, which opens nothing here.
+    #[tokio::test]
+    async fn resuming_has_the_agent_running_first() {
+        let t = test_context();
+        let state = &t.ctx.state;
+        // Never run: the agent that has it is there already.
+        let agent = json!({
+            "id": "vendor", "label": "Vendor", "kind": "acp",
+            "launchCommand": "no-such-agent",
+        });
+        let agent = serde_json::from_value(agent).unwrap();
+        state.backends.lock().unwrap().backends.push(agent);
+        db::set_thread_backend(&state.db, "a", "/proj", "vendor", Some("big"), None, None);
+        let agent = || {
+            let sent = connected(state, "a");
+            let mut sessions = state.acp_sessions.lock().unwrap();
+            sessions.get_mut("a").unwrap().launch_command = "no-such-agent".into();
+            sent
+        };
+        // What it's sent, in order.
+        let said = |sent: &mut tokio::sync::mpsc::UnboundedReceiver<AcpCommand>| {
+            std::iter::from_fn(|| sent.try_recv().ok())
+                .map(|command| match command {
+                    AcpCommand::ApplyPicks(..) => "picks",
+                    AcpCommand::Prompt(..) => "resume",
+                    _ => "other",
+                })
+                .collect::<Vec<_>>()
+        };
+        let resume = |method| {
+            let params = json!({ "threadId": "a" });
+            ask(&t.ctx, &Caller::Window, method, params)
+        };
+        let later = db::now_ms() + 3_600_000;
+
+        let mut sent = agent();
+        db::set_pending_rate_limit(&state.db, "a", later, "limit");
+        resume("usage.resume_at_reset").await.unwrap();
+        assert_eq!(said(&mut sent), ["picks"]);
+        assert!(detect(&state.db, "a").unwrap().armed);
+        resume("usage.resume_now").await.unwrap();
+        assert_eq!(said(&mut sent), ["picks", "resume"]);
+
+        // One that's due goes out by connecting alone, and only once.
+        db::set_pending_rate_limit(&state.db, "a", 1000, "limit");
+        db::set_rate_limit_choice(&state.db, "a", true);
+        resume("usage.resume_now").await.unwrap();
+        assert_eq!(said(&mut sent), ["picks", "resume"]);
+        let error = resume("usage.resume_now").await.unwrap_err();
+        assert_eq!(error.code, ErrorCode::NotFound);
+    }
+
+    #[test]
+    fn an_early_reset_waits_for_a_connection() {
+        let t = crate::app_context::tests::test_context();
+        let state = &t.ctx.state;
+        db::set_thread_backend(&state.db, "conv", "/proj", "claude", None, None, None);
+        db::set_pending_rate_limit(&state.db, "conv", db::now_ms() + 3_600_000, "limit");
+        assert!(resume_now(&t.ctx, "conv".into()));
+        assert!(detect(&state.db, "conv").unwrap().armed);
+
+        let mut sent = connected(state, "conv");
+        try_fire(&t.ctx, "conv");
+        assert!(matches!(sent.try_recv(), Ok(AcpCommand::Prompt(..))));
+        assert!(detect(&state.db, "conv").is_none());
+    }
+
     #[test]
     fn a_user_message_clears_it() {
         let db = temp_db();
@@ -713,11 +955,10 @@ mod tests {
     }
 
     #[test]
-    fn arming_and_dismissing_tell_the_frontend_and_keep_the_timer_in_step() {
+    fn arming_and_dismissing_keep_the_timer_in_step() {
         let t = crate::app_context::tests::test_context();
-        let reset_at = now_ms() + 3_600_000;
-        assert!(arm_pending(&t.ctx, "conv").is_err());
-        assert!(t.events.take().is_empty());
+        let reset_at = db::now_ms() + 3_600_000;
+        assert!(!arm(&t.ctx, "conv"));
 
         say(t.ctx.db(), "conv", "user", "do the thing");
         db::set_pending_rate_limit(t.ctx.db(), "conv", reset_at, "limit");
@@ -726,22 +967,17 @@ mod tests {
             timers.contains_key("conv")
         };
 
-        arm_pending(&t.ctx, "conv").unwrap();
+        assert!(arm(&t.ctx, "conv"));
         assert!(has_timer());
+        let limit = pending_rate_limit(t.ctx.db(), "conv").unwrap();
         assert_eq!(
-            t.events.take(),
-            [(
-                "thread://conv/rate_limit".into(),
-                json!({ "message": "limit", "resetAt": reset_at, "armed": true })
-            )]
+            (limit.resets_at, limit.is_auto_resuming),
+            (reset_at / 1000, true)
         );
 
         dismiss(&t.ctx, "conv");
         assert!(!has_timer());
-        assert_eq!(
-            t.events.take(),
-            [("thread://conv/rate_limit".into(), json!(null))]
-        );
+        assert!(pending_rate_limit(t.ctx.db(), "conv").is_none());
     }
 
     #[test]

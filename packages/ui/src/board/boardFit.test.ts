@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { fitForWidth, scrollForColumn } from "./boardFit";
+import { fitForWidth, scrollForColumn, wideMinFor } from "./boardFit";
 
 describe("fitForWidth", () => {
+  const icons = wideMinFor({ hasNames: false, hasSettings: true });
   it("shows everything on a wide board", () => {
-    expect(fitForWidth(1400)).toBe("wide");
-    expect(fitForWidth(560)).toBe("wide");
+    expect(fitForWidth(1400, icons)).toBe("wide");
+    expect(fitForWidth(640, icons)).toBe("wide");
+  });
+  it("needs more room for the tools' names", () => {
+    const names = wideMinFor({ hasNames: true, hasSettings: false });
+    expect(fitForWidth(899, names)).toBe("narrow");
+    expect(fitForWidth(900, names)).toBe("wide");
+    const withSettings = wideMinFor({ hasNames: true, hasSettings: true });
+    expect(fitForWidth(900, withSettings)).toBe("narrow");
   });
   it("folds the tools away, then New task's label, as the board narrows", () => {
-    expect(fitForWidth(559)).toBe("narrow");
-    expect(fitForWidth(440)).toBe("narrow");
-    expect(fitForWidth(439)).toBe("tight");
-    expect(fitForWidth(300)).toBe("tight");
+    expect(fitForWidth(639, icons)).toBe("narrow");
+    expect(fitForWidth(440, icons)).toBe("narrow");
+    expect(fitForWidth(439, icons)).toBe("tight");
+    expect(fitForWidth(300, icons)).toBe("tight");
   });
 });
 

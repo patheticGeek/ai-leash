@@ -1,30 +1,33 @@
-import type { Epic } from "@ai-leash/core/types";
-import { EpicsDialog as EpicsDialogView } from "@ai-leash/ui/board";
-import { api } from "../../lib/tauriApi";
+import {
+  type EpicsDialogProps,
+  EpicsDialog as EpicsDialogView,
+} from "@ai-leash/ui/board";
+import { host } from "../../lib/host";
 
 // A board's epics (`EpicsDialog` in @ai-leash/ui/board); each change is saved
-// as it's made, and `board://changed` brings it back.
+// as it's made, and the board has it once it's told anew.
 export default function EpicsDialog({
   open,
   onOpenChange,
-  projectRoot,
-  epics,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  projectRoot: string;
-  epics: Epic[];
+  projectId,
+  ...board
+}: Omit<EpicsDialogProps, "onCreate" | "onUpdate" | "onDelete"> & {
+  // Undefined until the window has the project.
+  projectId: string | undefined;
 }) {
   return (
     <EpicsDialogView
       open={open}
       onOpenChange={onOpenChange}
-      epics={epics}
+      {...board}
       onCreate={async (title) => {
-        await api.createEpic(projectRoot, { title });
+        if (projectId === undefined) return;
+        await host.request("board.create_epic", { projectId, title });
       }}
-      onUpdate={(epicId, patch) => void api.updateEpic(epicId, patch)}
-      onDelete={(epicId) => void api.deleteEpic(epicId)}
+      onUpdate={(epicId, patch) =>
+        void host.request("board.update_epic", { epicId, ...patch })
+      }
+      onDelete={(epicId) => void host.request("board.delete_epic", { epicId })}
     />
   );
 }

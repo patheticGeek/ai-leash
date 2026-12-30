@@ -1,4 +1,6 @@
+import type { Thread } from "@ai-leash/core/types";
 import { AlertDialog } from "@astryxdesign/core/AlertDialog";
+import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import {
@@ -6,19 +8,30 @@ import {
   Layout,
   LayoutContent,
   LayoutFooter,
+  VStack,
 } from "@astryxdesign/core/Layout";
+import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { type FormEvent, useState } from "react";
+import { cleanUpLabel } from "../board/cleanupText";
 
 // The small dialogs a tab or a nav row opens. Each holds only its own draft;
 // the app says when it's open and does the work.
 
 export interface DeleteThreadDialogProps {
   // The thread to delete; null closes it.
-  thread: { title: string | null } | null;
+  thread: Pick<Thread, "title"> | null;
+  // What kind of thread it is, where that isn't plain.
+  noun?: string;
   // Something is running in it, which is stopped first.
   isRunning: boolean;
   isDeleting: boolean;
+  // It has something to clean up, which nobody is told of once it's gone.
+  needsCleanup?: boolean;
+  // Has its agent clean up instead. Left out: it can't be asked.
+  onCleanUp?: () => void;
+  // Why the agent couldn't be asked.
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -27,18 +40,24 @@ export interface DeleteThreadDialogProps {
 // and every sub-agent it spawned, with no undo.
 export function DeleteThreadDialog({
   thread,
+  noun = "thread",
   isRunning,
   isDeleting,
+  needsCleanup = false,
+  onCleanUp,
+  error,
   onCancel,
   onConfirm,
 }: DeleteThreadDialogProps) {
   return (
     // Not `AlertDialog`: that one always focuses Cancel, and this confirm
-    // focuses Delete on open (Dialog honours `data-autofocus`).
+    // focuses Delete on open (Dialog honours `data-autofocus`), unless there's
+    // something to clean up first.
     <Dialog
       isOpen={thread !== null}
       role="alertdialog"
-      width={384}
+      width={needsCleanup ? 520 : 384}
+      maxHeight="85dvh"
       onOpenChange={(isOpen) => {
         if (!isOpen && !isDeleting) onCancel();
       }}
@@ -46,7 +65,7 @@ export function DeleteThreadDialog({
       <Layout
         header={
           <DialogHeader
-            title="Delete thread?"
+            title={`Delete ${noun}?`}
             subtitle={
               <>
                 “{thread?.title ?? "Untitled"}” and any sub-agents it spawned
@@ -57,22 +76,58 @@ export function DeleteThreadDialog({
             hasDivider={false}
           />
         }
+        content={
+          needsCleanup ? (
+            <LayoutContent>
+              <VStack gap={3}>
+                {error && (
+                  <Banner
+                    status="error"
+                    collapsible={false}
+                    title="That didn't work"
+                    description={error}
+                  />
+                )}
+                <Text>
+                  It left something to clean up. Once it's deleted, nothing
+                  reminds you of that.
+                </Text>
+              </VStack>
+            </LayoutContent>
+          ) : undefined
+        }
         footer={
           <LayoutFooter>
-            <HStack gap={2} hAlign="end">
+            <HStack gap={2} hAlign="end" wrap="wrap">
               <Button
                 variant="ghost"
                 label="Cancel"
+                data-autofocus={(needsCleanup && !onCleanUp) || undefined}
                 isDisabled={isDeleting}
                 onClick={onCancel}
               />
               <Button
                 variant="destructive"
-                label={isDeleting ? "Deleting…" : "Delete"}
+                label={
+                  isDeleting
+                    ? "Deleting…"
+                    : needsCleanup
+                      ? "Delete anyway"
+                      : "Delete"
+                }
                 isDisabled={isDeleting}
                 onClick={onConfirm}
-                data-autofocus
+                data-autofocus={!needsCleanup || undefined}
               />
+              {needsCleanup && onCleanUp && (
+                <Button
+                  variant="primary"
+                  label={cleanUpLabel()}
+                  isDisabled={isDeleting}
+                  onClick={onCleanUp}
+                  data-autofocus
+                />
+              )}
             </HStack>
           </LayoutFooter>
         }

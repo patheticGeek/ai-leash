@@ -1,5 +1,9 @@
-import type { ElicitationRequestPayload } from "@ai-leash/core/types";
+import type {
+  ElicitationAnswer,
+  ElicitationRequestPayload,
+} from "@ai-leash/core/types";
 import type { StateCreator } from "zustand";
+import { host } from "../lib/host";
 import type { AppStore } from "./index";
 
 // Every form `threadId` waits on, in the order `ElicitationPrompt` steps
@@ -28,12 +32,12 @@ export function elicitationForThread(
 }
 
 export interface ElicitationSlice {
-  // Keyed by request id; insertion order is arrival order. One global
-  // `elicitation://request`/`elicitation://resolved` listener pair maintains
-  // this (see `NavPanel.tsx`), same shape as `pendingPermissions`.
+  // Keyed by request id, as `pendingPermissions`.
   pendingElicitations: Record<string, ElicitationRequestPayload>;
   addPendingElicitation: (payload: ElicitationRequestPayload) => void;
   resolvePendingElicitation: (id: string) => void;
+  // As `answerPermission`.
+  answerElicitation: (id: string, answer: ElicitationAnswer) => Promise<void>;
 }
 
 export const elicitationSlice: StateCreator<
@@ -41,7 +45,7 @@ export const elicitationSlice: StateCreator<
   [],
   [],
   ElicitationSlice
-> = (set) => ({
+> = (set, get) => ({
   pendingElicitations: {},
 
   addPendingElicitation: (payload) =>
@@ -56,4 +60,9 @@ export const elicitationSlice: StateCreator<
       delete pendingElicitations[id];
       return { pendingElicitations };
     }),
+
+  answerElicitation: async (promptId, answer) => {
+    get().resolvePendingElicitation(promptId);
+    await host.request("prompts.answer_question", { promptId, answer });
+  },
 });

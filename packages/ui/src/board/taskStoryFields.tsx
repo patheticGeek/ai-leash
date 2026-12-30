@@ -1,7 +1,7 @@
 // The dialogs' stories' agent rows: the views as an app would fill them,
 // from two agents that are always there.
 
-import type { AgentDefaults, TaskAgentSettings } from "@ai-leash/core/types";
+import type { Permission, ThreadPick } from "@ai-leash/core/types";
 import { PERMISSION_LEVEL_OPTIONS } from "../composer/permissionModes";
 import { StartAgentFields, TaskAgentFields } from "./AgentFields";
 
@@ -16,56 +16,59 @@ const MODELS = [
 const LEVELS = ["low", "medium", "high"].map((v) => ({ value: v, name: v }));
 const DEFAULT = "default";
 
-const levelOf = (value: string | null) =>
-  PERMISSION_LEVEL_OPTIONS.some((o) => o.value === value)
-    ? (value as TaskAgentSettings["permissionMode"])
-    : null;
+// `ThreadPick`'s name of a level, and the picker's.
+const permissionOf = (level: string | null) =>
+  PERMISSION_LEVEL_OPTIONS.some((o) => o.value === level)
+    ? (level?.replace("-", "_") as Permission)
+    : undefined;
+const levelOf = (permission: Permission | undefined) =>
+  permission?.replace("_", "-");
 
 export function StoryStartFields({
   value,
   onChange,
 }: {
-  value: AgentDefaults;
-  onChange: (value: AgentDefaults) => void;
+  value: ThreadPick;
+  onChange: (value: ThreadPick) => void;
 }) {
-  const set = (patch: AgentDefaults) => onChange({ ...value, ...patch });
+  const set = (patch: ThreadPick) => onChange({ ...value, ...patch });
   return (
     <StartAgentFields
       agent={{
-        value: value.backendId,
+        value: value.agent,
         unsetLabel: "Default",
         options: AGENTS,
-        onChange: (backendId) => set({ backendId }),
+        onChange: (agent) => set({ agent: agent ?? undefined }),
       }}
       model={
         // An agent whose models aren't listed takes one typed by hand.
-        value.backendId === "copilot"
+        value.agent === "copilot"
           ? {
               text: value.model ?? "",
               placeholder: "Model id",
-              onTextChange: (model) => set({ model: model || null }),
+              onTextChange: (model) => set({ model: model || undefined }),
             }
           : {
               value: value.model,
               unsetLabel: "Default",
               options: MODELS,
-              onChange: (model) => set({ model }),
+              onChange: (model) => set({ model: model ?? undefined }),
             }
       }
       effort={{
         value: value.effort,
         unsetLabel: "Default",
         options: LEVELS,
-        onChange: (effort) => set({ effort }),
+        onChange: (effort) => set({ effort: effort ?? undefined }),
       }}
       permission={{
-        value: value.permissionMode,
+        value: levelOf(value.permission),
         unsetLabel: "Default",
         options: PERMISSION_LEVEL_OPTIONS.map((o) => ({
           value: o.value,
           name: o.label,
         })),
-        onChange: (level) => set({ permissionMode: levelOf(level) }),
+        onChange: (level) => set({ permission: permissionOf(level) }),
       }}
     />
   );
@@ -75,11 +78,12 @@ export function StoryTaskFields({
   value,
   onChange,
 }: {
-  value: TaskAgentSettings;
-  onChange: (value: TaskAgentSettings) => void;
+  value: ThreadPick;
+  onChange: (value: ThreadPick) => void;
 }) {
-  const set = (patch: TaskAgentSettings) => onChange({ ...value, ...patch });
-  const orNull = (picked: string) => (picked === DEFAULT ? null : picked);
+  const set = (patch: ThreadPick) => onChange({ ...value, ...patch });
+  const unlessDefault = (picked: string) =>
+    picked === DEFAULT ? undefined : picked;
   return (
     <TaskAgentFields
       model={{
@@ -98,21 +102,21 @@ export function StoryTaskFields({
         label:
           MODELS.find((m) => m.value === value.model)?.name ??
           "Settings default",
-        onSelect: (key) => set({ model: orNull(key) }),
+        onSelect: (key) => set({ model: unlessDefault(key) }),
       }}
       effort={{
         options: [{ value: DEFAULT, name: "Settings default" }, ...LEVELS],
         value: value.effort ?? DEFAULT,
-        onSelect: (effort) => set({ effort: orNull(effort) }),
+        onSelect: (effort) => set({ effort: unlessDefault(effort) }),
       }}
       permission={{
         options: [
           { value: DEFAULT, label: "Settings default", subtitle: null },
           ...PERMISSION_LEVEL_OPTIONS,
         ],
-        value: value.permissionMode ?? DEFAULT,
-        isWarning: value.permissionMode === "full-access",
-        onSelect: (level) => set({ permissionMode: levelOf(level) }),
+        value: levelOf(value.permission) ?? DEFAULT,
+        isWarning: value.permission === "full_access",
+        onSelect: (level) => set({ permission: permissionOf(level) }),
       }}
     />
   );

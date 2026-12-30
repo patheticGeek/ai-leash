@@ -2,10 +2,14 @@ package dev.patheticgeek.aileash.hostlink
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Base64
+import androidx.activity.result.ActivityResult
 import androidx.appcompat.app.AppCompatActivity
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.Permission
@@ -15,6 +19,7 @@ import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import org.json.JSONObject
+import java.io.File
 
 @InvokeArg
 internal class ConnectArgs {
@@ -24,6 +29,19 @@ internal class ConnectArgs {
 @InvokeArg
 internal class ComputerArgs {
   lateinit var computerId: String
+}
+
+@InvokeArg
+internal class KeptArgs {
+  lateinit var computerId: String
+  lateinit var name: String
+}
+
+@InvokeArg
+internal class WriteKeptArgs {
+  lateinit var computerId: String
+  lateinit var name: String
+  lateinit var text: String
 }
 
 @InvokeArg
@@ -48,6 +66,18 @@ internal class OpenUrlArgs {
 }
 
 @InvokeArg
+internal class PhotoArgs {
+  lateinit var name: String
+}
+
+@InvokeArg
+internal class ReadPhotoArgs {
+  lateinit var name: String
+  var start: Long = 0
+  var end: Long = 0
+}
+
+@InvokeArg
 internal class RunDemoEventArgs {
   lateinit var event: String
   var delayMs: Long = 0
@@ -55,8 +85,9 @@ internal class RunDemoEventArgs {
 
 /**
  * The screens' way to `Links`: commands in, and its whole state out as the
- * `state` event whenever it changes. See `apps/mobile/src/link/nativeLink.ts`,
- * and `src/lib.rs` for the commands that need the screen they came from
+ * `state` event whenever it changes. What a computer answers the page goes out
+ * as `message`, unread. See `apps/mobile/src/link/nativeLink.ts`, and
+ * `src/lib.rs` for the commands that need the screen they came from
  * (`presentingActivity`).
  */
 @TauriPlugin(
@@ -66,9 +97,19 @@ internal class RunDemoEventArgs {
   ],
 )
 class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
+  private val photos = Photos(PhotoProvider.directory(activity))
+
+  /** Where the camera app puts its photo, by the call that waits for it. */
+  private val expectedPhotos = mutableMapOf<Long, File>()
+
   init {
+    // The page that would have read them went with the last process.
+    photos.clear()
     Links.init(activity)
     Links.onChange = { trigger("state", state()) }
+    Links.onMessage = { computerId, text ->
+      trigger("message", JSObject().put("computerId", computerId).put("text", text))
+    }
     // The app was opened again after Android or the user ended the service.
     Links.wake()
   }
@@ -106,6 +147,34 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
   fun removeComputer(invoke: Invoke) = onMain(invoke) {
     Links.remove(invoke.parseArgs(ComputerArgs::class.java).computerId)
     invoke.resolve()
+  }
+
+  @Command
+  fun threadOpened(invoke: Invoke) = onMain(invoke) {
+    Links.threadOpened()
+    invoke.resolve()
+  }
+
+  /** What `writeKept` last had by that name: no `text` when there's none. */
+  @Command
+  fun readKept(invoke: Invoke) = onMain(invoke) {
+    val args = invoke.parseArgs(KeptArgs::class.java)
+    onDisk(invoke) {
+      val answer = JSObject()
+      read(args.computerId, args.name)?.let { answer.put("text", it) }
+      invoke.resolve(answer)
+    }
+  }
+
+  @Command
+  fun writeKept(invoke: Invoke) = onMain(invoke) {
+    val args = invoke.parseArgs(WriteKeptArgs::class.java)
+    // Not for one that was removed meanwhile.
+    if (!Links.has(args.computerId)) invoke.resolve()
+    else onDisk(invoke) {
+      write(args.computerId, args.name, args.text)
+      invoke.resolve()
+    }
   }
 
   @Command
@@ -183,6 +252,56 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve()
   }
 
+  /**
+   * Has the phone's camera app take a photo: `name` and `size` of it for
+   * `readPhoto`, or nothing if the user took none.
+   */
+  @Command
+  fun takePhoto(invoke: Invoke) = onMain(invoke) {
+    val photo = photos.next()
+    expectedPhotos[invoke.id] = photo
+    try {
+      startActivityForResult(invoke, PhotoProvider.captureIntent(activity, photo), "onPhotoTaken")
+    } catch (e: ActivityNotFoundException) {
+      expectedPhotos.remove(invoke.id)
+      invoke.reject("This phone has no camera app.")
+    }
+  }
+
+  @ActivityCallback
+  fun onPhotoTaken(invoke: Invoke, result: ActivityResult) = onMain(invoke) {
+    val photo = expectedPhotos.remove(invoke.id)
+    when {
+      photo == null || result.resultCode != Activity.RESULT_OK -> {
+        photo?.delete()
+        invoke.resolve(JSObject())
+      }
+      photo.length() == 0L -> {
+        photo.delete()
+        invoke.reject("The camera app didn't save the photo.")
+      }
+      else -> invoke.resolve(JSObject().put("name", photo.name).put("size", photo.length()))
+    }
+  }
+
+  /** A piece of a photo, in base64. */
+  @Command
+  fun readPhoto(invoke: Invoke) {
+    try {
+      val args = invoke.parseArgs(ReadPhotoArgs::class.java)
+      val bytes = photos.read(args.name, args.start, args.end)
+      invoke.resolve(JSObject().put("data", Base64.encodeToString(bytes, Base64.NO_WRAP)))
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: e.javaClass.simpleName)
+    }
+  }
+
+  @Command
+  fun discardPhoto(invoke: Invoke) = onMain(invoke) {
+    photos.discard(invoke.parseArgs(PhotoArgs::class.java).name)
+    invoke.resolve()
+  }
+
   /** Opens a web page in the browser. */
   @Command
   fun openUrl(invoke: Invoke) = onMain(invoke) {
@@ -213,6 +332,14 @@ class HostLinkPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(RunDemoEventArgs::class.java)
     Links.playDemo(args.event, args.delayMs)
     invoke.resolve()
+  }
+
+  private fun onDisk(invoke: Invoke, work: KeptCopies.() -> Unit) = Links.onDisk {
+    try {
+      work()
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: e.javaClass.simpleName)
+    }
   }
 
   /** `Links` lives on the main thread; commands come in on another. */

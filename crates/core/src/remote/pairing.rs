@@ -8,10 +8,12 @@
 //! lost its token, or added this computer again) is let in by its id, with a new
 //! token. So that id is as secret as a token: `phone_id` is all that's kept or
 //! shown of it.
+//!
+//! Both are only ever said over an encrypted connection (`server`).
 
 use crate::db::{self, Db};
+use ai_leash_protocol::connectivity::PairRequest;
 use ai_leash_protocol::remote::{Device, Hello, RefusedReason, TooOld};
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -46,19 +48,12 @@ struct Waiting {
     answer: oneshot::Sender<bool>,
 }
 
-/// As Settings and the toast show it.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct PairRequest {
-    pub id: String,
-    pub name: String,
-    pub address: String,
-}
-
 #[derive(Debug, PartialEq)]
 pub enum Admission {
     /// Its token is good.
     Known,
-    /// It was allowed before: the new token it's told once.
+    /// It was allowed before, and needs a new token: this one, which it's
+    /// told once.
     Renewed(String),
     /// The user has to say.
     Asks,
@@ -140,11 +135,13 @@ pub fn admit(db: &Db, hello: &Hello, host: &str) -> Result<Admission, Refusal> {
     if !hello.pair {
         return Err(not_paired());
     }
-    let renewed = new_token()
-        .and_then(|token| Ok(db::renew_phone(db, &id, &name, &hash(&token))?.then_some(token)));
+    let renewed = new_token().and_then(|token| {
+        let is_renewed = db::renew_phone(db, &id, &name, &hash(&token))?;
+        Ok(is_renewed.then_some(token))
+    });
     match renewed {
         Ok(Some(token)) => {
-            eprintln!("[remote] {name} was allowed before, so it's paired again");
+            eprintln!("[remote] {name} was allowed before, so it gets a new token");
             Ok(Admission::Renewed(token))
         }
         Ok(None) => Ok(Admission::Asks),
@@ -161,7 +158,8 @@ pub fn phone_id(device: &Device) -> String {
 /// The user allowed `device`: the token it's told once.
 pub fn pair(db: &Db, device: &Device) -> Result<String, String> {
     let token = new_token()?;
-    db::save_phone(db, &phone_id(device), &name(device), &hash(&token))?;
+    let (id, name) = (phone_id(device), name(device));
+    db::save_phone(db, &id, &name, &hash(&token))?;
     Ok(token)
 }
 
@@ -328,7 +326,7 @@ mod tests {
         let Ok(Admission::Renewed(new)) = admit(&db, &asking, "pc") else {
             panic!("it had to ask");
         };
-        let phones = db::list_phones(&db);
+        let phones = db::list_phones(&db).unwrap();
         assert_eq!((phones.len(), phones[0].name.as_str()), (1, "Pixel 10"));
         // What Settings gets isn't what lets a phone in.
         assert_ne!(phones[0].id, "p1");

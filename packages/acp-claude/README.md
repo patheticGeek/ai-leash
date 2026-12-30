@@ -36,12 +36,14 @@ work there.
 
 ## What it maps
 
-- Text, thinking and tool calls, each with a real title (`` `npm test` ``,
-  `Read src/a.ts`, `Fetch https://…`), with file changes as diffs.
+- Text, thinking and tool calls, each with a real title (`Read src/a.ts`,
+  `Fetch https://…`; a command's is its description), with file changes as diffs.
 - Permission questions (`canUseTool`) as `session/request_permission`. "Allow
   always" is remembered for the session only, never written to
   `.claude/settings.local.json`.
-- `AskUserQuestion` as one `elicitation/create` form; plan approval
+- `AskUserQuestion` as one `elicitation/create` form, an option's preview in
+  its `_meta["sh.pgd.ai-leash"].preview` (the fields are in acp-core's
+  `extension.ts`); plan approval
   (`ExitPlanMode`) as a plan update plus a permission question, the plan's
   `_meta` carrying where it stands (`planApproval`: pending, approved,
   rejected). A rejection is a deny Claude reads and revises the plan from,

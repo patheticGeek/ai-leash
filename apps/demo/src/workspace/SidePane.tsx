@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { diffOf } from "./diff";
-import { ACTIONS, checkoutOf, threadById } from "./project";
+import { ACTIONS, checkoutOf } from "./project";
 import { reviewOf } from "./review";
 import { ThreadView } from "./ThreadView";
 import type { Demo } from "./useDemo";
@@ -134,7 +134,6 @@ function SideTab({
   subAgents: SubAgentJob[];
 }): ReactNode {
   const { thread, say } = demo;
-  const { id } = thread.meta;
   switch (tab) {
     case "project":
       return (
@@ -142,7 +141,6 @@ function SideTab({
       );
     case "side": {
       const side = sideThreadOf(demo);
-      const number = threadById(id)?.taskNumber;
       return (
         side && (
           <ThreadView
@@ -150,7 +148,7 @@ function SideTab({
             thread={side}
             subAgents={[]}
             isCompact
-            sideOf={number ? `Task ${number}` : `“${thread.meta.title}”`}
+            sideOf={`“${thread.meta.title}”`}
           />
         )
       );
@@ -178,10 +176,11 @@ function SideTab({
           <SubAgentPanel
             status={agent.status}
             model={agent.model}
+            worktree={agent.worktree}
             transcript={
               <ThreadTranscript
                 isCompact
-                entries={demo.shown.subAgents[agent.subThreadId] ?? []}
+                entries={demo.shown.subAgents[agent.subThreadId]?.entries ?? []}
                 sending={agent.status === "running"}
               />
             }
@@ -222,17 +221,29 @@ function Diff({ demo }: { demo: Demo }) {
   const [source, setSource] = useState<DiffSourceKind>("uncommitted");
   const { thread } = demo;
   const { path } = checkoutOf(thread.meta.id);
+  const changes = diffOf(thread.state.entries, path);
+  // The script opens files too, one after the other.
+  const [openPaths, setOpenPaths] = useState<ReadonlySet<string>>(new Set());
+  const [lastShown, setLastShown] = useState<string | null>(null);
+  if (thread.diffPath !== lastShown) {
+    setLastShown(thread.diffPath);
+    if (thread.diffPath) setOpenPaths(new Set(openPaths).add(thread.diffPath));
+  }
   return (
     <DiffPanel
-      checkoutPath={path}
       source={source}
       onSourceChange={setSource}
-      diff={diffOf(thread.state.entries, path)}
+      diff={{ base: "main", files: changes.map(({ file }) => file) }}
       onRetry={nothing}
+      openPaths={openPaths}
+      onOpenPathsChange={setOpenPaths}
+      hunksOf={({ path }) => ({
+        status: "ready",
+        hunks: changes.find(({ file }) => file.path === path)?.hunks ?? [],
+      })}
       canOpenFile={() => false}
       onOpenFile={nothing}
       review={reviewOf(demo, thread)}
-      shownPath={thread.diffPath && `${path}/${thread.diffPath}`}
     />
   );
 }

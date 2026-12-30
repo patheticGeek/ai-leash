@@ -1,8 +1,7 @@
 //! The usage ledger, ACP side: what an agent reports about usage and cost
 //! during a turn goes into `db::usage_ledger` as reported, and when the
-//! turn ends its total is worked out, stored, and sent to the thread
-//! (`thread://{id}/turn_report`, and `usage://changed` for the views that
-//! add threads up).
+//! turn ends its total is worked out, stored, and told with the message that
+//! opened the turn (and by the topic `usage`, for the views that add threads up).
 //!
 //! Standard ACP first, our extension only where ACP has no field:
 //! - money: `usage_update.cost`, the session's cumulative cost; the turn's
@@ -26,9 +25,10 @@ use super::events::emit_acp_debug;
 use super::extension::NAMESPACE;
 use crate::app_context::AppContext;
 use crate::db::{self, LedgerRow};
-use crate::thread::usage::{TokenCounts, TurnReport, UsageAmount};
 use agent_client_protocol::v2::schema as v2;
 use agent_client_protocol::JsonRpcNotification;
+use ai_leash_protocol::usage::{TokenCounts, UsageAmount};
+use ai_leash_protocol::window::MessageDirection;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
@@ -374,7 +374,7 @@ pub(super) fn on_record(
     emit_acp_debug(
         ctx,
         thread_id,
-        "received",
+        MessageDirection::Received,
         "_sh.pgd.ai-leash/ledger",
         json!(n),
     );
@@ -421,43 +421,16 @@ pub(super) fn end_turn(
         };
         db::insert_ledger_row(&state.db, thread_id, &row);
     }
-    db::close_ledger_turn(&state.db, thread_id, total.as_ref());
+    let opener = crate::thread::live::opener(state, thread_id);
+    db::close_ledger_turn(&state.db, thread_id, opener, total.as_ref());
     let models = super::process::turn_models(ctx, thread_id, backend_for_turn.as_deref(), replied);
-    let shown = db::finish_turn(&state.db, thread_id, &models)
-        .and_then(|turn_id| db::last_turn(&state.db, thread_id, Some(turn_id + 1)))
-        .and_then(|turn| db::turn_model(&turn));
-    let Some(total) = total else {
-        // Nothing reported but the model: the report carries just that.
-        if let Some(model) = shown {
-            let report = TurnReport {
-                model: Some(model),
-                ..Default::default()
-            };
-            let _ = ctx.emit(&format!("thread://{thread_id}/turn_report"), &report);
-        }
-        return;
-    };
-    let report = TurnReport {
-        tokens: total.tokens.clone(),
-        costs: total
-            .cost
-            .iter()
-            .cloned()
-            .chain(total.premium_requests.map(|amount| UsageAmount {
-                amount,
-                unit: db::PREMIUM_REQUESTS.into(),
-            }))
-            .chain(total.ai_credits.map(|amount| UsageAmount {
-                amount,
-                unit: db::AI_CREDITS.into(),
-            }))
-            .collect(),
-        permission_denials: total.permission_denials,
-        compactions: total.compactions.unwrap_or(0),
-        model: shown,
-    };
-    let _ = ctx.emit(&format!("thread://{thread_id}/turn_report"), &report);
-    crate::thread::usage::emit_usage_changed(ctx, thread_id);
+    // The turn's report is on the message that opened it.
+    if let Some(turn_id) = db::finish_turn(&state.db, thread_id, opener, &models) {
+        crate::thread::live::message_saved(state, thread_id, turn_id);
+    }
+    if total.is_some() {
+        crate::thread::usage::spent(ctx, thread_id);
+    }
 }
 
 /// What our `initialize` says under `capabilities._meta`: we take ledger

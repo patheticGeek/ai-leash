@@ -1,87 +1,28 @@
-import {
-  messagesToEntries,
-  reconcileWithPersisted,
-} from "@ai-leash/core/transcript";
-import { SubAgentPanel, useTurnDurations } from "@ai-leash/ui/thread";
-import { useEffect, useState } from "react";
+import { useThreadStream } from "@ai-leash/client/threads";
+import { isTurnRunning } from "@ai-leash/core/transcript";
+import { SubAgentPanel } from "@ai-leash/ui/thread";
 import { useSubAgent } from "../../data/subAgents";
-import { api } from "../../lib/tauriApi";
-import { useAppStore } from "../../store";
+import { threadStreams } from "../../data/threadStreams";
 import ThreadTranscript from "./containers/ThreadTranscript";
 
 // A sub-agent's own transcript: the very `ThreadTranscript` a top-level
-// thread's `ThreadView` renders, with the same props and density, so
-// it looks and behaves exactly like the main thread minus the composer
-// (grouping, metadata rows, fades, scroll-to-bottom, opening at the end,
-// following new output, empty / loading / error states). Only Retry is off,
-// since a sub-agent can't re-run a turn. Its status and model are a system
-// line pinned at the top, above the scrolling transcript, so how it's going
-// stays in view however far down its work runs; what it was asked is its
-// tab's title and its first message.
+// thread's `ThreadView` renders, off the same kind of stream and with the same
+// props and density, so it looks and behaves exactly like the main thread
+// minus the composer (grouping, metadata rows, fades, scroll-to-bottom,
+// opening at the end, following new output, empty / loading / error states).
+// Only Retry is off, since a sub-agent can't re-run a turn. Its status and
+// model are a system line pinned at the top, above the scrolling transcript,
+// so how it's going stays in view however far down its work runs; what it was
+// asked is its tab's title and its first message.
 export default function SubAgentThreadTab({
   subThreadId,
 }: {
   subThreadId: string;
 }) {
-  const entries = useAppStore((s) => s.subAgentThreads[subThreadId]) ?? [];
-  const setSubAgentEntries = useAppStore((s) => s.setSubAgentEntries);
+  const stream = useThreadStream(threadStreams, subThreadId);
+  const { runningSince } = stream.info;
   // By its own id: it may be a side thread's, not the open thread's.
-  const task = useSubAgent(subThreadId, true);
-
-  // The persisted transcript is the source of truth for what a sub-agent was
-  // asked to do (its opening user message is written by the backend before
-  // it runs, and never streamed as an event), so always reconcile with it on
-  // mount rather than only when nothing else has populated the store yet —
-  // a live thread built purely from stream events would otherwise lack it,
-  // and a tab reopened after an app restart has nothing else to show at all.
-  // Also re-run whenever its status changes: a sub-agent that fails or
-  // finishes without a reply gets its outcome written as a final message
-  // (`thread::run_sub_agent`/`acp::run_sub_agent_acp`) that's persisted but
-  // never streamed, so an already-open tab would otherwise never show it.
-  // `status` comes from the lifecycle-driven `useSubAgent` query, so the
-  // transition can't be missed the way a per-sub-agent stream event can.
-  const status = task?.status;
-  const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is trigger-only — bumping it re-runs the load for the transcript's Try again
-  useEffect(() => {
-    let cancelled = false;
-    setLoadError(null);
-    api
-      .loadThreadHistory(subThreadId)
-      .then((messages) => {
-        if (cancelled) return;
-        const persisted = messagesToEntries(messages);
-        // Once it's finished, disk has the whole transcript (including that
-        // final message), so it replaces the live copy outright; while it's
-        // still running, live events are ahead of disk and win.
-        setSubAgentEntries(subThreadId, (prev) =>
-          status === "done" || status === "error"
-            ? persisted
-            : reconcileWithPersisted(prev, persisted),
-        );
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setLoadError(String(e));
-      })
-      .finally(() => {
-        if (!cancelled) setLoaded(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [subThreadId, setSubAgentEntries, status, attempt]);
-
-  const running = status === "running";
-  // "Worked for" times the way `ThreadView` keeps them: from disk for
-  // finished turns, frozen from the run's start when it finishes live.
-  const turnDurations = useTurnDurations(
-    entries,
-    running,
-    running ? (task?.startedAt ?? null) : null,
-    task?.endedAt ?? null,
-  );
+  const task = useSubAgent(subThreadId);
   const model = task?.model
     ? `${task.model}${task.effort ? ` (${task.effort})` : ""}`
     : null;
@@ -89,22 +30,20 @@ export default function SubAgentThreadTab({
     <SubAgentPanel
       status={task?.status ?? "done"}
       model={model}
+      worktree={task?.worktree}
       transcript={
         <ThreadTranscript
           cacheKey={subThreadId}
-          entries={entries}
-          // Live events can fill a running sub-agent's thread before its
-          // saved transcript loads; only an empty one waits on the load.
-          historyLoaded={loaded || entries.length > 0}
-          historyError={entries.length > 0 ? null : loadError}
-          onReloadHistory={() => {
-            setLoaded(false);
-            setAttempt((n) => n + 1);
-          }}
-          sending={running}
+          entries={stream.entries}
+          older={stream.older}
+          historyLoaded={stream.isLoaded}
+          historyError={stream.loadError}
+          onReloadHistory={stream.reload}
+          sending={isTurnRunning(stream)}
           allowRetry={false}
-          turnDurations={turnDurations}
-          replyStartedAt={running ? (task?.startedAt ?? null) : null}
+          replyStartedAt={
+            runningSince === undefined ? null : runningSince * 1000
+          }
         />
       }
     />

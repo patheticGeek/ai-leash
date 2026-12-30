@@ -7,14 +7,20 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useState } from "react";
+import { turnInset } from "./turnInset";
 import { transcriptControl } from "./useTranscriptKeys";
 
 const styles = stylex.create({
   // Fixed parts of the line: never squeezed.
   fixed: { flexShrink: 0 },
+  // Its height is the transcript's one-line rows' (`turnInset.line`). A divider
+  // is as tall as the `sm` text in it, and isn't centred in a taller box.
+  line: { paddingBlock: 0 },
+  divider: { paddingBlock: spacingVars["--spacing-0-5"] },
 });
 
 // Which notices (by `persistKey`) the user opened or closed, for the rest of
@@ -35,6 +41,8 @@ interface SystemNoticeProps {
   variant?: ChatSystemMessageVariant;
   /** Whether the detail starts open. Defaults to closed. */
   isDefaultOpen?: boolean;
+  /** Opens or folds it whenever it changes; left out, only its reader does. */
+  isOpen?: boolean;
   /** Remembers the open state under this key for the session. */
   persistKey?: string;
   /** What Show reveals under the line; omit for a plain notice. */
@@ -52,6 +60,7 @@ export default function SystemNotice({
   labelTooltip,
   variant = "default",
   isDefaultOpen = false,
+  isOpen: wantsOpen,
   persistKey,
   children,
 }: SystemNoticeProps) {
@@ -60,6 +69,11 @@ export default function SystemNotice({
       (persistKey !== undefined ? remembered.get(persistKey) : undefined) ??
       isDefaultOpen,
   );
+  const [lastWanted, setLastWanted] = useState<boolean>();
+  if (wantsOpen !== lastWanted) {
+    setLastWanted(wantsOpen);
+    if (wantsOpen !== undefined) setIsOpen(wantsOpen);
+  }
   const toggle = () => {
     const next = !isOpen;
     if (persistKey) remembered.set(persistKey, next);
@@ -68,7 +82,13 @@ export default function SystemNotice({
   const hasDetail = children != null;
   return (
     <VStack gap={2} width="100%">
-      <ChatSystemMessage variant={variant} icon={icon}>
+      <ChatSystemMessage
+        variant={variant}
+        icon={icon}
+        xstyle={
+          variant === "divider" ? styles.divider : [styles.line, turnInset.line]
+        }
+      >
         {/* A divider's label is a plain block: this keeps the button on the
             text's line, spaced as the default variant's own row spaces it. */}
         <HStack gap={1.5} vAlign="center">

@@ -1,17 +1,16 @@
-use super::agent_loop::{push_message, run_agent_loop};
-use super::ChatMessage;
+use super::agent_loop::{outcome, push_message, run_agent_loop};
+use super::{live, ChatMessage};
 use crate::app_context::AppContext;
 use crate::backend::{BackgroundResult, NativeBackend};
 use crate::tools::{ToolCall, ToolCallFunction};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use uuid::Uuid;
 
 /// Runs one turn of an isolated sub-agent, for `spawn_sub_agent` and
 /// `message_sub_agent`: its own history (just the given prompt the first
-/// time, its earlier runs after that) and its own `thread://{sub_thread_id}/...`
-/// event stream, so the UI can render it as a nested thread under the
-/// parent's `spawn_sub_agent` tool call. It shares the parent's cancellation
+/// time, its earlier runs after that) and its own id, so
+/// it's shown and followed like any thread. It shares the parent's cancellation
 /// flag (stopping the parent stops any sub-agent it spawned) and scopes
 /// AGENTS.md/skills/touched-directory tracking to the *parent* thread, so
 /// work the sub-agent does still counts toward the parent's directory
@@ -21,8 +20,8 @@ use uuid::Uuid;
 /// Every message pushed during the run is durably persisted to SQLite via
 /// `push_message`, just like a top-level thread's — only the in-memory
 /// `thread_messages` copy is dropped once this returns (see below), so
-/// `load_thread_history`/`tools::read_sub_agent` can still recover the
-/// full transcript afterward straight from disk.
+/// its tab and `tools::read_sub_agent` can still get the full transcript
+/// afterward straight from disk.
 ///
 /// This is a plain `fn` returning a boxed, type-erased future rather than an
 /// `async fn` on purpose: `run_agent_loop` calls `execute_tool` which (for
@@ -69,8 +68,10 @@ pub(crate) fn run_sub_agent<'a>(
             .get(sub_thread_id)
             .map_or(0, Vec::len);
 
+        live::turn_started(state, sub_thread_id, false);
         let loop_result =
             run_agent_loop(ctx, sub_thread_id, owner_thread_id, native, cancel_flag).await;
+        let was_stopped = cancel_flag.load(Ordering::SeqCst);
 
         let final_text = state
             .thread_messages
@@ -107,8 +108,11 @@ pub(crate) fn run_sub_agent<'a>(
                     attachments: Vec::new(),
                 },
             );
+            // The next run reads it all again.
+            state.thread_messages.lock().unwrap().remove(sub_thread_id);
         };
-        match (loop_result, final_text) {
+        let outcome = outcome(&loop_result, was_stopped);
+        let result = match (loop_result, final_text) {
             (Err(e), _) => {
                 push_final(format!("Error: {e}"));
                 Err(e)
@@ -119,34 +123,21 @@ pub(crate) fn run_sub_agent<'a>(
                 push_final(text.clone());
                 Ok(text)
             }
-        }
+        };
+        // The error is its last message already.
+        live::turn_ended(state, sub_thread_id, outcome, None);
+        result
     })
 }
 
-/// The `turn_start` row and its live event alone, for a turn that opens
-/// with no message of the user's: an ACP agent's own
-/// (`acp::events::push_turn_start`), or one a background result starts
-/// (`open_background_turn`). The transcript shows that turn apart from the
-/// one before it, live (`thread://{thread_id}/turn_start`) and after a
-/// reload; its time (`db::set_message_duration`) and figures
-/// (`db::close_ledger_turn`) land on it, so they don't replace the turn
-/// before's. Never sent to a model as history (`thread::history`).
+/// The `turn_start` row alone, for a turn that opens with no message of the
+/// user's: an ACP agent's own (`acp::events::push_turn_start`), or one a
+/// background result starts (`open_background_turn`). The transcript shows
+/// that turn apart from the one before it; its time (`db::set_turn_seconds`)
+/// and figures (`db::close_ledger_turn`) land on it, so they don't replace the
+/// turn before's. Never sent to a model as history (`thread::history`).
 pub(crate) fn save_turn_start(ctx: &AppContext, thread_id: &str) {
-    let state = &ctx.state;
-    if let Ok(root) = crate::commands::get_thread_root(state, thread_id) {
-        crate::db::save_message(
-            &state.db,
-            thread_id,
-            &root.project_root.to_string_lossy(),
-            &ChatMessage {
-                role: "turn_start".into(),
-                content: String::new(),
-                tool_calls: None,
-                attachments: Vec::new(),
-            },
-        );
-    }
-    let _ = ctx.emit(&format!("thread://{thread_id}/turn_start"), ());
+    super::save_row(&ctx.state, thread_id, "turn_start", String::new());
 }
 
 /// Background results (a sub-agent's, a background terminal's exit)
@@ -170,13 +161,10 @@ pub(crate) fn open_background_turn(
     }
 }
 
-/// Persists and emits the `sub_agent_result` tool-call/tool-result pair a
-/// finished sub-agent's result is represented as in `thread_id`'s own
-/// transcript — a real pair, not a bare injected message, so it renders in
-/// the UI exactly like any other tool call (live, via these two events; and
-/// on reload, via `messagesToEntries`' existing assistant-tool_calls/tool
-/// pairing) instead of being an invisible, dangling `tool`-role message with
-/// nothing to attach it to.
+/// Saves the `sub_agent_result` tool-call/tool-result pair a finished
+/// sub-agent's result is represented as in `thread_id`'s own transcript — a
+/// real pair, not a bare injected message, so it shows exactly like any other
+/// tool call.
 ///
 /// Shared by both backends, through `open_background_turn` — native
 /// (`backend/native.rs`) and ACP (`acp::process::open_background_turn`). For the ACP case this is
@@ -192,49 +180,22 @@ fn record_background_result(
     result: &str,
 ) {
     let state = &ctx.state;
-    let (call_id, call, output) = background_result_messages(tool, arguments.clone(), result);
-    push_message(state, thread_id, call);
-    let _ = ctx.emit(
-        &format!("thread://{thread_id}/tool_call"),
-        crate::thread::events::ToolCallEvent::native(&call_id, tool, arguments),
-    );
-    push_message(state, thread_id, output);
-    let _ = ctx.emit(
-        &format!("thread://{thread_id}/tool_result"),
-        crate::thread::events::ToolResultEvent::new(&call_id, result),
-    );
+    let call = super::push_call(state, thread_id, background_result_call(tool, arguments));
+    super::push_result(state, thread_id, call, result.to_string());
 }
 
-/// The tool-call/tool-result pair `record_background_result` records, with
-/// its call id: also written straight to the database at startup for a
-/// sub-agent the app quit in the middle of
+/// The tool call a background result is saved as: also written straight to
+/// the database at startup for a sub-agent the app quit in the middle of
 /// (`tools::sub_agent_tools::interrupt_orphaned_sub_agents`).
-pub(crate) fn background_result_messages(
-    tool: &str,
-    arguments: serde_json::Value,
-    result: &str,
-) -> (String, ChatMessage, ChatMessage) {
-    let call_id = Uuid::new_v4().to_string();
-    let call = ChatMessage {
-        role: "assistant".into(),
-        content: String::new(),
-        tool_calls: Some(vec![ToolCall {
-            id: Some(call_id.clone()),
-            function: ToolCallFunction {
-                name: tool.into(),
-                arguments,
-            },
-            ..Default::default()
-        }]),
-        attachments: Vec::new(),
-    };
-    let output = ChatMessage {
-        role: "tool".into(),
-        content: result.to_string(),
-        tool_calls: None,
-        attachments: Vec::new(),
-    };
-    (call_id, call, output)
+pub(crate) fn background_result_call(tool: &str, arguments: serde_json::Value) -> ToolCall {
+    ToolCall {
+        id: Some(Uuid::new_v4().to_string()),
+        function: ToolCallFunction {
+            name: tool.into(),
+            arguments,
+        },
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
@@ -243,7 +204,7 @@ mod tests {
     use serde_json::json;
 
     /// The turn a background result starts opens with its marker, then the
-    /// result as a tool call and its output, saved and sent alike.
+    /// result as a tool call and its output.
     #[test]
     fn a_background_turn_opens_with_its_marker_then_each_result() {
         let t = crate::app_context::tests::test_context();
@@ -266,22 +227,10 @@ mod tests {
             }],
         );
 
-        let events = t.events.take();
-        let names: Vec<_> = events.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(
-            names,
-            [
-                "thread://t1/turn_start",
-                "thread://t1/tool_call",
-                "thread://t1/tool_result",
-            ]
-        );
-        assert_eq!(events[1].1["name"], "sub_agent_result");
-        assert_eq!(events[2].1["result"], "Done.");
-        assert_eq!(events[1].1["id"], events[2].1["id"]);
-
         let saved = crate::db::load_messages(t.ctx.db(), "t1");
         let roles: Vec<_> = saved.iter().map(|m| m.role.as_str()).collect();
         assert_eq!(roles, ["turn_start", "assistant", "tool"]);
+        assert_eq!(saved[2].answers, Some(crate::db::call_item(saved[1].id, 0)));
+        assert_eq!(saved[2].content, "Done.");
     }
 }

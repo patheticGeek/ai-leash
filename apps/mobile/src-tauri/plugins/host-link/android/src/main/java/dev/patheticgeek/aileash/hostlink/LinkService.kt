@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import androidx.core.app.RemoteInput
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 
@@ -58,6 +59,7 @@ class LinkService : Service() {
     when (intent?.action) {
       ACTION_PAUSE_TAKEOVER -> Links.setTakeoverPaused(true)
       ACTION_RESUME_TAKEOVER -> Links.setTakeoverPaused(false)
+      ACTION_REPLY -> reply(intent)
     }
     ServiceCompat.startForeground(
       this,
@@ -77,6 +79,18 @@ class LinkService : Service() {
     return START_STICKY
   }
 
+  private fun reply(intent: Intent) {
+    val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_REPLY)?.toString()
+    val computerId = intent.getStringExtra(EXTRA_COMPUTER) ?: return
+    val threadId = intent.getStringExtra(EXTRA_THREAD) ?: return
+    val title = intent.getStringExtra(EXTRA_TITLE) ?: return
+    val conversation = Conversation(
+      intent.getStringExtra(EXTRA_SAID),
+      intent.getStringArrayExtra(EXTRA_SENT).orEmpty().toList(),
+    )
+    if (!text.isNullOrBlank()) Links.reply(computerId, threadId, title, text, conversation)
+  }
+
   override fun onDestroy() {
     getSystemService(ConnectivityManager::class.java).run {
       unregisterNetworkCallback(gainedAny)
@@ -92,6 +106,29 @@ class LinkService : Service() {
     private const val ACTION_DISCONNECT = "dev.patheticgeek.aileash.hostlink.DISCONNECT"
     private const val ACTION_PAUSE_TAKEOVER = "dev.patheticgeek.aileash.hostlink.PAUSE_TAKEOVER"
     private const val ACTION_RESUME_TAKEOVER = "dev.patheticgeek.aileash.hostlink.RESUME_TAKEOVER"
+    private const val ACTION_REPLY = "dev.patheticgeek.aileash.hostlink.REPLY"
+    private const val EXTRA_COMPUTER = "computer"
+    private const val EXTRA_THREAD = "thread"
+    private const val EXTRA_TITLE = "title"
+    private const val EXTRA_SAID = "said"
+    private const val EXTRA_SENT = "sent"
+
+    /** Where the notification's field puts what was written. */
+    const val KEY_REPLY = "reply"
+
+    internal fun replyIntent(
+      context: Context,
+      computerId: String,
+      threadId: String,
+      title: String,
+      conversation: Conversation,
+    ): Intent = Intent(context, LinkService::class.java)
+      .setAction(ACTION_REPLY)
+      .putExtra(EXTRA_COMPUTER, computerId)
+      .putExtra(EXTRA_THREAD, threadId)
+      .putExtra(EXTRA_TITLE, title)
+      .putExtra(EXTRA_SAID, conversation.said)
+      .putExtra(EXTRA_SENT, conversation.sent.toTypedArray())
 
     fun start(context: Context) =
       ContextCompat.startForegroundService(context, Intent(context, LinkService::class.java))

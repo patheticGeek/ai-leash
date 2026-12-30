@@ -1,5 +1,9 @@
 import { isAbsolute, relative } from "node:path";
-import type { ToolKind, ToolOutput } from "@ai-leash/acp-core";
+import {
+  commandTitle,
+  type ToolKind,
+  type ToolOutput,
+} from "@ai-leash/acp-core";
 import { createTwoFilesPatch } from "diff";
 
 /**
@@ -57,9 +61,9 @@ export function mcpName(
 
 /**
  * A human title for a Claude Code tool call, from its name and input, in
- * the same words as Copilot's adapter (`` `ls` ``, "Read a.ts", "Fetch
- * <url>"). Tools seen in the SDK probes (`runs/claude-*`) and those whose
- * input `sdk-tools.d.ts` types get a tailored title; any other falls back
+ * the same words as Copilot's adapter ("Read a.ts", "Fetch <url>"; a
+ * command's is `commandTitle`). Tools seen in the SDK probes
+ * (`runs/claude-*`) and those whose input `sdk-tools.d.ts` types get a tailored title; any other falls back
  * to the model's `description` input, then the tool's name.
  */
 export function describeTool(
@@ -78,7 +82,7 @@ export function describeTool(
       const command = str(input, "command");
       if (command)
         return {
-          title: `\`${oneLine(command)}\`${input.run_in_background ? " (in the background)" : ""}`,
+          title: `${commandTitle(input.description)}${input.run_in_background ? " (in the background)" : ""}`,
           kind: "execute",
         };
       break;
@@ -378,9 +382,4 @@ export function shortPath(path: string, cwd: string): string {
   if (!isAbsolute(path)) return path;
   const r = relative(cwd, path);
   return r && !r.startsWith("..") && !isAbsolute(r) ? r : path;
-}
-
-function oneLine(s: string): string {
-  const line = s.split("\n")[0] ?? "";
-  return line.length < s.length ? `${line} …` : line;
 }

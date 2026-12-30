@@ -209,6 +209,8 @@ pub(crate) fn summarize_input(args: &Value) -> String {
         "pattern",
         "query",
         "url",
+        "element",
+        "key",
         "description",
         "task",
         "to",
@@ -256,7 +258,7 @@ fn thread_label(db: &Db, id: &str) -> String {
         return "the project thread".into();
     }
     if let Some(task) = db::task_for_thread(db, id) {
-        return format!("Task {}'s thread", task.number);
+        return format!("{}'s thread", task.name());
     }
     match thread.and_then(|c| c.title) {
         Some(title) => format!("the thread *{title}*"),
@@ -268,7 +270,7 @@ fn load_turns(db: &Db, main: &str) -> Vec<Turn> {
     split_turns(&db::load_messages(db, main), |id| thread_label(db, id))
 }
 
-fn uint_arg(args: &Value, key: &str) -> Option<usize> {
+pub(super) fn uint_arg(args: &Value, key: &str) -> Option<usize> {
     args.get(key)
         .and_then(|v| v.as_u64().or_else(|| v.as_str()?.trim().parse().ok()))
         .map(|n| n as usize)
@@ -437,16 +439,9 @@ mod tests {
 
     fn msg(role: &str, content: &str) -> PersistedMessage {
         PersistedMessage {
-            id: 0,
             role: role.into(),
             content: content.into(),
-            tool_calls: None,
-            created_at: 0,
-            duration_seconds: None,
-            from_thread_id: None,
-            attachments: vec![],
-            notice: None,
-            turn_report: None,
+            ..Default::default()
         }
     }
 

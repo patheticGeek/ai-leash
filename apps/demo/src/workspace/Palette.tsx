@@ -1,7 +1,7 @@
 // The command palette over the sample project, and the shortcuts, which work
 // wherever focus is.
 
-import { taskSearchText, threadLabel } from "@ai-leash/core/text";
+import { threadTasksText, threadTitle } from "@ai-leash/core/text";
 import { type CommandPaletteItem, ThreadPalette } from "@ai-leash/ui/palette";
 import { useNavPanelCollapse } from "@ai-leash/ui/shell";
 import {
@@ -92,11 +92,11 @@ export function Palette({
     },
     ...[...THREADS, ...LOOSE_THREADS].map((t) => ({
       id: `thread:${t.id}`,
-      label: threadLabel(t),
+      label: threadTitle(t),
       group: "Threads",
       icon: MessagesSquare,
-      hint: t.projectRoot ? PROJECT : "No project",
-      searchText: t.taskNumber ? taskSearchText(t.taskNumber) : undefined,
+      hint: t.projectId ? PROJECT : "No project",
+      searchText: threadTasksText(t),
       onSelect: () => openThread(t.id),
     })),
     command("new", "New thread", SquarePen, () =>

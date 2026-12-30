@@ -1,13 +1,13 @@
 import { formatDateTime } from "../text/index.ts";
 import { formatAmount } from "../transcript/index.ts";
-import type { QuotaMeterView, QuotaSnapshot } from "../types/index.ts";
+import type { AgentQuota, QuotaMeter } from "../types/index.ts";
 
-// Words and bars for the agents' account quota (`acp/quota.rs`). Rendered
+// Words and bars for the agents' account quota (the topic `usage`). Rendered
 // from what each agent sent, never from what we know about it: the nav panel's
 // bars are the meters the agent marked primary, in its order.
 
 /** How full a meter is, 0–100, or null when the agent gave no figure. */
-export function meterPercent(m: QuotaMeterView): number | null {
+export function meterPercent(m: QuotaMeter): number | null {
   if (m.usedPercent != null) return m.usedPercent;
   if (m.used != null && m.limit != null && m.limit > 0)
     return (m.used / m.limit) * 100;
@@ -17,15 +17,36 @@ export function meterPercent(m: QuotaMeterView): number | null {
 export type MeterTone = "accent" | "warning" | "error";
 
 /** Warning when the agent warns; error once the limit is reached. */
-export function meterTone(m: QuotaMeterView): MeterTone {
+export function meterTone(m: QuotaMeter): MeterTone {
   if (m.status === "exceeded") return "error";
   if (m.status === "warning") return "warning";
   return "accent";
 }
 
 /** The meters the agent marked primary, in its order (the nav panel's bars). */
-export function primaryMeters(snapshot: QuotaSnapshot): QuotaMeterView[] {
-  return snapshot.pools.flatMap((p) => p.meters.filter((m) => m.primary));
+export function primaryMeters(quota: AgentQuota): QuotaMeter[] {
+  return quota.pools.flatMap((p) => p.meters.filter((m) => m.isPrimary));
+}
+
+const byTone: MeterTone[] = ["error", "warning", "accent"];
+
+/**
+ * The one meter to show of an agent where there's room for one, on the phone's
+ * Home: the first that the agent marked primary, unless another of those is
+ * nearer its limit, as the agent says. Of any meter when it marked none. Null
+ * when none has a figure.
+ */
+export function mainMeter(quota: AgentQuota): QuotaMeter | null {
+  const primary = primaryMeters(quota);
+  const meters = primary.length
+    ? primary
+    : quota.pools.flatMap((p) => p.meters);
+  const known = meters.filter((m) => formatMeterFigure(m) !== null);
+  for (const tone of byTone) {
+    const meter = known.find((m) => meterTone(m) === tone);
+    if (meter) return meter;
+  }
+  return null;
 }
 
 const DURATION =
@@ -49,9 +70,20 @@ export function formatWindow(window: string | undefined): string | null {
   return words.length ? words.join(" ") : null;
 }
 
+/** "5h", "7d", "1mo": the same where there's little room. */
+export function formatWindowShort(window: string | undefined): string | null {
+  const m = window ? DURATION.exec(window) : null;
+  if (!m) return null;
+  const units = ["y", "mo", "w", "d", "h", "m"];
+  const parts = units.flatMap((unit, i) =>
+    Number(m[i + 1] ?? 0) > 0 ? [`${m[i + 1]}${unit}`] : [],
+  );
+  return parts.length ? parts.join(" ") : null;
+}
+
 /** A meter's name: its label, else its window ("5 hours"), else its id. */
-export function meterName(m: QuotaMeterView): string {
-  return m.label ?? formatWindow(m.window) ?? m.meterId;
+export function meterName(m: QuotaMeter): string {
+  return m.label ?? formatWindow(m.window) ?? m.id;
 }
 
 const isCurrency = (unit: string | undefined) =>
@@ -61,7 +93,7 @@ const isCurrency = (unit: string | undefined) =>
  * A meter's figure on its row: "1,500 / 1,500", "$12.40 / $50.00", "75%",
  * or the bare amount used ("12 requests") when there's no limit.
  */
-export function formatMeterFigure(m: QuotaMeterView): string | null {
+export function formatMeterFigure(m: QuotaMeter): string | null {
   const amount = (n: number) =>
     isCurrency(m.unit)
       ? formatAmount({ amount: n, unit: m.unit as string })
@@ -79,12 +111,9 @@ export function formatMeterFigure(m: QuotaMeterView): string | null {
  * When a meter resets, short: "resets in 40m", "in 3h", "in 2d", then a
  * date ("resets 1 Jan"). Null without a reset time or once it has passed.
  */
-export function formatResetShort(
-  m: QuotaMeterView,
-  now: number,
-): string | null {
-  const at = m.resetsAt ? Date.parse(m.resetsAt) : Number.NaN;
-  if (Number.isNaN(at) || at <= now) return null;
+export function formatResetShort(m: QuotaMeter, now: number): string | null {
+  const at = (m.resetsAt ?? 0) * 1000;
+  if (at <= now) return null;
   const minutes = Math.ceil((at - now) / 60_000);
   if (minutes < 60) return `resets in ${minutes}m`;
   const hours = Math.round(minutes / 60);
@@ -95,13 +124,13 @@ export function formatResetShort(
 }
 
 /** "Resets 21 Dec 2026, 14:00", or null without a reset time. */
-export function formatReset(m: QuotaMeterView): string | null {
-  const at = m.resetsAt ? Date.parse(m.resetsAt) : Number.NaN;
-  return Number.isNaN(at) ? null : `Resets ${formatDateTime(at)}`;
+export function formatReset(m: QuotaMeter): string | null {
+  if (m.resetsAt === undefined) return null;
+  return `Resets ${formatDateTime(m.resetsAt * 1000)}`;
 }
 
 /** "Warning", "Limit reached" — the agent's status, when it gave one. */
-export function formatStatus(m: QuotaMeterView): string | null {
+export function formatStatus(m: QuotaMeter): string | null {
   switch (m.status) {
     case undefined:
     case "ok":
@@ -123,31 +152,30 @@ function compareText(a: string, b: string): number {
 }
 
 /**
- * The snapshots with `next` in place of its agent's last one, by agent name
- * as the backend lists them (`db/quota.rs`), so an update never moves an
- * agent.
+ * The quotas with `next` in place of what its agent said before, by the agent's
+ * name as the host lists them, so an update never moves an agent.
  */
-export function withQuotaSnapshot(
-  snapshots: readonly QuotaSnapshot[],
-  next: QuotaSnapshot,
-): QuotaSnapshot[] {
-  return [...snapshots.filter((s) => s.agentId !== next.agentId), next].sort(
-    (a, b) =>
-      compareText(a.agentLabel, b.agentLabel) ||
-      compareText(a.agentId, b.agentId),
+export function withQuota(
+  quotas: readonly AgentQuota[],
+  next: AgentQuota,
+): AgentQuota[] {
+  const others = quotas.filter(({ agent }) => agent.id !== next.agent.id);
+  return [...others, next].sort(
+    ({ agent: a }, { agent: b }) =>
+      compareText(a.name, b.name) || compareText(a.id, b.id),
   );
 }
 
 /**
  * The agents whose card the nav panel shows: the chosen ones that still have
- * a snapshot, in the order they were checked, or the first two in Limits'
+ * a quota, in the order they were checked, or the first two in Limits'
  * order while nothing has been chosen (`sidebarUsageAgents` null).
  */
 export function navPanelAgentIds(
-  snapshots: QuotaSnapshot[],
+  quotas: readonly AgentQuota[],
   chosen: string[] | null,
 ): string[] {
-  const ids = snapshots.map((s) => s.agentId);
+  const ids = quotas.map(({ agent }) => agent.id);
   return (chosen ? chosen.filter((id) => ids.includes(id)) : ids).slice(
     0,
     MAX_NAV_PANEL_AGENTS,

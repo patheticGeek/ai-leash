@@ -5,6 +5,7 @@
 use super::{Backend, BackgroundResult, BoxFuture, Capabilities};
 use crate::app_context::AppContext;
 use crate::attachments::Attachment;
+use crate::db::Beside;
 use crate::provider::ProviderConfig;
 use crate::thread;
 use std::sync::atomic::AtomicBool;
@@ -37,21 +38,27 @@ impl Backend for NativeBackend {
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
+        client_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let state = &ctx.state;
-            // `@thread:` mentions and `@path` mentions ride along inside
-            // the message (see `board::thread_mentions` and `mentions`).
+            // `@thread:`, `@terminal:`, `@browser:` and `@path` mentions ride
+            // along inside the message (see `board::thread_mentions`,
+            // `tab_mentions` and `mentions`).
             let from = crate::commands::top_level_thread_id(state, thread_id);
             let refs = crate::board::thread_mentions::resolve(state, &from, &message);
+            let tabs = crate::tab_mentions::resolve(state, thread_id, &message);
             let files = crate::commands::get_thread_cwd(state, thread_id)
                 .map(|root| crate::mentions::resolve(&root, &message))
                 .unwrap_or_default();
             let content = crate::mentions::attach_contents(
-                &crate::board::thread_mentions::attach_context(&message, &refs),
+                &crate::tab_mentions::attach_context(
+                    &crate::board::thread_mentions::attach_context(&message, &refs),
+                    &tabs,
+                ),
                 &files,
             );
-            thread::push_message(
+            thread::push_message_with(
                 state,
                 thread_id,
                 thread::ChatMessage {
@@ -62,6 +69,7 @@ impl Backend for NativeBackend {
                     // provider turns them into its own content parts (#74).
                     attachments,
                 },
+                Beside::of_clients(client_ids),
             );
             thread::run_turn(ctx, thread_id, self, false).await
         })
@@ -88,7 +96,7 @@ impl Backend for NativeBackend {
         &'a self,
         ctx: &'a AppContext,
         thread_id: &'a str,
-    ) -> BoxFuture<'a, Result<String, String>> {
+    ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move { thread::compact(&ctx.state, thread_id, self).await })
     }
 

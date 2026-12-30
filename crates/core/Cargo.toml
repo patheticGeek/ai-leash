@@ -7,12 +7,15 @@ edition.workspace = true
 
 # No tauri here: what needs it belongs in the app (apps/desktop/src-tauri).
 [dependencies]
+# What a shell shows, kept by the host (`terminal_screen.rs`).
+alacritty_terminal = { version = "0.26", default-features = false }
 base64 = "0.22"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 infer = "0.19"
+percent-encoding = "2"
 ai-leash-protocol.workspace = true
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 tokio = { version = "1", features = ["full"] }
 reqwest.workspace = true
 futures = "0.3"
@@ -39,13 +42,30 @@ sysinfo = { version = "0.40.4", default-features = false, features = ["system"] 
 notify-debouncer-full = "0.8.0"
 nucleo-matcher = "0.3.1"
 trash = "5"
+# The Browser tab's allow list (`browser_sites.rs`).
+url = "2.5"
 # The server phones connect to (`remote/`): the WebSocket, its announcement on
 # the local network, this computer's addresses, and pairing secrets.
 tokio-tungstenite = "0.30"
+# Its encryption: rustls with ring, no OpenSSL to build or find.
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+rcgen = "0.14"
 mdns-sd = "0.23"
 if-addrs = "0.15"
 sha2 = "0.10"
 getrandom = "0.4"
+pulldown-cmark = { version = "0.13.6", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+# Hands the browser its pipes (`browser/pipe.rs`).
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+# Where Windows notes installed browsers (`browser/find.rs`).
+windows-registry = "0.6"
+# As `libc`.
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 tempfile = "3.27.0"

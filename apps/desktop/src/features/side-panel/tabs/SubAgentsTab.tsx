@@ -1,9 +1,8 @@
 import { spendFigures } from "@ai-leash/core/transcript";
 import { SubAgentsPanel } from "@ai-leash/ui/panels";
 import { useEffect, useState } from "react";
-import { useThreadRows } from "@/data/threads";
+import { deleteThread, stopThread, useThreadRows } from "@/data/threads";
 import { useSubAgentUsage } from "@/data/usage";
-import { api } from "../../../lib/tauriApi";
 import { useAppStore } from "../../../store";
 import { useShownSubAgents } from "../../thread/hooks/useShownSubAgents";
 
@@ -13,7 +12,6 @@ export default function SubAgentsTab() {
   const { jobs, ownerIds, sideThreadIds, isLoading, error, refetch } =
     useShownSubAgents();
   const openThreadTab = useAppStore((s) => s.openThreadTab);
-  const deleteSubAgentJob = useAppStore((s) => s.deleteSubAgentJob);
   // Each sub-agent's own spend, from its own ledger rows.
   const usage = useSubAgentUsage(ownerIds);
   // Which side thread a sub-agent is from, by that thread's title.
@@ -54,8 +52,8 @@ export default function SubAgentsTab() {
       error={error}
       onRetry={() => void refetch()}
       onOpen={(j) => openThreadTab(j.subThreadId, j.description)}
-      onStop={(j) => void api.cancelPrompt(j.subThreadId)}
-      onDelete={(j) => void deleteSubAgentJob(j.ownerThreadId, j.subThreadId)}
+      onStop={(j) => void stopThread(j.subThreadId)}
+      onDelete={(j) => void deleteThread(j.subThreadId)}
     />
   );
 }

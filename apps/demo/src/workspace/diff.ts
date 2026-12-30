@@ -2,7 +2,7 @@
 // thread has finished, run over the sample project's files.
 
 import type { PanelEntry } from "@ai-leash/core/transcript";
-import type { GitDiff, GitDiffFile } from "@ai-leash/core/types";
+import type { ReviewFile, ReviewHunk } from "@ai-leash/core/types";
 import { FILES } from "./files";
 
 const CONTEXT = 3;
@@ -44,11 +44,16 @@ function diffLines(before: string[], after: string[]): string[] {
 const toLines = (text: string) =>
   text === "" ? [] : text.replace(/\n$/, "").split("\n");
 
+export interface ChangedText {
+  file: ReviewFile;
+  hunks: ReviewHunk[];
+}
+
 function fileDiff(
   path: string,
   before: string | undefined,
   after: string,
-): GitDiffFile {
+): ChangedText {
   const lines = diffLines(toLines(before ?? ""), toLines(after));
   const isChange = (line: string) => line[0] !== " ";
   const from = Math.max(0, lines.findIndex(isChange) - CONTEXT);
@@ -62,14 +67,14 @@ function fileDiff(
   const kept = count(" ");
   const range = (length: number) => `${length === 0 ? 0 : from + 1},${length}`;
   return {
-    path,
-    origPath: null,
-    change: before === undefined ? "untracked" : "modified",
-    additions,
-    deletions,
-    isBinary: false,
-    isTooLarge: false,
-    staging: "unstaged",
+    file: {
+      path,
+      change: before === undefined ? "untracked" : "modified",
+      additions,
+      deletions,
+      staging: "unstaged",
+      version: after,
+    },
     hunks: [
       {
         header: `@@ -${range(kept + deletions)} +${range(kept + additions)} @@`,
@@ -122,14 +127,8 @@ export function textsOf(
 export function diffOf(
   entries: readonly PanelEntry[],
   checkoutPath: string,
-): GitDiff {
-  return {
-    base: "main",
-    files: [...textsOf(entries, checkoutPath)]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([path, text]) => ({
-        ...fileDiff(path, FILES[path], text),
-        path: `${checkoutPath}/${path}`,
-      })),
-  };
+): ChangedText[] {
+  return [...textsOf(entries, checkoutPath)]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([path, text]) => fileDiff(path, FILES[path], text));
 }

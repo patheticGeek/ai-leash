@@ -3,8 +3,7 @@
 //! that runs its own (`crate::acp::AcpBackend`). Sending a message, running a
 //! sub-agent's task and handing a finished sub-agent's result back all go
 //! through it, so `thread/`, `tools/` and `mcp_bridge` never branch on which
-//! kind they're talking to. The frontend counterpart is `ThreadBackend`
-//! (`src/features/thread/threadBackend.ts`).
+//! kind they're talking to.
 //!
 //! Methods return boxed futures rather than using `async fn`: the trait is
 //! used as `dyn Backend`, and `async fn` in traits isn't object-safe. The
@@ -13,10 +12,11 @@
 
 pub mod builtin;
 mod native;
+pub(crate) mod offers;
 pub mod presets;
 pub mod registry;
 mod secrets;
-pub mod thread_commands;
+mod settings;
 
 pub use native::NativeBackend;
 
@@ -70,15 +70,19 @@ pub trait Backend: Send + Sync {
     fn warm(&self, _ctx: &AppContext, _session_id: &str) {}
 
     /// Runs the user's `message` on `thread_id`, with the files the user
-    /// attached to it (`crate::attachments`, stored on the message). Resolves
-    /// once the turn has finished (native) or been handed to the agent
-    /// (ACP) — either way its output streams on `thread://{thread_id}/...`.
+    /// attached to it (`crate::attachments`, stored on the message).
+    /// `client_ids`: what the clients that sent it call it, saved with it
+    /// (`db::Beside::of_clients`), so they know it when they're told of it.
+    /// Several when queued messages went as one. Resolves once the turn has
+    /// finished, or can't come any more. An error: the message isn't in the
+    /// thread, or its turn failed.
     fn send<'a>(
         &'a self,
         ctx: &'a AppContext,
         thread_id: &'a str,
         message: String,
         attachments: Vec<Attachment>,
+        client_ids: &'a [String],
     ) -> BoxFuture<'a, Result<(), String>>;
 
     /// Takes a turn on what's already been added to `thread_id`'s history —
@@ -115,13 +119,13 @@ pub trait Backend: Send + Sync {
         Box::pin(async { Err("This agent can't retry a turn.".to_string()) })
     }
 
-    /// Summarizes `thread_id`'s transcript and replaces it with the summary,
-    /// resolving to the summary. Only when `capabilities().compaction`.
+    /// Summarizes `thread_id`'s transcript and replaces it with the summary.
+    /// Only when `capabilities().compaction`.
     fn compact<'a>(
         &'a self,
         _ctx: &'a AppContext,
         _session_id: &'a str,
-    ) -> BoxFuture<'a, Result<String, String>> {
+    ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async { Err("This agent can't compact a thread.".to_string()) })
     }
 
@@ -197,9 +201,11 @@ pub fn close(state: &AppState, thread_id: &str, forget_permission_mode: bool) {
     disconnect(state, thread_id);
     state.thread_messages.lock().unwrap().remove(thread_id);
     state.touched_dirs.lock().unwrap().remove(thread_id);
+    state.moved_from.lock().unwrap().remove(thread_id);
     crate::acp::rate_limit::cancel_timer(state, thread_id);
     // Cleared or deleted: its background terminals end with it.
     crate::bg_terminals::kill_for_session(state, thread_id, true);
+    crate::browser::forget(state, thread_id);
     if forget_permission_mode {
         state.permission_levels.lock().unwrap().remove(thread_id);
     }

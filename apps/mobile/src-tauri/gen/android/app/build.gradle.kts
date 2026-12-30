@@ -54,6 +54,7 @@ android {
     }
     buildTypes {
         getByName("debug") {
+            applicationIdSuffix = ".dev"
             isDebuggable = true
             isJniDebuggable = true
             // The Rust library goes in stripped (11 MB, not 170): the desktop's

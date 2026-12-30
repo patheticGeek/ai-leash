@@ -16,22 +16,33 @@ import {
   BellRing,
   CircleAlert,
   CircleCheck,
+  FolderGit2,
   FolderTree,
+  Gauge,
   Keyboard,
   Lightbulb,
   ListCollapse,
-  MessageCircleQuestion,
+  MessageCircleQuestionMark,
   MoveHorizontal,
   MoveVertical,
-  ShieldAlert,
   SquareKanban,
   TimerReset,
   Volume2,
 } from "lucide-react";
+import {
+  isPickedWorktrees,
+  PICKED_WORKTREE_DESCRIPTION,
+  PICKED_WORKTREE_OPTIONS,
+  PICKED_WORKTREE_TITLE,
+} from "../board/worktreeText";
 import { useCharacterCopy } from "../primitives/characterTheme";
 import type { PreferencesProps } from "./preferencesProps";
 import { CONTROL_WIDTH, SettingsCard, SettingsRow } from "./SettingsCard";
 import type { ComposeKeys } from "./settingsCatalog";
+
+// The phone's settings say the same of it.
+export const AUTO_RESUME_DESCRIPTION =
+  "When a thread hits the agent's usage limit, it picks up on its own once the limit resets. The thread's banner can still cancel it. Off: the banner asks each time.";
 
 const HEIGHT_OPTIONS = Array.from(
   { length: MAX_COMPOSER_MAX_ROWS - COMPOSER_MIN_ROWS + 1 },
@@ -125,7 +136,7 @@ export function ThreadBehaviourCards({
         <SettingsRow
           title="Max transcript width"
           icon={MoveHorizontal}
-          description={`Maximum width of the centered transcript and message box: ${TRANSCRIPT_WIDTH_SIZES}, or Full (no maximum). Default MD.`}
+          description={`Maximum width of the centered transcript, message box and Markdown file previews: ${TRANSCRIPT_WIDTH_SIZES}, or Full (no maximum). Default MD.`}
           control={
             <SegmentedControl
               label="Max transcript width"
@@ -185,33 +196,33 @@ export function ThreadBehaviourCards({
   );
 }
 
-// One switch per notification trigger (`notifications.rs`), off with the
+// The same four as Send to phones (`ConnectivitySettings.tsx`), off with the
 // master switch.
 const NOTIFICATION_TRIGGERS = [
   {
     key: "notifyOnComplete",
-    title: "When a turn finishes",
+    title: "Thread finished",
     icon: CircleCheck,
     description:
-      "The agent stopped and is waiting for you, or a task thread is ready for review.",
+      "An agent finished its turn, or a task thread is ready for review.",
   },
   {
-    key: "notifyOnAsk",
-    title: "When the agent asks a question",
-    icon: MessageCircleQuestion,
-    description: "It needs your answer to carry on.",
-  },
-  {
-    key: "notifyOnPermission",
-    title: "When a tool call needs approval",
-    icon: ShieldAlert,
-    description: "A command, edit or tool waits for you to allow it.",
-  },
-  {
-    key: "notifyOnError",
-    title: "When a turn fails or hits a rate limit",
+    key: "notifyOnFailed",
+    title: "Thread failed",
     icon: CircleAlert,
-    description: "The turn stopped with an error.",
+    description: "A turn ended in an error, with a line of what went wrong.",
+  },
+  {
+    key: "notifyOnUsageLimit",
+    title: "Usage limit reached",
+    icon: Gauge,
+    description: "A thread ran into its agent's limit, and when that resets.",
+  },
+  {
+    key: "notifyOnPrompts",
+    title: "Questions and permission requests",
+    icon: MessageCircleQuestionMark,
+    description: "An agent waits for your answer or approval to carry on.",
   },
 ] as const;
 
@@ -303,6 +314,7 @@ export function ThreadSettings({
   | ThreadBehaviourPreferences
   | NotificationPreferences
   | "autoResumeOnLimit"
+  | "pickedWorktrees"
   | "sidebarLayout"
   | "sidebarTaskThreads"
 > & { keys: ComposeKeys }) {
@@ -313,13 +325,35 @@ export function ThreadSettings({
         <SettingsRow
           title="Resume automatically when a limit resets"
           icon={TimerReset}
-          description="When a thread hits the agent's usage limit, it picks up on its own once the limit resets. The thread's banner can still cancel it. Off: the banner asks each time."
+          description={AUTO_RESUME_DESCRIPTION}
           control={
             <Switch
               label="Resume automatically when a limit resets"
               isLabelHidden
-              value={values.autoResumeOnLimit}
+              value={values.autoResumeOnLimit ?? false}
               onChange={(autoResumeOnLimit) => onChange({ autoResumeOnLimit })}
+            />
+          }
+        />
+      </SettingsCard>
+      <SettingsCard title="When a thread is done">
+        <SettingsRow
+          title={PICKED_WORKTREE_TITLE}
+          icon={FolderGit2}
+          description={PICKED_WORKTREE_DESCRIPTION}
+          control={
+            <Selector
+              label={PICKED_WORKTREE_TITLE}
+              isLabelHidden
+              size="sm"
+              width={CONTROL_WIDTH}
+              value={values.pickedWorktrees ?? "ask"}
+              onChange={(pickedWorktrees) => {
+                if (isPickedWorktrees(pickedWorktrees)) {
+                  onChange({ pickedWorktrees });
+                }
+              }}
+              options={PICKED_WORKTREE_OPTIONS}
             />
           }
         />
@@ -349,7 +383,7 @@ export function ThreadSettings({
         <SettingsRow
           title="Task threads"
           icon={SquareKanban}
-          description="Where threads started for a board task go: mixed in with the rest, first in the list (or in each project), or hidden."
+          description="Where threads that work on a board task go: mixed in with the rest, first in the list (or in each project), or hidden."
           control={
             <Selector
               label="Task threads"

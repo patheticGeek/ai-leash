@@ -9,6 +9,8 @@ in a terminal, you can start it from the app whenever you need it. Your
 Actions are saved with the project, so they are available the next time you
 open that project.
 
+The [phone app](./mobile.md#actions-and-terminals) runs and changes them too.
+
 Actions belong to the checkout the thread is working in. If a
 thread uses a [worktree](./ui-shell.md#worktree-and-branch), its
 Actions are the ones in that worktree, and running or stopping an Action, from
@@ -48,7 +50,8 @@ used if you edit the Action afterwards.
 You can also select an Action's row, or **Show output** in its **⋯** menu,
 to open its terminal view. For quick
 access, the most recently used Action appears in the top bar when Actions
-are available. Use the dropdown there to choose another Action.
+are available. Use the dropdown there to choose another Action; its arrow
+turns amber while one of those is running.
 
 The top-bar button uses the same colours as the Actions tab, on its icon
 and label rather than a dot. The icon always sits in the same place. While
@@ -100,12 +103,29 @@ Open the Action's **⋯** menu:
   the tab, then select **Save**.
 - Select **Delete** to remove it from the project.
 
-Deleting an Action also stops it if it is currently running.
+Deleting an Action also stops it if it is currently running. So does removing
+the worktree it runs in, by deleting that or by finishing its task.
 
 ## Empty, loading and error states
 
 A project with no Actions shows a short explanation and an **Add action**
 button in the middle of the tab. While the list loads, the tab shows
-placeholder rows. If the list can't be loaded, for example because
-`.ai-leash/actions.json` has a syntax error, the tab shows the error and a
-**Try again** button.
+placeholder rows. If the list can't be loaded, the tab shows the error and a
+**Try again** button. A `.ai-leash/actions.json` with a syntax error reads as
+one without Actions. Nothing is saved over it: adding, changing or deleting an
+Action then says where the error is, for you to correct.
+
+## How it works
+
+- `crates/core/src/actions.rs` has the Actions and their runs. The topic
+  `actions` is a checkout's: each Action with its current or last run, all of
+  them whenever one changes, also when somebody edits
+  `.ai-leash/actions.json` or an agent makes one. `actions.create`, `update`,
+  `delete`, `run` and `stop` change them, which needs Read & write; seeing them
+  needs Read. Changes to one checkout's Actions wait for each other, so two at
+  the same time are both kept, and the file is replaced in one go.
+- A run has a terminal of its own (`run.terminalId`), so what it says, typing
+  into it and its size go as for any [terminal](./terminal.md#how-it-works).
+  The next run is another terminal.
+- Runs go by the checkout's folder and the Action's id: two worktrees of a
+  project each have their own copy of the file, with the same ids in it.

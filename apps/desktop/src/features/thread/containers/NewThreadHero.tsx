@@ -1,12 +1,15 @@
+import { pickHint } from "@ai-leash/core/new-thread";
 import { isUsable } from "@ai-leash/core/workspace";
 import { NewThreadHero as NewThreadHeroView } from "@ai-leash/ui/composer";
 import { useState } from "react";
 import { pickAndAddProject } from "@/app/projectActions";
-import { useBackends } from "@/data/backends";
+import { useAgentConfigs } from "@/data/agentSettings";
+import { drafts } from "@/data/drafts";
 import { usePreference } from "@/data/preferences";
+import { useProjects } from "@/data/projects";
 import { getThreads } from "@/data/threads";
 import AgentSetupCard from "@/features/settings/AgentSetupCard";
-import { type HintAction, offeredHints, pickHint } from "@/lib/newThreadHints";
+import { type HintAction, offeredHints } from "@/lib/newThreadHints";
 import { useAppStore } from "@/store";
 
 // The new-thread screen's heading. Picking a project starts a fresh draft
@@ -23,8 +26,9 @@ export default function NewThreadHero({
   onPrefill: (text: string) => void;
 }) {
   const showHints = usePreference("showNewThreadHints");
-  const noAgent = !useBackends().some(isUsable);
-  const recentProjects = useAppStore((s) => s.recentProjects);
+  const noAgent = !useAgentConfigs().some(isUsable);
+  const projects = useProjects();
+  const projectId = projects.find((p) => p.rootPath === projectRoot)?.id;
   const startNewThread = useAppStore((s) => s.startNewThread);
   const openSettings = useAppStore((s) => s.openSettings);
   const openProjectBoard = useAppStore((s) => s.openProjectBoard);
@@ -34,10 +38,18 @@ export default function NewThreadHero({
       offeredHints({
         project: projectRoot !== null,
         // What `@thread:` can list here (`useMentionThreads`).
-        threads: getThreads().some((t) => t.projectRoot === projectRoot),
+        threads: getThreads().some((t) => t.projectId === projectId),
       }),
     ),
   );
+  // What's written goes along to the project that's picked.
+  async function pick(start: () => Promise<unknown>) {
+    const openProject = () => useAppStore.getState().projectId ?? undefined;
+    const from = openProject();
+    await start();
+    if (useAppStore.getState().activeThreadId !== null) return;
+    await drafts.move({ projectId: from }, { projectId: openProject() });
+  }
   function follow(action: HintAction) {
     switch (action.kind) {
       case "settings":
@@ -55,9 +67,12 @@ export default function NewThreadHero({
   return (
     <NewThreadHeroView
       projectRoot={projectRoot}
-      recentProjects={recentProjects}
-      onSelectProject={(path) => void startNewThread(path)}
-      onAddProject={() => void pickAndAddProject()}
+      recentProjects={projects.map(({ rootPath, name }) => ({
+        path: rootPath,
+        name,
+      }))}
+      onSelectProject={(path) => void pick(() => startNewThread(path))}
+      onAddProject={() => void pick(pickAndAddProject)}
       setup={noAgent && <AgentSetupCard onAdd={() => openSettings("agents")} />}
       hint={
         showHints

@@ -1,4 +1,8 @@
-import type { Task, WorktreeChanges } from "@ai-leash/core/types";
+import type {
+  BoardTask,
+  FinishConfirmation,
+  TaskPatch,
+} from "@ai-leash/core/types";
 import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
@@ -6,19 +10,53 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, screen, waitFor, within } from "storybook/test";
 import BoardSettingsDialog from "./BoardSettingsDialog";
-import { BOARD, EPICS, THREAD, threadOf } from "./boardFixture";
+import { BOARD, EPICS, setupOf, threadsOfTask } from "./boardFixture";
 import FinishTaskDialog from "./FinishTaskDialog";
 import NewTaskDialog from "./NewTaskDialog";
 import StartTaskDialog from "./StartTaskDialog";
 import TaskDetailsDialog from "./TaskDetailsDialog";
 import { StoryStartFields, StoryTaskFields } from "./taskStoryFields";
 
-const CHANGES: WorktreeChanges = {
+const CHANGES: Pick<FinishConfirmation, "uncommitted" | "unmergedCommits"> = {
   uncommitted: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts"],
   unmergedCommits: ["3f2a1c0 Move the views"],
 };
+// The task once `patch` is saved: null cleared what it's for.
+const patched = (
+  task: BoardTask,
+  {
+    size,
+    epicId,
+    description,
+    label,
+    issueUrl,
+    pullRequestUrl,
+    beforeTaskId: _,
+    ...rest
+  }: TaskPatch,
+): BoardTask => ({
+  ...task,
+  ...rest,
+  description:
+    description === undefined ? task.description : (description ?? undefined),
+  size: size === undefined ? task.size : (size ?? undefined),
+  epicId: epicId === undefined ? task.epicId : (epicId ?? undefined),
+  label: label === undefined ? task.label : (label ?? undefined),
+  issueUrl: issueUrl === undefined ? task.issueUrl : (issueUrl ?? undefined),
+  pullRequestUrl:
+    pullRequestUrl === undefined
+      ? task.pullRequestUrl
+      : (pullRequestUrl ?? undefined),
+});
 
-type Kind = "new" | "details" | "start" | "finish" | "failed" | "settings";
+type Kind =
+  | "new"
+  | "details"
+  | "start"
+  | "finish"
+  | "cleanup"
+  | "failed"
+  | "settings";
 
 // Each dialog behind the button that opens it, over a task it keeps itself.
 function Demo({
@@ -37,7 +75,7 @@ function Demo({
   const [isOpen, setIsOpen] = useState(false);
   const [last, setLast] = useState("none");
   const [task, setTask] = useState(
-    () => BOARD.tasks.find((t) => t.number === number) as Task,
+    () => BOARD.tasks.find((t) => t.number === number) as BoardTask,
   );
   const close = () => setIsOpen(false);
   const act = async (what: string) => {
@@ -63,8 +101,8 @@ function Demo({
             );
             close();
           }}
-          renderAgentFields={(agent, onChange) => (
-            <StoryTaskFields value={agent} onChange={onChange} />
+          renderAgentFields={(pick, onChange) => (
+            <StoryTaskFields value={pick} onChange={onChange} />
           )}
         />
       )}
@@ -75,24 +113,25 @@ function Demo({
           projectRoot="/home/me/website"
           epics={EPICS}
           sharedCheckout={sharedCheckout}
-          thread={task.threadId ? threadOf(task) : null}
+          threads={threadsOfTask(task)}
+          setup={threadsOfTask(task).length === 1 ? setupOf(task) : null}
           onSave={async (patch) => {
             await act(`save ${JSON.stringify(patch)}`);
-            setTask((t) => ({ ...t, ...patch }));
+            setTask((t) => patched(t, patch));
           }}
-          onFinish={() => act("finish")}
+          onFinish={(isDropped) => act(isDropped ? "drop" : "finish")}
           onStart={() => act("start")}
           onDelete={async () => {
             await act("delete");
             close();
           }}
-          onStop={() => setLast("stop")}
-          onOpenThread={() => {
-            setLast("open its thread");
+          onStop={(id) => setLast(`stop ${id}`)}
+          onOpenThread={(id) => {
+            setLast(`open ${id}`);
             close();
           }}
-          renderAgentFields={(agent, onChange) => (
-            <StoryTaskFields value={agent} onChange={onChange} />
+          renderAgentFields={(pick, onChange) => (
+            <StoryTaskFields value={pick} onChange={onChange} />
           )}
         />
       )}
@@ -100,26 +139,36 @@ function Demo({
         <StartTaskDialog
           task={isOpen ? task : null}
           onClose={close}
-          onStart={async (agent, openAfter) => {
+          onStart={async (pick, openAfter) => {
             await act(
-              `start on ${agent.backendId ?? "the default"}${openAfter ? ", then open" : ""}`,
+              `start on ${pick.agent ?? "the default"}${openAfter ? ", then open" : ""}`,
             );
             close();
           }}
-          renderAgentFields={(agent, onChange) => (
-            <StoryStartFields value={agent} onChange={onChange} />
+          renderAgentFields={(pick, onChange) => (
+            <StoryStartFields value={pick} onChange={onChange} />
           )}
         />
       )}
-      {(kind === "finish" || kind === "failed") && (
+      {(kind === "finish" || kind === "cleanup" || kind === "failed") && (
         <FinishTaskDialog
           pending={
-            isOpen && kind === "finish" ? { task, changes: CHANGES } : null
+            isOpen && kind !== "failed"
+              ? {
+                  taskNumber: task.number,
+                  ...CHANGES,
+                  threadsToCleanUp: kind === "cleanup" ? ["t"] : [],
+                }
+              : null
           }
           error={isOpen && kind === "failed" ? "the disk is full" : null}
           isWorking={false}
           onConfirm={() => {
             setLast("remove the worktree");
+            close();
+          }}
+          onCleanUp={() => {
+            setLast("have the agent clean up");
             close();
           }}
           onClose={close}
@@ -235,22 +284,49 @@ export const NotStarted: Story = {
   },
 };
 
+// The ID and links save as they're left. A link that isn't one stays, saying so.
+export const IdAndLinks: Story = {
+  args: { kind: "details" },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = within(await open(userEvent));
+    await userEvent.type(dialog.getByLabelText("ID"), "ENG-482{Enter}");
+    await expect(
+      canvas.getByText('Last: save {"label":"ENG-482"}'),
+    ).toBeInTheDocument();
+    await expect(
+      await dialog.findByRole("heading", { name: "ENG-482" }),
+    ).toBeInTheDocument();
+    const issue = dialog.getByLabelText("Issue");
+    await userEvent.type(issue, "ENG-482{Enter}");
+    await expect(dialog.getByText(/Paste a full link/)).toBeInTheDocument();
+    await expect(issue).toHaveValue("ENG-482");
+    await userEvent.keyboard("{Escape}");
+    await expect(issue).toHaveValue("");
+    await userEvent.type(issue, "https://a.dev/1{Enter}");
+    await expect(
+      canvas.getByText('Last: save {"issueUrl":"https://a.dev/1"}'),
+    ).toBeInTheDocument();
+    await userEvent.clear(dialog.getByLabelText("ID"));
+    await userEvent.tab();
+    await expect(
+      canvas.getByText('Last: save {"label":null}'),
+    ).toBeInTheDocument();
+  },
+};
+
 // Started: what it runs with is read-only, its thread's state is live.
 export const Started: Story = {
   args: { kind: "details", number: 5 },
   play: async ({ canvas, userEvent }) => {
     const dialog = within(await open(userEvent));
     await expect(dialog.getByText(/Working for/)).toBeInTheDocument();
-    await expect(
-      dialog.getByText(THREAD.lastReply.content),
-    ).toBeInTheDocument();
     await expect(dialog.getByText("Claude Code")).toBeInTheDocument();
     await expect(dialog.getByText("task-5")).toBeInTheDocument();
     await expect(dialog.getByText("task/5-board")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Stop" }));
-    await expect(canvas.getByText("Last: stop")).toBeInTheDocument();
+    await expect(canvas.getByText("Last: stop thread-5")).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: "Open thread" }));
-    await expect(canvas.getByText("Last: open its thread")).toBeInTheDocument();
+    await expect(canvas.getByText("Last: open thread-5")).toBeInTheDocument();
   },
 };
 
@@ -269,6 +345,21 @@ export const DeleteTask: Story = {
     await userEvent.click(confirm.getByRole("button", { name: "Delete task" }));
     await expect(canvas.getByText("Last: delete")).toBeInTheDocument();
     await expectClosed(canvas);
+  },
+};
+
+// All of its threads, each with how it is; none is more its own than another.
+export const SeveralThreads: Story = {
+  args: { kind: "details", number: 6 },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = within(await open(userEvent));
+    await expect(
+      dialog.getByText("Look into roving focus"),
+    ).toBeInTheDocument();
+    const buttons = dialog.getAllByRole("button", { name: "Open thread" });
+    await expect(buttons).toHaveLength(3);
+    await userEvent.click(buttons[1]);
+    await expect(canvas.getByText("Last: open thread-7")).toBeInTheDocument();
   },
 };
 
@@ -324,6 +415,38 @@ export const FinishTask: Story = {
     await userEvent.keyboard("{Enter}");
     await userEvent.click(
       await screen.findByRole("button", { name: "Remove worktree" }),
+    );
+    await expect(
+      canvas.getByText("Last: remove the worktree"),
+    ).toBeInTheDocument();
+  },
+};
+
+// Something is left to clean up: the agent can do that first, and nothing is
+// done until the user says so.
+export const FinishLeavesSomething: Story = {
+  args: { kind: "cleanup" },
+  play: async ({ canvas, userEvent }) => {
+    const dialog = await open(userEvent, "dialog");
+    await expect(
+      within(dialog).getByText("Clean up before it's done?"),
+    ).toBeInTheDocument();
+    await expect(
+      within(dialog).getByText(/4 uncommitted files/),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await expectClosed(canvas);
+    await expect(canvas.getByText("Last: none")).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Have the agent clean up" }),
+    );
+    await expect(
+      canvas.getByText("Last: have the agent clean up"),
+    ).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Mark as done anyway" }),
     );
     await expect(
       canvas.getByText("Last: remove the worktree"),

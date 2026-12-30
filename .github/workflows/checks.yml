@@ -90,7 +90,16 @@ jobs:
         run: pnpm typecheck
 
       - name: React Compiler bailout check
-        run: pnpm --filter @ai-leash/desktop --filter @ai-leash/ui --filter @ai-leash/demo --filter @ai-leash/mobile check:compiler
+        run: pnpm --filter @ai-leash/desktop --filter @ai-leash/ui --filter @ai-leash/demo --filter @ai-leash/mobile --filter @ai-leash/client check:compiler
+
+      # The host API's client and the reducers in core, and the desktop's
+      # stores and its end of the host API (plain Node).
+      - name: Core and desktop tests
+        run: pnpm --filter @ai-leash/core --filter @ai-leash/desktop test
+
+      # What the desktop and the phone make of what a host tells.
+      - name: Client tests
+        run: pnpm --filter @ai-leash/client test
 
       # @ai-leash/ui's unit tests and its stories' play functions (vitest +
       # happy-dom, no browser).

@@ -39,7 +39,12 @@ export type {
   TurnEnd,
   TurnReport,
 } from "./engine.js";
-export { InvalidParamsError, TODO_PRIORITY } from "./engine.js";
+export {
+  commandTitle,
+  historyToolName,
+  InvalidParamsError,
+  TODO_PRIORITY,
+} from "./engine.js";
 export { findOnPath, isExecutable } from "./executable.js";
 export {
   CONFIG_PREVIEW_METHOD,
@@ -53,6 +58,10 @@ export {
   LEDGER_NOTIFICATION,
   PERMISSION_FEEDBACK_FIELD,
   PLAN_APPROVAL_FIELD,
+  QUESTION_FILLER_FIELD,
+  QUESTION_HEADER_FIELD,
+  QUESTION_OTHER_FIELD,
+  QUESTION_PREVIEW_FIELD,
   QUOTA_PRIMARY_FIELD,
   type SessionSetupMeta,
   setupMeta,

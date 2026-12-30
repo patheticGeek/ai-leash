@@ -5,20 +5,15 @@
 // It's mounted only while open, so its container reads its data then.
 
 import { formatDateTime } from "@ai-leash/core/text";
-import type {
-  BoardSummary,
-  OwnerUsage,
-  ThreadSummary,
-} from "@ai-leash/core/types";
+import type { BoardSummary, OwnerUsage, Thread } from "@ai-leash/core/types";
 import type { ThreadActivity } from "@ai-leash/core/workspace";
-import {
-  MetadataList,
-  MetadataListItem,
-} from "@astryxdesign/core/MetadataList";
 import { VStack } from "@astryxdesign/core/Stack";
-import { Text } from "@astryxdesign/core/Text";
-import { HoverCardActivity, HoverCardCost } from "./hoverCardParts";
-import { hoverCardStyles } from "./hoverCardStyles";
+import {
+  HoverCardCost,
+  HoverCardFact,
+  HoverCardFacts,
+  HoverCardHeader,
+} from "./hoverCardParts";
 
 export interface ProjectHoverCardProps {
   name: string;
@@ -32,7 +27,7 @@ export interface ProjectHoverCardProps {
     "backlog" | "todo" | "inProgress" | "review"
   > | null;
   // The project thread, once it exists, what it's doing and what it spent.
-  thread?: Pick<ThreadSummary, "lastReplyAt"> | null;
+  thread?: Pick<Thread, "lastReplyAt"> | null;
   activity?: ThreadActivity;
   usage?: OwnerUsage | null;
 }
@@ -65,37 +60,24 @@ export function ProjectHoverCard({
   const taskCounts = taskLine(tasks);
   return (
     <VStack gap={3}>
-      <Text weight="medium" xstyle={hoverCardStyles.text}>
-        {name}
-      </Text>
-      {thread && <HoverCardActivity activity={activity} />}
-      <MetadataList>
-        <MetadataListItem label="Folder">
-          <Text xstyle={hoverCardStyles.text}>{path}</Text>
-        </MetadataListItem>
+      <HoverCardHeader title={name} activity={thread ? activity : undefined} />
+      <HoverCardFacts>
+        <HoverCardFact label="Folder">{path}</HoverCardFact>
         {branchName && (
-          <MetadataListItem label="Branch">
-            <Text xstyle={hoverCardStyles.text}>{branchName}</Text>
-          </MetadataListItem>
+          <HoverCardFact label="Branch">{branchName}</HoverCardFact>
         )}
-        <MetadataListItem label="Threads">
-          <Text hasTabularNumbers>
-            {openThreadCount === 0 ? "None open" : `${openThreadCount} open`}
-          </Text>
-        </MetadataListItem>
+        <HoverCardFact label="Threads">
+          {openThreadCount === 0 ? "None open" : `${openThreadCount} open`}
+        </HoverCardFact>
         {taskCounts && (
-          <MetadataListItem label="Tasks">
-            <Text hasTabularNumbers xstyle={hoverCardStyles.text}>
-              {taskCounts}
-            </Text>
-          </MetadataListItem>
+          <HoverCardFact label="Tasks">{taskCounts}</HoverCardFact>
         )}
-        {thread?.lastReplyAt != null && (
-          <MetadataListItem label="Last reply">
-            <Text>{formatDateTime(thread.lastReplyAt * 1000)}</Text>
-          </MetadataListItem>
+        {thread?.lastReplyAt !== undefined && (
+          <HoverCardFact label="Last reply">
+            {formatDateTime(thread.lastReplyAt * 1000)}
+          </HoverCardFact>
         )}
-      </MetadataList>
+      </HoverCardFacts>
       {thread && <HoverCardCost usage={usage} threadLabel="Project thread" />}
     </VStack>
   );

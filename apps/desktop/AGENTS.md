@@ -11,8 +11,7 @@ the repo root.
 ```
 src-tauri/src/    the Tauri shell around the backend (`crates/core`, whose
                   rules are in `crates/AGENTS.md`): lib.rs (startup, exit),
-                  commands/ (one file per area), shell.rs (events to the
-                  webview), os_notifications.rs, updates.rs
+                  commands/ (one file per area), os_notifications.rs, updates.rs
 src/              React frontend (Vite): app/, features/, lib/, store/,
                   data/, hooks/
 ```
@@ -44,6 +43,15 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
 
 ## Conventions
 
+- **What a phone could do too goes through the host API**: `host` in
+  `src/lib/host.ts`, typed from the Rust registry (`crates/AGENTS.md`, "The
+  host API"), and so does what only this window may do with the backend.
+  `src/lib/tauriApi.ts` has just the shell's own commands: the Browser tab, other
+  programs, fonts, the crash log, updates, raw bytes
+  (`src-tauri/src/command_list.rs` has the list). `src/lib/useTauriEvent.ts` is
+  for the shell's own events.
+- **Live state the phone needs too is in `@ai-leash/client`** (its `AGENTS.md`):
+  today the open threads. `src/data/threadStreams.ts` has this window's.
 - **A `#[tauri::command]` is a thin wrapper** in `src-tauri/src/commands/`:
   it calls the function of the same name in `ai-leash-core` and is listed in
   `lib.rs`'s `generate_handler!`. Only what the desktop does itself (opening
@@ -148,9 +156,9 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios   # we make no Android/iOS ap
   around a view from `@ai-leash/ui/*`. A view that doesn't exist yet goes
   into `packages/ui` first, with its story. `main.tsx` renders the app
   inside ui's `UiRoot` (`@ai-leash/ui/shell`: the `UiHost`, the root
-  `ErrorBoundary`, the theme, the toasts' layer). xterm and CodeMirror stay
-  here too: the app mounts them into ui's `TerminalBox` and
-  `FileEditorFrame`. The page CSS (`index.css`) imports Astryx's
+  `ErrorBoundary`, the theme, the toasts' layer). xterm and the CodeMirror
+  file editor stay here too: the app mounts them into ui's `TerminalBox` and
+  `FileEditorFrame` (the message box's own CodeMirror field is ui's). The page CSS (`index.css`) imports Astryx's
   stylesheets.
 - **What ui views need from the platform comes from the `UiHost`**
   (`@ai-leash/ui/host`; `packages/ui/AGENTS.md`, "UiHost"): this app's

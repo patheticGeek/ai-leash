@@ -1,5 +1,6 @@
 import { threadIdsForHandle } from "@ai-leash/core/text";
-import type { SubAgentSummary } from "@ai-leash/core/types";
+import type { Attachment, SubAgent, TurnReport } from "@ai-leash/core/types";
+import type { SubAgentJob } from "@ai-leash/core/workspace";
 import {
   type ComponentType,
   createContext,
@@ -7,6 +8,7 @@ import {
   Fragment,
   type ReactNode,
 } from "react";
+import type { LoadImage } from "./AttachmentChips";
 
 // What a transcript's rows need from the app around them besides the entries
 // themselves: how the other threads they name are called, what this thread
@@ -17,7 +19,7 @@ import {
 // and the Preview / Open buttons aren't there.
 
 export interface ThreadSource {
-  /** The thread's name: "Task 42 · Fix login", "Project thread", its title, a
+  /** The thread's name: "Project thread", its title, a
    * side thread's tab title, a sub-agent's description; "deleted thread" once
    * it's gone, "another thread" when it can't be named. */
   label: string;
@@ -31,7 +33,7 @@ export interface ThreadSource {
 }
 
 /** The thread's name with its project, when that's another one:
- * "Task 12 · Fix login · other-project". */
+ * "Fix login · other-project". */
 export function threadSourceText({ label, project }: ThreadSource): string {
   return project ? `${label} · ${project}` : label;
 }
@@ -57,6 +59,15 @@ export interface ResolveThreadProps {
   children: (thread: ResolvedThread | null) => ReactNode;
 }
 
+export interface SurfaceSubAgent
+  extends Pick<SubAgent, "id" | "description">,
+    Pick<SubAgentJob, "status"> {
+  /** The model it runs on, for its lines in the transcript. Left out where
+   * they don't say it: the desktop has it in its Sub-agents tab, in view beside
+   * the thread. */
+  shownModel?: string;
+}
+
 export interface ThreadSurface {
   /** Looks a thread up and hands it to its children to draw. A component, so
    * an app can look each one up with its own data hooks, only for the rows
@@ -65,10 +76,11 @@ export interface ThreadSurface {
   ResolveThread: ComponentType<ResolveThreadProps>;
   onOpenThread?: (id: string) => void;
   /** The sub-agents this thread started. */
-  subAgents: readonly Pick<SubAgentSummary, "id" | "description" | "status">[];
+  subAgents: readonly SurfaceSubAgent[];
   onOpenSubAgent?: (id: string, description: string) => void;
   /** The folder `@path` mentions are relative to; they open through the
-   * host's `openPath`. Null: they're just shown. */
+   * host's `openPath`. "" where nobody knows it, on the phone: they open by
+   * their paths from there on. Null: they're just shown. */
   checkoutPath: string | null;
   /** Opens a tool call's `.html` file in a preview. */
   onPreviewFile?: (path: string) => void;
@@ -76,8 +88,38 @@ export interface ThreadSurface {
    * Open. */
   currentPlanText: string | null;
   onOpenPlan?: () => void;
+  /** Opens what there is to know of a reply and to do with it. With it a
+   * reply's footer is a phone's: the time, the model, Copy, and this. */
+  onOpenReply?: (reply: ReplyDetails) => void;
+  /** The Browser tab this thread's agent uses, while it does. */
+  browser?: {
+    onShow: () => void;
+    /** The user has the page, and the agent's calls wait for it. */
+    isTaken: boolean;
+  };
   /** Opens an attached file, or shows it in its folder (`isReveal`). */
   onOpenAttachment?: (id: string, isReveal: boolean) => void;
+  /** Gets an attached image that isn't a file of this computer's (the phone).
+   * Without it, and with no `assetUrl`, images are only named. */
+  loadImage?: LoadImage;
+  /** Shows a message's images in a viewer of the app's screen
+   * (`AttachmentViewer`), rather than one of the message's own. */
+  onViewImages?: (images: Attachment[], index: number) => void;
+}
+
+/** A reply that closes a turn, as its footer has it. */
+export interface ReplyDetails {
+  text: string;
+  /** Epoch ms. */
+  time: number;
+  /** In full: with who served it and its effort. */
+  model?: string;
+  /** In seconds. */
+  workedFor?: number;
+  /** What the turn reported: its cost, permission denials, compactions. */
+  report?: TurnReport;
+  /** It's the last one, and can be asked for anew. */
+  canRetry: boolean;
 }
 
 /** One thread for `staticThreads`. */
@@ -88,41 +130,52 @@ export interface StaticThread extends Omit<ThreadSource, "status"> {
   recipient?: string;
 }
 
+function findIn(
+  threads: readonly StaticThread[],
+  target: ThreadTarget,
+): StaticThread | undefined {
+  switch (target.kind) {
+    case "id":
+      return threads.find((t) => t.id === target.id);
+    case "handle": {
+      const ids = threadIdsForHandle(
+        target.handle,
+        threads.map((t) => t.id),
+      );
+      return ids.length === 1
+        ? threads.find((t) => t.id === ids[0])
+        : undefined;
+    }
+    case "recipient":
+      return threads.find(
+        (t) => t.recipient === target.to.trim().toLowerCase(),
+      );
+  }
+}
+
+/** What a `ResolveThread` draws for `target`, out of a list. */
+export function resolveFrom(
+  threads: readonly StaticThread[],
+  target: ThreadTarget,
+): ResolvedThread | null {
+  const thread = findIn(threads, target);
+  if (thread) return { id: thread.id, source: { ...thread, status: "found" } };
+  if (target.kind !== "id") return null;
+  const source = { label: "another thread", status: "deleted" } as const;
+  return { id: target.id, source };
+}
+
 /** A `ResolveThread` over a fixed list, for stories and the web demo. Make
  * it once, not per render: it's a component. */
 export function staticThreads(
   threads: readonly StaticThread[],
 ): ComponentType<ResolveThreadProps> {
-  const find = (target: ThreadTarget): StaticThread | undefined => {
-    switch (target.kind) {
-      case "id":
-        return threads.find((t) => t.id === target.id);
-      case "handle": {
-        const ids = threadIdsForHandle(
-          target.handle,
-          threads.map((t) => t.id),
-        );
-        return ids.length === 1
-          ? threads.find((t) => t.id === ids[0])
-          : undefined;
-      }
-      case "recipient":
-        return threads.find(
-          (t) => t.recipient === target.to.trim().toLowerCase(),
-        );
-    }
-  };
   return function StaticThreadResolver({ target, children }) {
-    const thread = find(target);
-    const resolved: ResolvedThread | null = thread
-      ? { id: thread.id, source: { ...thread, status: "found" } }
-      : target.kind === "id"
-        ? {
-            id: target.id,
-            source: { label: "another thread", status: "deleted" },
-          }
-        : null;
-    return createElement(Fragment, null, children(resolved));
+    return createElement(
+      Fragment,
+      null,
+      children(resolveFrom(threads, target)),
+    );
   };
 }
 

@@ -1,4 +1,4 @@
-import type { FollowNotice } from "@ai-leash/core/types";
+import type { TaskNotice } from "@ai-leash/core/types";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
@@ -8,10 +8,10 @@ import { Hand, Inbox, Play, Undo2 } from "lucide-react";
 import { useContext } from "react";
 import MessageLine, { LineLink } from "./MessageLine";
 import { ThreadSurfaceContext, threadSourceText } from "./threadSurface";
-import { rowIcon } from "./turnInset";
+import { rowIcon, turnInset } from "./turnInset";
 
 // The thread a message came from or went to, as a muted link that opens it:
-// a task as "Task 42 · title", the project thread, or a thread's name, then its
+// the project thread, or a thread's name, then its
 // project when it's another one's, truncating when the line runs out of room.
 // The tooltip has the full name. One it can't name (gone, or not listed) is
 // "another thread".
@@ -42,15 +42,16 @@ export default function FromThread({ id }: { id: string }) {
 // thread, its text hidden until the line is opened. A note is context this
 // thread's agent reads on its next turn, without one being started for it.
 export function InterThreadMessage({
+  id,
   kind,
   from,
   content,
-  time,
 }: {
+  /** Its entry's. */
+  id: string;
   kind: "message" | "note";
-  from: string | null;
+  from?: string;
   content: string;
-  time: number;
 }) {
   const prefix = kind === "note" ? "Note from" : "Message from";
   return (
@@ -59,7 +60,7 @@ export function InterThreadMessage({
       label={from ? prefix : `${prefix} another thread`}
       sender={from ? <FromThread id={from} /> : undefined}
       content={content}
-      persistKey={`${kind}:${from}:${time}`}
+      persistKey={`${kind}:${id}`}
     />
   );
 }
@@ -73,7 +74,7 @@ const styles = stylex.create({
 
 // What each follow event's line says before the task's link, and its icon.
 const FOLLOW_EVENTS: Record<
-  FollowNotice,
+  Exclude<TaskNotice, "unknown">,
   { label: string; icon: typeof Play }
 > = {
   started: { label: "You started", icon: Play },
@@ -90,14 +91,18 @@ export function FollowEventRow({
   from,
   content,
 }: {
-  notice: FollowNotice;
-  from: string | null;
+  notice: keyof typeof FOLLOW_EVENTS;
+  from?: string;
   content: string;
 }) {
   const { label, icon } = FOLLOW_EVENTS[notice];
   return (
     <HStack hAlign="end" width="100%">
-      <HStack gap={1.5} vAlign="center" xstyle={styles.followRow}>
+      <HStack
+        gap={1.5}
+        vAlign="center"
+        xstyle={[styles.followRow, turnInset.inset, turnInset.line]}
+      >
         <HStack hAlign="center" vAlign="center" xstyle={rowIcon.box}>
           <Icon icon={icon} size="xsm" color="secondary" />
         </HStack>

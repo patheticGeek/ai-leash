@@ -1,43 +1,43 @@
-// What hovering a thread's row shows: its whole title, where it runs, what
-// it's waiting for, what it cost, and its task's status, size and priority
-// when it's a task's thread. One card instead of a tooltip per part of the
-// row. It's mounted only while open, so its container reads its data then.
+// What hovering a thread's row shows: its title, where it runs, what
+// it's waiting for, what it cost, whether it left something to clean up, and the
+// tasks it works on. One card instead of a tooltip per part of the row. It's
+// mounted only while open, so its container reads its data then.
 
-import { STATUS_LABELS } from "@ai-leash/core/board";
-import { formatDateTime, threadLabel } from "@ai-leash/core/text";
-import type { OwnerUsage, Task, ThreadSummary } from "@ai-leash/core/types";
+import { formatDateTime, taskLabel, threadTitle } from "@ai-leash/core/text";
+import type { OwnerUsage, Thread } from "@ai-leash/core/types";
 import type { ThreadActivity } from "@ai-leash/core/workspace";
-import { Divider } from "@astryxdesign/core/Divider";
-import {
-  MetadataList,
-  MetadataListItem,
-} from "@astryxdesign/core/MetadataList";
-import { HStack, VStack } from "@astryxdesign/core/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
+import { Link } from "@astryxdesign/core/Link";
+import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
-import { PriorityBadge, STATUS_DOT } from "../board";
-import { HoverCardActivity, HoverCardCost } from "./hoverCardParts";
+import MetaText from "../primitives/MetaText";
+import {
+  HoverCardCost,
+  HoverCardFact,
+  HoverCardFacts,
+  HoverCardHeader,
+  HoverCardSection,
+} from "./hoverCardParts";
 import { hoverCardStyles } from "./hoverCardStyles";
 
 export interface ThreadHoverCardProps {
-  thread: ThreadSummary;
+  thread: Thread;
   projectName: string;
   branchName?: string | null;
   activity?: ThreadActivity;
   // Its own spend, its sub-agents' and its side threads'.
   usage?: OwnerUsage | null;
-  // The board task it was started for.
-  task?: Pick<Task, "status" | "size" | "priority"> | null;
+  // Opens one of its tasks on the board.
+  onOpenTask?: (taskId: string) => void;
 }
 
-function workspaceName(thread: ThreadSummary): string {
+function workspaceName(thread: Thread): string {
   if (thread.worktreePath) {
     return (
       thread.worktreePath.split(/[\\/]/).filter(Boolean).pop() ??
       thread.worktreePath
     );
   }
-  return thread.projectRoot ? "Project checkout" : "Home folder";
+  return thread.projectId ? "Project checkout" : "Home folder";
 }
 
 export function ThreadHoverCard({
@@ -46,56 +46,59 @@ export function ThreadHoverCard({
   branchName,
   activity,
   usage = null,
-  task,
+  onOpenTask,
 }: ThreadHoverCardProps) {
   return (
     <VStack gap={3}>
-      <Text weight="medium" xstyle={hoverCardStyles.text}>
-        {threadLabel(thread)}
-      </Text>
-      <HoverCardActivity activity={activity} />
-      <MetadataList>
-        <MetadataListItem label="Project">
-          <Text xstyle={hoverCardStyles.text}>{projectName}</Text>
-        </MetadataListItem>
-        <MetadataListItem label={thread.projectRoot ? "Worktree" : "Folder"}>
-          <Text xstyle={hoverCardStyles.text}>{workspaceName(thread)}</Text>
-        </MetadataListItem>
+      <HoverCardHeader
+        title={threadTitle(thread)}
+        activity={activity}
+        needsCleanup={thread.needsCleanup}
+      />
+      <HoverCardFacts>
+        <HoverCardFact label="Project">{projectName}</HoverCardFact>
+        <HoverCardFact label={thread.projectId ? "Worktree" : "Folder"}>
+          {workspaceName(thread)}
+        </HoverCardFact>
         {branchName && (
-          <MetadataListItem label="Branch">
-            <Text xstyle={hoverCardStyles.text}>{branchName}</Text>
-          </MetadataListItem>
+          <HoverCardFact label="Branch">{branchName}</HoverCardFact>
         )}
-        {thread.lastReplyAt != null && (
-          <MetadataListItem label="Last reply">
-            <Text>{formatDateTime(thread.lastReplyAt * 1000)}</Text>
-          </MetadataListItem>
+        {thread.lastReplyAt !== undefined && (
+          <HoverCardFact label="Last reply">
+            {formatDateTime(thread.lastReplyAt * 1000)}
+          </HoverCardFact>
         )}
-      </MetadataList>
+      </HoverCardFacts>
       <HoverCardCost usage={usage} threadLabel="Thread" />
-      {task && (
-        <>
-          <Divider />
-          {/* Status, size and priority as separate items with room
-              between them, rather than one run-on line. */}
-          <HStack gap={4} vAlign="center" wrap="wrap">
-            <HStack gap={1.5} vAlign="center">
-              <StatusDot
-                variant={STATUS_DOT[task.status]}
-                label={STATUS_LABELS[task.status]}
-              />
-              <Text type="supporting" color="secondary">
-                {STATUS_LABELS[task.status]}
-              </Text>
-            </HStack>
-            {task.size && (
-              <Text type="supporting" color="secondary">
-                Size {task.size.toUpperCase()}
-              </Text>
-            )}
-            <PriorityBadge priority={task.priority} />
-          </HStack>
-        </>
+      {thread.linkedTasks && thread.linkedTasks.length > 0 && (
+        <HoverCardSection title="Tasks">
+          <VStack as="ul" gap={1}>
+            {thread.linkedTasks.map((task) => (
+              // One line: the ID stays whole, the title gives way. Not with
+              // Link's own maxLines, which adds a tooltip over the card.
+              <HStack as="li" key={task.id} gap={2} vAlign="center">
+                <MetaText color="secondary">{taskLabel(task)}</MetaText>
+                <StackItem size="fill" xstyle={hoverCardStyles.taskTitle}>
+                  <Link
+                    type="supporting"
+                    color="primary"
+                    xstyle={hoverCardStyles.taskLink}
+                    onClick={() => onOpenTask?.(task.id)}
+                  >
+                    <Text
+                      type="supporting"
+                      color="inherit"
+                      maxLines={1}
+                      hasTruncateTooltip={false}
+                    >
+                      {task.title}
+                    </Text>
+                  </Link>
+                </StackItem>
+              </HStack>
+            ))}
+          </VStack>
+        </HoverCardSection>
       )}
     </VStack>
   );

@@ -49,7 +49,9 @@ export function fromSdk(m: ModelInfo): CatalogModel {
   const levels = row.supportedEffortLevels ?? [];
   return {
     id: row.value,
-    name: row.displayName || row.value,
+    // Claude Code calls this row "Default (recommended)"; it picks the
+    // model itself, which the pickers everywhere else call Auto.
+    name: row.value === DEFAULT_MODEL ? "Auto" : row.displayName || row.value,
     ...(row.description ? { description: row.description } : {}),
     ...(row.resolvedModel ? { resolved: row.resolvedModel } : {}),
     effort:

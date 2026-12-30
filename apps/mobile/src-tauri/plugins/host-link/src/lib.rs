@@ -42,6 +42,16 @@ mod on_screen {
         run(webview, "openUrl", json!({ "url": url })).await
     }
 
+    /// What came of it, as `takePhoto` in Kotlin has it.
+    #[command]
+    pub async fn take_photo<R: Runtime>(webview: Webview<R>) -> Result<Value> {
+        let link = webview.state::<HostLink<R>>();
+        Ok(link
+            .0
+            .run_mobile_plugin_with_webview_async(&webview, "takePhoto", json!({}))
+            .await?)
+    }
+
     #[command]
     pub async fn open_takeover<R: Runtime>(webview: Webview<R>) -> Result<()> {
         run(webview, "openTakeover", json!({})).await
@@ -61,6 +71,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
         on_screen::request_access,
         on_screen::open_system_setting,
         on_screen::open_url,
+        on_screen::take_photo,
         on_screen::open_takeover,
         on_screen::close_takeover,
     ]);

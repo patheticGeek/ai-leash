@@ -1,3 +1,4 @@
+import type { ThreadAttentionKind } from "@ai-leash/core/workspace";
 import { Button } from "@astryxdesign/core/Button";
 import { SideNav, SideNavItem } from "@astryxdesign/core/SideNav";
 import { Text } from "@astryxdesign/core/Text";
@@ -74,9 +75,11 @@ function CollapseToggle() {
 function Demo({
   centre: centreKind = "welcome",
   hasBuildFrame = false,
+  attention,
 }: {
   centre?: "welcome" | "no-tabs";
   hasBuildFrame?: boolean;
+  attention?: ThreadAttentionKind;
 }) {
   const [isPanelOpen, setPanelOpen] = useState(true);
   const [said, setSaid] = useState("nothing");
@@ -105,6 +108,7 @@ function Demo({
                     isOpen={isPanelOpen}
                     onOpenChange={setPanelOpen}
                     shortcut="Ctrl+J"
+                    attention={attention}
                   />
                 </>
               }
@@ -177,6 +181,25 @@ export const Welcome: Story = {
     await userEvent.click(
       canvas.getByRole("button", { name: "Open side panel (Ctrl+J)" }),
     );
+  },
+};
+
+// A thread in the closed side panel waits for the user: the panel's button
+// says so, until the panel is open.
+export const ClosedPanelNeedsAttention: Story = {
+  args: { attention: "approval" },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Close side panel (Ctrl+J)" }),
+    );
+    await userEvent.click(
+      canvas.getByRole("button", {
+        name: "Open side panel (Ctrl+J): Needs approval",
+      }),
+    );
+    await expect(
+      canvas.getByRole("button", { name: "Close side panel (Ctrl+J)" }),
+    ).toBeInTheDocument();
   },
 };
 

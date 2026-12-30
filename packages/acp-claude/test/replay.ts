@@ -215,7 +215,10 @@ export class ReplayQuery implements ClaudeQuery {
         continue;
       }
       if (e.subtype === "task_notification") this.ended.add(String(e.task_id));
-      yield e as unknown as SDKMessage;
+      // `@sent`: the uuid of the user message read last.
+      yield JSON.parse(
+        JSON.stringify(e).replaceAll("@sent", this.sent.at(-1)?.uuid ?? ""),
+      ) as SDKMessage;
     }
   }
 
@@ -236,6 +239,15 @@ export class ReplayQuery implements ClaudeQuery {
     const i = this.reads.get(taskId) ?? 0;
     this.reads.set(taskId, i + 1);
     return reads[Math.min(i, Math.max(0, reads.length - 2))];
+  }
+
+  /** The uuids `cancelAsyncMessage` was asked to withdraw. */
+  readonly withdrawals: string[] = [];
+
+  /** Takes a message out of the queue, if it's still there (`sdk.queued`). */
+  async cancelAsyncMessage(uuid: string) {
+    this.withdrawals.push(uuid);
+    return this.sdk.queued;
   }
 
   async interrupt() {
@@ -283,6 +295,8 @@ export class ReplaySdk implements ClaudeSdk {
   synthetic: FixtureEntry[][] = [];
   /** How long a query's stream lasts after its input closes, in ms. */
   shutdownMs = 0;
+  /** The message sent last still waits in Claude Code's queue. */
+  queued = false;
   /** `initializationResult` throws this, when set. */
   startError?: string;
   taskOutput: Record<string, TaskOutputRead[]> = {};

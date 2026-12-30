@@ -1,4 +1,5 @@
-import type { BgTerminalSummary } from "../types/index.ts";
+import { formatClockTime } from "../text/index.ts";
+import type { BackgroundTerminal } from "../types/index.ts";
 import type { SubAgentJob } from "./subAgentJob.ts";
 
 // What runs under one thread, as a hierarchy: its sub-agents, each with the
@@ -32,13 +33,13 @@ export interface RunningGroup {
   agent: SubAgentJob;
   // "waiting" when it is listed only for a command of its that still runs.
   status: RunningNode["status"];
-  commands: BgTerminalSummary[];
+  commands: BackgroundTerminal[];
 }
 
 export interface RunningItems {
   agents: RunningGroup[];
   // Commands the thread itself started (or whose sub-agent is unknown).
-  own: BgTerminalSummary[];
+  own: BackgroundTerminal[];
   // What the summary line counts: running sub-agents, sub-agents stopped
   // on a usage limit (still limited, or one whose limit has since reset),
   // and every running command, the sub-agents' included.
@@ -67,7 +68,7 @@ function agentStatus(a: SubAgentJob): RunningNode["status"] {
 export function groupRunning(
   threadId: string | null,
   subAgents: SubAgentJob[],
-  terminals: BgTerminalSummary[],
+  terminals: BackgroundTerminal[],
   now: number,
 ): RunningItems {
   const byId = new Map(subAgents.map((a) => [a.subThreadId, a]));
@@ -78,7 +79,7 @@ export function groupRunning(
       groups.set(agent.subThreadId, { agent, status, commands: [] });
     }
   }
-  const own: BgTerminalSummary[] = [];
+  const own: BackgroundTerminal[] = [];
   const commands = terminals
     .filter((t) => t.status === "running")
     .sort((a, b) => a.startedAt - b.startedAt);
@@ -122,6 +123,19 @@ function hasReset(a: SubAgentJob, now: number): boolean {
 const count = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
 
+// "2 sub-agents and 1 background terminal", only naming what there is.
+export function runningNames({
+  subAgents,
+  commands,
+}: Pick<RunningCounts, "subAgents" | "commands">): string {
+  const names: string[] = [];
+  if (subAgents > 0) names.push(count(subAgents, "sub-agent", "sub-agents"));
+  if (commands > 0) {
+    names.push(count(commands, "background terminal", "background terminals"));
+  }
+  return names.join(" and ");
+}
+
 // "2 sub-agents and 1 background terminal running", only naming what there
 // is, then "· 1 sub-agent rate limited" for those stopped on a usage limit
 // still in force and "· 1 sub-agent was rate limited" for those whose limit
@@ -133,15 +147,9 @@ export function runningSummary({
   limitReset = 0,
   commands,
 }: RunningCounts): string {
-  const running: string[] = [];
-  if (subAgents > 0) running.push(count(subAgents, "sub-agent", "sub-agents"));
-  if (commands > 0) {
-    running.push(
-      count(commands, "background terminal", "background terminals"),
-    );
-  }
+  const running = runningNames({ subAgents, commands });
   const parts: string[] = [];
-  if (running.length > 0) parts.push(`${running.join(" and ")} running`);
+  if (running) parts.push(`${running} running`);
   if (limited > 0) {
     parts.push(`${count(limited, "sub-agent", "sub-agents")} rate limited`);
   }
@@ -151,6 +159,19 @@ export function runningSummary({
     );
   }
   return parts.join(" · ");
+}
+
+/** What a sub-agent that stopped at a usage limit shows. `resetsAt`: epoch ms,
+ * as `now`. */
+export function rateLimitText(
+  resetsAt: number | null | undefined,
+  now: number,
+): string {
+  if (!resetsAt) return "Rate limited";
+  const at = formatClockTime(resetsAt);
+  return resetsAt > now
+    ? `Rate limited · resets ${at}`
+    : `Was rate limited · reset ${at}`;
 }
 
 // Every id in a tree, depth first.

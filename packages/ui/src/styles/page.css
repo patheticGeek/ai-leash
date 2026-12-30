@@ -44,6 +44,13 @@
   --font-size-base: var(--al-font-size-base);
 }
 
+/* The phone's theme (`@ai-leash/theme/phone`) has its own sizes, which no
+   preference changes. */
+[data-astryx-theme="ai-leash-phone"] {
+  --al-font-size-base: 1rem;
+  --al-code-size: 0.8125rem;
+}
+
 /* Diff code blocks (Astryx `CodeBlock` with `isDiff`): start a hunk's `@@`
    line in the +/- column, not the code column. CodeBlock lays every diff
    line on a two-column grid (marker, code) and leaves a header row's marker
@@ -58,14 +65,35 @@
   grid-column: 1 / -1;
 }
 
+/* The drawers over the message box (Astryx `ChatComposerDrawer`): the row that
+   opens and closes one starts under the drawer's 12px padding, with the line
+   that closes it at the row's very top, so nothing over the line could be
+   clicked. The padding is the row's too (under it as well while the drawer is
+   closed), and the line is in the middle of the 32px that makes. */
+.astryx-chat-composer-drawer > [role="button"][aria-expanded] {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--spacing-3)) 0 0;
+  }
+  &[aria-expanded="false"]::before {
+    inset-block-end: calc(-1 * var(--spacing-3));
+  }
+  > :last-child {
+    translate: 0 3px;
+  }
+}
+
 /* The transcript's tool rows and "Worked for" row (Astryx `ChatToolCalls`,
    marked `data-transcript-tool-rows`): line the name and the text after it
    up on their baseline. Astryx centres them, but the name is in the code
    font and the rest in the body font, and WebKit on a HiDPI screen rounds
    their baselines apart, so the rest sat a pixel low. The status icon
-   (first), the chevron (last, on a row that opens) and a button stay
-   centred. A row that opens is a button in a wrapper; one that doesn't is
-   the root's own child. */
+   (first), the chevron (last, on a row that opens) and a button (no taller
+   than the text: `rowIcon.inToolRow`) stay centred. A row that opens is a
+   button in a wrapper; one that doesn't is the root's own child. */
 [data-transcript-tool-rows] > div > [role="button"],
 [data-transcript-tool-rows] > div:has(> span) {
   align-items: baseline;
@@ -75,10 +103,18 @@
   > :has(button) {
     align-self: center;
   }
+}
 
-  /* A button makes the row taller than its text, and baseline items sit at
-     the top of it: move the text back to the middle. */
-  &:has(button) > :not(:first-child, :last-child, :has(button)) {
-    margin-block-start: calc((var(--size-element-sm) - 1lh) / 2);
+/* On the phone each of those rows is a line of small text with a little room
+   around it. They come in long runs, so they aren't a control's height. */
+[data-astryx-theme="ai-leash-phone"] [data-transcript-tool-rows] {
+  > div > [role="button"],
+  > div:has(> span) {
+    align-items: center;
+    min-height: var(--spacing-7);
+
+    > * {
+      align-self: center;
+    }
   }
 }

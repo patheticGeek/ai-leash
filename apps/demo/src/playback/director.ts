@@ -19,6 +19,7 @@ import {
   type DemoScene,
   type DemoStep,
   type PlayerState,
+  SCENARIO_VERSION,
   type ScenarioPlayer,
   type SceneState,
   sceneDuration,
@@ -113,7 +114,11 @@ export function createDirector({
     // A new player says where it is while it's being made.
     let isReady = false;
     player = createScenarioPlayer({
-      scenario: { version: 1, title: scene.title, scenes: [scene] },
+      scenario: {
+        version: SCENARIO_VERSION,
+        title: scene.title,
+        scenes: [scene],
+      },
       clock,
       epoch,
       onState: (next) => {

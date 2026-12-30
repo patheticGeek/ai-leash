@@ -2,16 +2,30 @@
 // priorities, a column's tasks in order, and where a moved task lands.
 
 import type {
-  AgentDefaults,
-  Task,
-  TaskAgentSettings,
+  BoardTask,
+  FinishConfirmation,
+  LinkedThread,
   TaskPriority,
   TaskSize,
   TaskStatus,
-} from "../types/board.ts";
+} from "../types/index.ts";
+
+// The statuses that have a column.
+export type BoardColumn = Exclude<TaskStatus, "unknown">;
+
+// Where a card was moved to.
+export interface TaskMove {
+  status: BoardColumn;
+  // The card it lands before; null for the column's end.
+  beforeId: string | null;
+  // Its new epic (null: none), only when it's in another from then on.
+  epicId?: string | null;
+  // Into Done without having been done.
+  isDropped?: boolean;
+}
 
 // Column order on the board, left to right.
-export const TASK_STATUSES: TaskStatus[] = [
+export const TASK_STATUSES: BoardColumn[] = [
   "backlog",
   "todo",
   "in_progress",
@@ -25,6 +39,7 @@ export const STATUS_LABELS: Record<TaskStatus, string> = {
   in_progress: "In progress",
   review: "Review",
   done: "Done",
+  unknown: "Unknown",
 };
 
 export const TASK_PRIORITIES: TaskPriority[] = [
@@ -39,70 +54,59 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   high: "High",
   medium: "Medium",
   low: "Low",
+  unknown: "Unknown",
 };
 
 export const TASK_SIZES: TaskSize[] = ["xs", "s", "m", "l", "xl"];
 
 // The effort level a task of this size starts with on the native
 // agent — same mapping as Rust's `board::lifecycle::effort_for_size`.
-export function effortForSize(size: TaskSize | null): string | null {
+export function effortForSize(size: TaskSize | undefined): string | undefined {
   if (size === "xs" || size === "s") return "low";
   if (size === "m") return "medium";
   if (size === "l" || size === "xl") return "high";
-  return null;
+  return undefined;
 }
 
-// What a task's saved settings start its thread with; unset parts are null.
-export function resolveAgent(task: TaskAgentSettings): AgentDefaults {
-  return {
-    backendId: task.modelBackendId ?? null,
-    model: task.model ?? null,
-    effort: task.effort ?? null,
-    agentMode: task.agentMode ?? null,
-    permissionMode: task.permissionMode ?? null,
-  };
-}
-
-// The tasks in one column, in display order.
-export function columnTasks(tasks: Task[], status: TaskStatus): Task[] {
-  return tasks
-    .filter((t) => t.status === status)
-    .sort((a, b) => a.position - b.position);
-}
-
-// Where `placeTask` puts a card: the same midpoint Rust picks
-// (`db::move_task`), which renumbers a column whose gap gets too small.
-function positionBefore(
-  tasks: Task[],
-  taskId: string,
+// The tasks in one column, in the order they're shown.
+export function columnTasks(
+  tasks: readonly BoardTask[],
   status: TaskStatus,
-  beforeId: string | null,
-): number {
-  const column = columnTasks(tasks, status).filter((t) => t.id !== taskId);
-  const index =
-    beforeId === null
-      ? column.length
-      : Math.max(
-          0,
-          column.findIndex((t) => t.id === beforeId),
-        );
-  const prev = column[index - 1]?.position;
-  const next = column[index]?.position;
-  if (prev !== undefined && next !== undefined) return (prev + next) / 2;
-  if (prev !== undefined) return prev + 1024;
-  if (next !== undefined) return next - 1024;
-  return 1024;
+): BoardTask[] {
+  return tasks.filter((t) => t.status === status);
 }
 
 // The tasks with one moved to `status`, before the card `beforeId` (null:
-// the column's end): the board's new state before the backend answers, or
-// all there is to a move where there's no backend (stories, the demo).
+// the column's end): the board's new state before the host answers, or
+// all there is to a move where there's no host (stories, the demo).
 export function placeTask(
-  tasks: Task[],
+  tasks: readonly BoardTask[],
   taskId: string,
   status: TaskStatus,
   beforeId: string | null,
-): Task[] {
-  const position = positionBefore(tasks, taskId, status, beforeId);
-  return tasks.map((t) => (t.id === taskId ? { ...t, status, position } : t));
+): BoardTask[] {
+  const others = tasks.filter((t) => t.id !== taskId);
+  const moved = tasks
+    .filter((t) => t.id === taskId)
+    .map((t) => ({ ...t, status }));
+  const at = others.findIndex((t) => t.id === beforeId);
+  return others.toSpliced(at === -1 ? others.length : at, 0, ...moved);
 }
+
+/** The threads that work on a task, those that aren't done first. An older
+ * computer only tells of one. */
+export const threadsOf = ({
+  threads,
+  threadId,
+}: Pick<BoardTask, "threads" | "threadId">): LinkedThread[] =>
+  threads ?? (threadId ? [{ id: threadId }] : []);
+
+/** The threads that have something to clean up, of those that are done with
+ * these tasks and the one that's marked as done with them. */
+export const threadsToCleanUp = (
+  tasks: readonly { loss?: Pick<FinishConfirmation, "threadsToCleanUp"> }[],
+  threadLoss?: Pick<FinishConfirmation, "threadsToCleanUp">,
+): string[] => {
+  const losses = [threadLoss, ...tasks.map(({ loss }) => loss)];
+  return [...new Set(losses.flatMap((loss) => loss?.threadsToCleanUp ?? []))];
+};

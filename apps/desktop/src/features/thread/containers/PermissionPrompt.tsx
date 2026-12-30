@@ -9,10 +9,12 @@ import { focusComposerAfterAnswer } from "./focusComposerAfterAnswer";
 export default function PermissionPrompt({
   request,
   onRespond,
+  onAlwaysAllow,
 }: {
-  // The oldest request waiting on this thread (`useThreadPermissions`).
+  // The oldest request waiting on this thread (`useThreadPrompts`).
   request: PermissionRequestPayload;
   onRespond: (approved: boolean, requestId: string) => void;
+  onAlwaysAllow: (requestId: string) => void;
 }) {
   const threadId = request.ownerThreadId ?? request.threadId;
   const pending = useAppStore((s) => s.pendingPermissions);
@@ -26,6 +28,7 @@ export default function PermissionPrompt({
     <PermissionPromptView
       requests={queue.length > 0 ? queue : [request]}
       onRespond={onRespond}
+      onAlwaysAllow={onAlwaysAllow}
       onAnswered={focusComposerAfterAnswer}
     />
   );

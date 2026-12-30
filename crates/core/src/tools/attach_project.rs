@@ -13,8 +13,7 @@
 //! in the project folder with fresh project context — a plain
 //! `session/load`/`session/resume` with the new `cwd`, nothing agent-specific. The native
 //! loop rebuilds its system prompt every turn, so it needs nothing more. The
-//! frontend hears `thread://attached` and moves the thread in the
-//! nav panel.
+//! clients are told the thread's row anew, which puts it under its project.
 
 use crate::app_context::AppContext;
 use crate::commands;
@@ -172,15 +171,17 @@ pub fn attach_to_project(
     args: &Value,
 ) -> Result<String, String> {
     let state = &ctx.state;
-    let (root, project_id) = match attach(state, thread_id, args, &commands::threads_root())? {
+    let root = match attach(state, thread_id, args, &commands::threads_root())? {
         Outcome::Listed(text) => return Ok(text),
-        Outcome::Attached { root, project_id } => (root, project_id),
+        Outcome::Attached { root, .. } => root,
     };
-    let _ = ctx.emit(
-        "thread://attached",
-        json!({ "threadId": thread_id, "projectRoot": root, "projectId": project_id }),
-    );
-    crate::thread::history::emit_thread_changed(ctx, thread_id, "project");
+    // First, so that a client has the project when it hears of the thread.
+    crate::projects::list_changed(ctx);
+    crate::thread::list::changed(ctx, thread_id);
+    // They went along.
+    for side in db::side_threads_of(&state.db, thread_id) {
+        crate::thread::list::changed(ctx, &side);
+    }
 
     let name = Path::new(&root)
         .file_name()
@@ -224,6 +225,7 @@ fn attach(state: &AppState, thread_id: &str, args: &Value, home: &Path) -> Resul
 
     let project_id = db::attach_thread_to_project(&state.db, thread_id, &root)
         .ok_or("This thread couldn't be attached: it has no saved messages yet, or it already belongs to a project.")?;
+    db::add_projects(&state.db, std::slice::from_ref(&root));
     move_live_state(state, thread_id, &root);
     Ok(Outcome::Attached { root, project_id })
 }
@@ -250,6 +252,7 @@ fn move_live_state(state: &AppState, thread_id: &str, root: &str) {
         // Folders touched in the home directory say nothing about the
         // project.
         state.touched_dirs.lock().unwrap().remove(id);
+        crate::checkouts::moved(state, id);
         crate::thread::reconnect_after_turn(state, id);
     }
 }
@@ -267,6 +270,8 @@ mod tests {
             updated_at: 0,
             last_opened_at: None,
             icon_path: None,
+            list_position: None,
+            thread_count: 0,
         }
     }
 
@@ -339,6 +344,7 @@ mod tests {
             project_name: String::new(),
             project_root: String::new(),
             in_worktree: false,
+            elsewhere: false,
         };
         assert_eq!(refusal(&base), None);
         let sub = ThreadContext {

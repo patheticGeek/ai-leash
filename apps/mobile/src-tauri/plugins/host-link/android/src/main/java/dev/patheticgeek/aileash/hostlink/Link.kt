@@ -14,7 +14,8 @@ import org.json.JSONObject
  * all.
  *
  * The messages are `@ai-leash/core/remote`'s (`HostMessage`,
- * `ClientMessage`). `HostState` has what they add up to. Main thread only.
+ * `ClientMessage`). `HostState` has what they add up to. Those of the host API
+ * are the page's own business, and go through unread. Main thread only.
  */
 internal class Link(private val app: Context, var computer: Computer) {
   enum class Phase(val id: String) {
@@ -44,12 +45,19 @@ internal class Link(private val app: Context, var computer: Computer) {
    */
   private var isPairing = false
 
+  /** What this attempt's computer showed: pinned once it says welcome. */
+  private var certificate: String? = null
+
   var phase = Phase.OFF
     private set
   private var detail: String? = null
 
   /** Whose update a refused connection waits for. */
   private var outdated: Protocol.Outdated? = null
+
+  /** The newest version of the messages it knows: it can be above this app's,
+   * and the two still have one in common. */
+  private var protocol: Int? = null
 
   /** When it's tried again, while `RETRYING`: in epoch ms, */
   var retryAt: Long? = null
@@ -60,6 +68,16 @@ internal class Link(private val app: Context, var computer: Computer) {
     private set
 
   private val hostState = HostState(::onAsked) { Notifications.cancelPrompt(app, this, it) }
+
+  /** What was written in notifications and isn't answered yet. */
+  private val replies = Replies()
+
+  /** Without a connection for so long, they're given up. */
+  private val giveUpReplies = Runnable { if (phase != Phase.CONNECTED) failReplies(unreachable()) }
+
+  /** Null while the computer hasn't said. */
+  val canSend: Boolean?
+    get() = hostState.canSend
 
   val hostName: String
     get() = computer.name ?: when {
@@ -83,6 +101,8 @@ internal class Link(private val app: Context, var computer: Computer) {
   }
 
   fun pause() {
+    // Nothing will send them now.
+    failReplies(unreachable())
     drop()
     isPairing = false
     // Nobody can answer them now; the next snapshot brings them back.
@@ -123,6 +143,7 @@ internal class Link(private val app: Context, var computer: Computer) {
 
   private fun open() {
     drop()
+    if (computer.isFromBeforeEncryption) isPairing = true
     val id = attempt
     fun onMain(block: () -> Unit) {
       main.post { if (id == attempt) block() }
@@ -130,16 +151,29 @@ internal class Link(private val app: Context, var computer: Computer) {
     awake.acquire(Backoff.CONNECT_TIMEOUT_MS)
     setPhase(Phase.CONNECTING)
     val listener = object : Transport.Listener {
-      override fun onOpen(hostId: String?) = onMain { transport?.send(hello(hostId).toString()) }
+      override fun onOpen(hostId: String?, certificate: String?) = onMain {
+        this@Link.certificate = certificate
+        transport?.send(hello(hostId).toString())
+      }
 
       override fun onMessage(text: String) = onMain {
+        if (onAnswered(text)) return@onMain
+        if (Protocol.isForPageUnread(text)) return@onMain Links.passOn(this@Link, text)
         Awake.hold(app, MESSAGE_AWAKE_MS)
         try {
-          receive(JSONObject(text))
+          val message = JSONObject(text)
+          if (Protocol.isForPage(message.getString("type"))) Links.passOn(this@Link, text)
+          else receive(message)
         } catch (e: JSONException) {
           Log.w(TAG, "Not a message this app reads", e)
         }
       }
+
+      override fun onWrongCertificate() = onMain {
+        refuse(app.getString(R.string.hostlink_wrong_certificate, hostName))
+      }
+
+      override fun onComputerTooOld() = onMain { refuse(Protocol.Outdated.COMPUTER) }
 
       override fun onClosed(reason: String) = onMain {
         transport = null
@@ -153,7 +187,7 @@ internal class Link(private val app: Context, var computer: Computer) {
     transport = if (computer.isDemo) {
       DemoTransport(app, main, listener)
     } else {
-      SocketTransport("ws://${computer.address}/remote", listener)
+      SocketTransport(computer.address, computer.certificate, listener)
     }
   }
 
@@ -161,10 +195,12 @@ internal class Link(private val app: Context, var computer: Computer) {
     attempt++
     transport?.close()
     transport = null
+    certificate = null
     awake.release()
   }
 
   private fun waitToRetry(reason: String) {
+    if (!replies.isEmpty) giveUpRepliesLater()
     val delay = Backoff.delayMs(retries++)
     setPhase(Phase.RETRYING, reason, delay)
   }
@@ -179,10 +215,10 @@ internal class Link(private val app: Context, var computer: Computer) {
   }
 
   private fun hello(hostId: String?) = Protocol.hello(
-    DeviceId.of(Links.store.deviceSecret, hostId),
+    DeviceId.of(Links.store.deviceSecret, hostId, certificate),
     Build.MODEL,
     app.packageManager.getPackageInfo(app.packageName, 0).versionName,
-    computer.token,
+    computer.token.takeUnless { computer.isFromBeforeEncryption },
     isPairing,
   )
 
@@ -206,6 +242,8 @@ internal class Link(private val app: Context, var computer: Computer) {
   private fun refuse(detail: String, outdated: Protocol.Outdated? = null) {
     drop()
     isPairing = false
+    // While it still knows what the threads are.
+    failReplies(detail)
     hostState.clear()
     setPhase(Phase.REFUSED, detail, outdated = outdated)
   }
@@ -225,16 +263,27 @@ internal class Link(private val app: Context, var computer: Computer) {
         Protocol.outdatedIn(message)?.let { return refuse(it) }
         isPairing = false
         retries = 0
+        protocol = message.getInt("protocol")
+        hostState.apply(message)
         val host = message.getJSONObject("host")
         computer = computer.copy(
           name = host.getString("name"),
           hostId = host.optText("id") ?: computer.hostId,
+          certificate = certificate ?: computer.certificate,
           token = message.optText("token") ?: computer.token,
         )
         Links.keep(this)
         setPhase(Phase.CONNECTED)
+        main.removeCallbacks(giveUpReplies)
+        replies.askAgain(SystemClock.elapsedRealtime()) { failed(it, unreachable()) }
+          .forEach { transport?.send(it.request().toString()) }
       }
       "refused" -> {
+        // The user said no to the one request such a pairing is worth.
+        if (computer.isFromBeforeEncryption && message.optString("reason") == "declined") {
+          computer = computer.copy(token = null)
+          Links.keep(this)
+        }
         val outdated = Protocol.outdatedBy(message.optString("reason"))
         if (outdated != null) refuse(outdated) else refuse(message.optString("message"))
       }
@@ -265,6 +314,57 @@ internal class Link(private val app: Context, var computer: Computer) {
     return true
   }
 
+  // --- replies --------------------------------------------------------------
+
+  /**
+   * Sends what was written in the notification of a thread, once it can.
+   *
+   * @param title the notification's, which may be all there is to know of the
+   * thread in a process that was just started
+   */
+  fun reply(threadId: String, title: String, text: String, conversation: Conversation) {
+    val reply = Reply(threadId, title, text, SystemClock.elapsedRealtime(), conversation)
+    replies.add(reply)
+    // The phone may be asleep but for this.
+    Awake.hold(app, Replies.RECONNECT_WITHIN_MS)
+    if (phase == Phase.CONNECTED) {
+      // If it doesn't go out, the next connection takes it.
+      transport?.send(reply.request().toString())
+    } else {
+      giveUpRepliesLater()
+      retryNow()
+    }
+  }
+
+  private fun giveUpRepliesLater() {
+    main.removeCallbacks(giveUpReplies)
+    main.postDelayed(giveUpReplies, Replies.RECONNECT_WITHIN_MS)
+  }
+
+  /** @return whether it was the answer to a reply, which the page needn't hear */
+  private fun onAnswered(text: String): Boolean {
+    val (reply, error) = try {
+      replies.answeredBy(text)
+    } catch (e: JSONException) {
+      null
+    } ?: return false
+    if (error == null) {
+      Notifications.replied(app, this, reply)
+    } else {
+      failed(reply, error)
+    }
+    return true
+  }
+
+  private fun failed(reply: Reply, why: String) = Notifications.replyFailed(app, this, reply, why)
+
+  private fun failReplies(why: String) {
+    main.removeCallbacks(giveUpReplies)
+    replies.giveUp { failed(it, why) }
+  }
+
+  private fun unreachable() = app.getString(R.string.hostlink_reply_unreachable, hostName)
+
   private fun onAsked(prompt: JSONObject) {
     Notifications.showPrompt(app, this, prompt.threadId, threadTitle(prompt.threadId), prompt)
     if (prompt.isAnswerable && Links.takesOver(computer)) Takeover.open(app, computer)
@@ -289,10 +389,17 @@ internal class Link(private val app: Context, var computer: Computer) {
     .put("isDemo", computer.isDemo)
     .put("name", hostName)
     .put("phase", phase.id)
+    .put("isEncrypted", certificate != null)
     .put("detail", detail ?: JSONObject.NULL)
     .put("outdated", outdated?.id ?: JSONObject.NULL)
     .put("retryAt", retryAt ?: JSONObject.NULL)
+    .put("protocols", protocols() ?: JSONObject.NULL)
     .put("isTakeoverOn", computer.isTakeoverOn)
+
+  /** `ProtocolVersions` in `packages/core/src/remote/protocol.ts`. */
+  private fun protocols() = protocol?.let {
+    JSONObject().put("phone", Protocol.NEWEST).put("computer", it)
+  }
 
   fun playDemo(event: String, delayMs: Long) {
     Awake.hold(app, delayMs + MESSAGE_AWAKE_MS)

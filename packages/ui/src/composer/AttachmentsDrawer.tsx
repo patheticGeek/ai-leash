@@ -24,13 +24,16 @@ export default function AttachmentsDrawer({
   isDragOver,
   onOpenFile,
   onRemove,
+  onCancelPending,
   onFocusLost,
 }: {
-  attachments: Attachment[];
+  attachments: readonly Attachment[];
   pending: readonly PendingAttachment[];
   isDragOver: boolean;
   onOpenFile?: (id: string, isReveal: boolean) => void;
   onRemove: (id: string) => void;
+  // They take a while: each is named, with a way to call it off, by its key.
+  onCancelPending?: (key: string) => void;
   // The last chip was removed with focus on it.
   onFocusLost?: () => void;
 }) {
@@ -51,9 +54,19 @@ export default function AttachmentsDrawer({
         onFocusLost={onFocusLost}
         isInDrawer
       >
-        {pending.map((p) => (
-          <PendingThumbnail key={p.key} label={p.name} />
-        ))}
+        {pending.map((p) =>
+          onCancelPending ? (
+            <Token
+              key={p.key}
+              size="sm"
+              label={p.name}
+              icon={<Paperclip size={12} />}
+              onRemove={() => onCancelPending(p.key)}
+            />
+          ) : (
+            <PendingThumbnail key={p.key} label={p.name} />
+          ),
+        )}
         {isDragOver && (
           <Token label="Drop to attach" icon={<Paperclip size={14} />} />
         )}

@@ -1,4 +1,10 @@
-import type { ClientMessage, RemoteState } from "@ai-leash/core/remote";
+import type {
+  ClientMessage,
+  ProtocolSide,
+  ProtocolVersions,
+  RemoteState,
+} from "@ai-leash/core/remote";
+import type { FromHost, ToHost } from "@ai-leash/core/types";
 import type { FoundComputer, MobileAccess } from "@ai-leash/ui/mobile";
 
 /** The connection to one computer and what that last said (`Link.state` in
@@ -22,13 +28,18 @@ export interface ComputerLink extends RemoteState {
     | "connected"
     | "retrying"
     | "refused";
+  /** This connection is: not to a computer whose app is too old for it. */
+  isEncrypted: boolean;
   /** Why it's retrying, or was refused. */
   detail: string | null;
   /** `refused` because this one's app is too old for the other's. Tried again
    * when the user opens the app: one of the two may be updated by then. */
-  outdated: "phone" | "computer" | null;
+  outdated: ProtocolSide | null;
   /** Epoch ms, while `retrying`. */
   retryAt: number | null;
+  /** The newest version of the messages each of the two knows; null until the
+   * computer has said. */
+  protocols: ProtocolVersions | null;
   /** Its prompts take over the whole screen, unless that's paused. */
   isTakeoverOn: boolean;
 }
@@ -52,6 +63,9 @@ export interface LinkState {
    * those in `computers`. */
   found: FoundComputer[];
   access: MobileAccess;
+  /** The thread a notification was tapped for, until `threadOpened`. Its
+   * computer is made the current one with it. */
+  threadToOpen: { computerId: string; threadId: string } | null;
 }
 
 export type DemoEvent =
@@ -74,6 +88,13 @@ export interface HostLink {
   connect: (address: string) => Promise<void>;
   connectDemo: () => Promise<void>;
   cancelAdding: () => Promise<void>;
+  /** `LinkState.threadToOpen`'s screen is open. */
+  threadOpened: () => Promise<void>;
+  /** What's kept of a computer to read without it, in Android's cache folder:
+   * gone when Android needs the room, or with the computer. Null: there's
+   * nothing by that name. */
+  readKept: (computerId: string, name: string) => Promise<string | null>;
+  writeKept: (computerId: string, name: string, text: string) => Promise<void>;
   removeComputer: (computerId: string) => Promise<void>;
   showComputer: (computerId: string) => Promise<void>;
   /** For every connection that waits to try again. */
@@ -81,7 +102,12 @@ export interface HostLink {
   startDiscovery: () => Promise<void>;
   stopDiscovery: () => Promise<void>;
   /** Rejects when it isn't connected. */
-  send: (computerId: string, message: ClientMessage) => Promise<void>;
+  send: (computerId: string, message: ClientMessage | ToHost) => Promise<void>;
+  /** Hears the host API's messages (`hostTransport.ts`), which aren't in the
+   * state. Another of the app's pages may have asked for them. */
+  onMessage: (
+    listener: (computerId: string, message: FromHost) => void,
+  ) => () => void;
 
   /** On, it also ends the pause. Either may first set `isTakeoverAsked`. */
   setTakeover: (computerId: string, isOn: boolean) => Promise<void>;
@@ -91,6 +117,8 @@ export interface HostLink {
   /** Asks for the permissions Android asks about in a dialog. */
   requestAccess: () => Promise<void>;
   openSystemSetting: (key: keyof MobileAccess) => Promise<void>;
+  /** With the phone's camera app: null if the user took none. */
+  takePhoto: () => Promise<File | null>;
   openTakeover: () => Promise<void>;
   closeTakeover: () => Promise<void>;
 

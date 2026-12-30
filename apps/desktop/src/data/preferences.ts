@@ -1,26 +1,49 @@
-import type { Preferences } from "@ai-leash/core/types";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { createInOrder } from "@ai-leash/core/host";
+import type {
+  DevicePreferences,
+  HostPreferences,
+  Preferences,
+  PreferencesPatch,
+} from "@ai-leash/core/types";
+import { splitPreferences, withPreferences } from "@ai-leash/core/workspace";
+import { queryOptions, skipToken, useQuery } from "@tanstack/react-query";
+import { host } from "../lib/host";
 import { queryClient } from "../lib/queryClient";
-import { api } from "../lib/tauriApi";
 import { qk } from "./keys";
 
-const SET_MUTATION_KEY = ["preferences", "set"] as const;
+// The computer's preferences and this window's, as one: only what's here knows
+// which is which. The host tells both whenever they change (`bootPreferences`).
 
-// Seeded by `bootPreferences` before the first render and only ever changed
-// by this app's own writes, so it never goes stale or gets collected.
+const PREFERENCES = queryOptions<Preferences>({
+  queryKey: qk.preferences,
+  queryFn: skipToken,
+  gcTime: Number.POSITIVE_INFINITY,
+});
+
+const told: { host?: HostPreferences; device?: DevicePreferences } = {};
+/** What this window changed and the host has yet to tell, the oldest first. */
+let unsaved: readonly PreferencesPatch[] = [];
+
+function show() {
+  if (!told.host || !told.device) return;
+  const known: Preferences = { ...told.host, ...told.device };
+  queryClient.setQueryData(
+    qk.preferences,
+    unsaved.reduce(withPreferences, known),
+  );
+}
+
 function usePreferencesSelect<T>(select: (preferences: Preferences) => T): T {
+  // Boxed, so a preference that's left out (an optional one, false or unset)
+  // isn't taken for preferences that were never loaded.
   const { data } = useQuery({
-    queryKey: qk.preferences,
-    queryFn: () => api.getPreferences().then((s) => s.preferences),
-    staleTime: Number.POSITIVE_INFINITY,
-    gcTime: Number.POSITIVE_INFINITY,
-    select,
+    ...PREFERENCES,
+    select: (preferences) => ({ value: select(preferences) }),
   });
   if (data === undefined) {
     throw new Error("preferences were read before bootPreferences() ran");
   }
-  return data;
+  return data.value;
 }
 
 /** One preference, re-rendering only when that field changes. */
@@ -44,43 +67,40 @@ export function usePreferences<K extends keyof Preferences>(
   );
 }
 
-/**
- * Returns a stable `set(patch)`. The cache updates immediately; writes are
- * serialized (one `scope`) so a burst of keystrokes lands in order, and the
- * clamped value Rust returns replaces the guess once the last one finishes.
- */
-export function useSetPreferences(): (patch: Partial<Preferences>) => void {
-  const { mutate } = useMutation({
-    mutationKey: SET_MUTATION_KEY,
-    scope: { id: "preferences" },
-    mutationFn: (patch: Partial<Preferences>) => api.setPreferences(patch),
-    onSuccess: (next) => {
-      // Only this write is still pending: no newer optimistic value to clobber.
-      if (queryClient.isMutating({ mutationKey: SET_MUTATION_KEY }) <= 1) {
-        queryClient.setQueryData(qk.preferences, next);
-      }
-    },
-    onError: () => {
-      void queryClient.invalidateQueries({ queryKey: qk.preferences });
-    },
-  });
-  // Optimistic update runs synchronously here rather than in `onMutate`
-  // (which runs a tick later): a controlled text input fed by an async cache
-  // write loses its cursor position.
-  return useCallback(
-    (patch: Partial<Preferences>) => {
-      queryClient.setQueryData<Preferences>(qk.preferences, (old) =>
-        old ? { ...old, ...patch } : old,
-      );
-      mutate(patch);
-    },
-    [mutate],
-  );
+const isIn = (part: object) => Object.keys(part).length > 0;
+
+async function write(patch: PreferencesPatch): Promise<void> {
+  const { host: ofHost, device } = splitPreferences(patch);
+  if (isIn(ofHost)) await host.request("preferences.update", ofHost);
+  if (isIn(device)) {
+    await host.request("device_preferences.update", { changes: device });
+  }
+}
+
+const inOrder = createInOrder();
+
+/** For a value the host may refuse: rejects with why, and nothing changes until
+ * it's saved. It can be read here then, as the host keeps it. */
+export const savePreferences = (patch: PreferencesPatch): Promise<void> =>
+  inOrder(() => write(patch));
+
+/** There at once, for a controlled input keeps its cursor only then. What the
+ * host makes of it follows once the last write is saved. */
+export function setPreferences(patch: PreferencesPatch): void {
+  const change = { ...patch };
+  unsaved = [...unsaved, change];
+  show();
+  savePreferences(change)
+    .catch(console.error)
+    .finally(() => {
+      unsaved = unsaved.filter((other) => other !== change);
+      show();
+    });
 }
 
 /** For code outside React (xterm setup). Only valid after `bootPreferences`. */
 export function getPreferences(): Preferences {
-  const preferences = queryClient.getQueryData<Preferences>(qk.preferences);
+  const preferences = queryClient.getQueryData(PREFERENCES.queryKey);
   if (!preferences) {
     throw new Error("preferences were read before bootPreferences() ran");
   }
@@ -102,55 +122,56 @@ export function subscribePreferences(
   });
 }
 
-// The localStorage keys preferences used before they moved to Rust. Only
-// read here, once, to carry an existing user's values over. Preferences
-// added since then never lived in localStorage, so they have no key here.
-const LEGACY_KEYS = {
-  composeMode: "ai-leash:composeMode",
-  composerMaxRows: "ai-leash:composerMaxRows",
-  ideCommand: "ai-leash:ideCommand",
-  debugModeEnabled: "ai-leash:debugModeEnabled",
-  debugShowIds: "ai-leash:debugShowIds",
-  uiFontFamily: "ai-leash:uiFontFamily",
-  uiFontSize: "ai-leash:uiFontSize",
-  codeFontFamily: "ai-leash:codeFontFamily",
-  codeFontSize: "ai-leash:codeFontSize",
-} as const satisfies Partial<Record<keyof Preferences, string>>;
-
-function readLegacyPreferences(): Partial<Preferences> | null {
-  const patch: Record<string, string | number | boolean> = {};
-  for (const [field, key] of Object.entries(LEGACY_KEYS)) {
-    const raw = localStorage.getItem(key);
-    if (raw === null) continue;
-    if (field === "composeMode" || field.startsWith("debug")) {
-      patch[field] = raw === "1";
-    } else if (field.endsWith("Size") || field === "composerMaxRows") {
-      const n = Number(raw);
-      if (Number.isFinite(n)) patch[field] = n;
-    } else {
-      patch[field] = raw;
-    }
-  }
-  return Object.keys(patch).length > 0 ? (patch as Partial<Preferences>) : null;
-}
-
-/**
- * Loads preferences from Rust into the query cache. Awaited before the first
- * render (`main.tsx`) so fonts and toggles are right from the first paint.
- * On the first launch of a build that stores them in Rust, values still in
- * localStorage are copied over once and then removed.
- */
+/** Follows both for as long as the page is there. Awaited before the first
+ * render (`main.tsx`), so fonts and toggles are right from the first paint. */
 export async function bootPreferences(): Promise<void> {
-  const snapshot = await api.getPreferences();
-  let preferences = snapshot.preferences;
-  if (!snapshot.persisted) {
-    const legacy = readLegacyPreferences();
-    if (legacy) {
-      preferences = await api.setPreferences(legacy);
-      for (const key of Object.values(LEGACY_KEYS)) {
-        localStorage.removeItem(key);
-      }
-    }
-  }
-  queryClient.setQueryData(qk.preferences, preferences);
+  const ofHost = new Promise<void>((resolve, reject) => {
+    const set = (preferences: HostPreferences) => {
+      told.host = preferences;
+      show();
+    };
+    host.subscribe(
+      "preferences",
+      {},
+      {
+        onState: (preferences) => {
+          set(preferences);
+          resolve();
+        },
+        onEvents: (events) => {
+          for (const event of events) {
+            if (event.type === "changed") set(event.preferences);
+          }
+        },
+        onError: (error) => {
+          console.error(error);
+          reject(error);
+        },
+      },
+    );
+  });
+  const ofDevice = new Promise<void>((resolve, reject) => {
+    const set = (preferences: DevicePreferences) => {
+      told.device = preferences;
+      show();
+    };
+    host.subscribe(
+      "device_preferences",
+      {},
+      {
+        onState: (preferences) => {
+          set(preferences);
+          resolve();
+        },
+        onEvents: (events) => {
+          for (const event of events) set(event.preferences);
+        },
+        onError: (error) => {
+          console.error(error);
+          reject(error);
+        },
+      },
+    );
+  });
+  await Promise.all([ofHost, ofDevice]);
 }

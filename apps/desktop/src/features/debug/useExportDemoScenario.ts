@@ -1,19 +1,21 @@
 import {
   type DemoThreadMeta,
-  scenarioFromMessages,
+  scenarioFromThread,
   scrubScenario,
 } from "@ai-leash/core/demo";
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import { useToast } from "@ai-leash/ui/primitives";
 import { homeDir } from "@tauri-apps/api/path";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useCallback } from "react";
-import { useBackends } from "../../data/backends";
+import { useAgentConfigs } from "../../data/agentSettings";
 import { usePreference } from "../../data/preferences";
+import { projectRootOf } from "../../data/projects";
+import { threadStreams } from "../../data/threadStreams";
 import { api } from "../../lib/tauriApi";
 
 export type ExportDemoScenario = (
-  thread: ThreadSummary,
+  thread: Thread,
   options: { scrub: boolean },
 ) => void;
 
@@ -31,7 +33,7 @@ function fileName(title: string): string {
 }
 
 // Debug mode's "Export as demo scenario" (`docs/features/debug-mode.md`): a
-// thread's saved messages as a `DemoScenario` (`scenarioFromMessages` in
+// whole thread as a `DemoScenario` (`scenarioFromThread` in
 // `@ai-leash/core/demo`, which documents how the times are made up),
 // written where the user picks with a native Save dialog. `scrub` makes
 // the home folder `/home/you` and the username `you`, and cuts paths
@@ -40,7 +42,7 @@ function fileName(title: string): string {
 // there then.
 export function useExportDemoScenario(): ExportDemoScenario | null {
   const enabled = usePreference("debugModeEnabled");
-  const backends = useBackends();
+  const configs = useAgentConfigs();
   const showToast = useToast();
   const exportScenario = useCallback<ExportDemoScenario>(
     (thread, { scrub }) => {
@@ -51,22 +53,22 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
           filters: [{ name: "Demo scenario", extensions: ["json"] }],
         });
         if (!path) return;
-        const backend = backends.find((b) => b.id === thread.backend);
+        const { agent, model } = thread.pick ?? {};
+        const config = configs.find((c) => c.id === agent);
+        const projectRoot = projectRootOf(thread);
         const meta: DemoThreadMeta = {
           id: thread.id,
           title,
-          ...(thread.projectRoot
-            ? { project: lastPart(thread.projectRoot) }
-            : {}),
-          ...(backend ? { agent: backend.label } : {}),
-          ...(thread.model ? { model: thread.model } : {}),
+          ...(projectRoot ? { project: lastPart(projectRoot) } : {}),
+          ...(config ? { agent: config.name } : {}),
+          ...(model ? { model } : {}),
         };
-        const messages = await api.loadThreadHistory(thread.id);
-        let scenario = scenarioFromMessages(messages, meta);
+        const items = await threadStreams.loadWhole(thread.id);
+        let scenario = scenarioFromThread(items, meta);
         if (scrub) {
           scenario = scrubScenario(scenario, {
             home: await homeDir(),
-            projectRoot: thread.worktreePath ?? thread.projectRoot,
+            projectRoot: thread.worktreePath ?? projectRoot,
           });
         }
         await api.saveTextFileAs(
@@ -79,7 +81,7 @@ export function useExportDemoScenario(): ExportDemoScenario | null {
         showToast({ type: "error", body: `Couldn't export: ${String(e)}` }),
       );
     },
-    [backends, showToast],
+    [configs, showToast],
   );
   return enabled ? exportScenario : null;
 }

@@ -1,4 +1,4 @@
-// Agents: every configured backend as a settings row — the built-in agents
+// Agents: every one that's set up as a settings row — the built-in agents
 // (Claude Code, GitHub Copilot) in one card, other external ACP agents in
 // another, the model providers (Ollama, OpenAI-compatible) in a third. Each
 // row has an on/off Switch and a MoreMenu (Edit, and Delete for all but the
@@ -6,15 +6,20 @@
 // can't run here (its CLI or Node.js missing) is greyed out, its switch off
 // and disabled, with what to install in place of its description. Left of the switch, the agent
 // new threads start on carries a "Default" Token and every other usable one a
-// "Make default" button. Under the list sit the Default
-// backend and the per-thread-type defaults. A row of buttons adds one of each
+// "Make default" button. Under the list sit the default
+// agent and the per-thread-type defaults. A row of buttons adds one of each
 // kind; Add and Edit swap the panel for that kind's form, and adding an ACP
-// agent also offers the agent CLIs found on this computer. Which loop a
-// backend runs on is otherwise not shown — to the user each is "an agent",
+// agent also offers the agent CLIs found on this computer. A form's
+// "Connection" row checks what's in it (`ConnectionCheck`). Which loop an
+// agent runs on is otherwise not shown — to the user each is "an agent",
 // the same framing the thread bar's picker uses.
 
-import type { BackendConfig, NativeSettings } from "@ai-leash/core/types";
-import { type BuiltinAgentInfo, isUsable } from "@ai-leash/core/workspace";
+import type {
+  AgentCheck,
+  AgentConfig,
+  NativeSettings,
+} from "@ai-leash/core/types";
+import { isUsable } from "@ai-leash/core/workspace";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { IconType } from "@astryxdesign/core/Icon";
@@ -26,11 +31,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Token } from "@astryxdesign/core/Token";
 import {
   Box,
-  Cloud,
   KeyRound,
   Link,
   Package,
-  Server,
   SlidersHorizontal,
   SquareTerminal,
   Tag,
@@ -43,29 +46,12 @@ import {
   AgentSetup,
   type SetupCli,
 } from "./AgentSetup";
+import { AGENT_KINDS, AGENTS_NOTE, groupAgents } from "./agentList";
+import { ConnectionCheck } from "./ConnectionCheck";
 import { SettingsCard, SettingsRow } from "./SettingsCard";
 import { SplitColumns } from "./SplitColumns";
 
 type Kind = AddKind;
-
-const KIND_META: Record<Kind, { icon: IconType; label: string; hint: string }> =
-  {
-    acp: {
-      icon: SquareTerminal,
-      label: "ACP agent",
-      hint: "An external agent over the Agent Client Protocol",
-    },
-    ollama: {
-      icon: Server,
-      label: "Ollama",
-      hint: "A local or remote Ollama server",
-    },
-    openAiCompatible: {
-      icon: Cloud,
-      label: "OpenAI-compatible API",
-      hint: "Any chat-completions-compatible endpoint",
-    },
-  };
 
 const newOllamaForm = { label: "Local Ollama", host: "localhost:11434" };
 const emptyOpenAiForm = { label: "", baseUrl: "", apiKey: "", model: "" };
@@ -109,29 +95,29 @@ function parseNativeForm(
     return null;
   return {
     iterationLimit,
-    contextSize: form.contextSize ? Number(form.contextSize) : null,
-    maxOutputTokens: form.maxOutputTokens ? Number(form.maxOutputTokens) : null,
-    temperature: form.temperature ? Number(form.temperature) : null,
+    contextSize: form.contextSize ? Number(form.contextSize) : undefined,
+    maxOutputTokens: form.maxOutputTokens
+      ? Number(form.maxOutputTokens)
+      : undefined,
+    temperature: form.temperature ? Number(form.temperature) : undefined,
   };
 }
 
 // The list, or one kind's form (Add — `id: null` — or Edit).
 type View = { step: "list" } | { step: "form"; kind: Kind; id: string | null };
 
-function subtitle(
-  config: BackendConfig,
-  builtin: BuiltinAgentInfo | undefined,
-): string {
+function subtitle(agent: AgentConfig): string {
+  const { builtin } = agent;
   const where =
-    config.kind === "ollama"
-      ? config.host || "localhost:11434"
-      : config.kind === "acp"
-        ? builtin && config.launchCommand === builtin.adapter
+    agent.kind === "ollama"
+      ? agent.host || "localhost:11434"
+      : agent.kind === "acp"
+        ? builtin && agent.launchCommand === builtin.adapterCommand
           ? builtin.adapterName
-          : config.launchCommand
-        : config.baseUrl;
-  const what = config.unavailable ?? where;
-  return config.enabled ? what : `${what} · turned off`;
+          : agent.launchCommand
+        : agent.baseUrl;
+  const what = agent.unavailable ?? where;
+  return agent.isEnabled ? what : `${what} · turned off`;
 }
 
 /** One field of an Add / Edit form, as a settings row: a text input
@@ -162,17 +148,19 @@ function FieldRow({
 }
 
 export interface AgentsSettingsProps {
-  backends: BackendConfig[];
-  /** The backend new threads start on. */
+  agents: AgentConfig[];
+  /** The agent new threads start on. */
   defaultId: string;
   onMakeDefault: (id: string) => void;
-  /** Adds or replaces a backend; rejects with the message to show. */
-  onSave: (config: BackendConfig) => Promise<void>;
+  /** Adds or replaces an agent; rejects with the message to show. Without
+   * `apiKey` it keeps the one it has. */
+  onSave: (agent: AgentConfig, apiKey?: string) => Promise<void>;
+  /** Asks the server, or looks for the program, of an agent as its form has
+   * it. */
+  onCheck: (agent: AgentConfig, apiKey?: string) => Promise<AgentCheck>;
   onDelete: (id: string) => void;
-  /** The built-in agents, by registry id. */
-  builtins: readonly BuiltinAgentInfo[];
   /** Why the system keychain refused a key, once it has. */
-  keyStorageError: string | null;
+  keyStorageError?: string;
   /** The agent CLIs found on this computer. */
   clis: SetupCli[];
   onAddCli: (cli: SetupCli) => Promise<void>;
@@ -186,12 +174,12 @@ export interface AgentsSettingsProps {
 }
 
 export function AgentsSettings({
-  backends,
+  agents,
   defaultId,
   onMakeDefault,
   onSave,
+  onCheck,
   onDelete,
-  builtins: builtinAgents,
   keyStorageError,
   clis,
   onAddCli,
@@ -199,8 +187,6 @@ export function AgentsSettings({
   split = false,
   onDirtyChange,
 }: AgentsSettingsProps) {
-  const builtinAgent = (id: string) => builtinAgents.find((b) => b.id === id);
-
   const [view, setView] = useState<View>({ step: "list" });
   const [ollamaForm, setOllamaForm] = useState(newOllamaForm);
   const [openAiForm, setOpenAiForm] = useState(emptyOpenAiForm);
@@ -216,7 +202,7 @@ export function AgentsSettings({
       ? null
       : view.kind === "ollama"
         ? ollamaForm
-        : view.kind === "openAiCompatible"
+        : view.kind === "openai_compatible"
           ? openAiForm
           : acpForm;
   const dirty =
@@ -237,13 +223,13 @@ export function AgentsSettings({
     setSaveError(null);
     setNativeOptions(defaultNativeForm);
     if (kind === "ollama") setOllamaForm(newOllamaForm);
-    if (kind === "openAiCompatible") setOpenAiForm(emptyOpenAiForm);
+    if (kind === "openai_compatible") setOpenAiForm(emptyOpenAiForm);
     if (kind === "acp") setAcpForm(emptyAcpForm);
     setFormStart({
       form:
         kind === "ollama"
           ? newOllamaForm
-          : kind === "openAiCompatible"
+          : kind === "openai_compatible"
             ? emptyOpenAiForm
             : emptyAcpForm,
       options: kind === "acp" ? null : defaultNativeForm,
@@ -251,35 +237,85 @@ export function AgentsSettings({
     setView({ step: "form", kind, id: null });
   }
 
-  function startEdit(config: BackendConfig) {
+  function startEdit(config: AgentConfig) {
     setSaveError(null);
     const options = nativeForm(config.nativeSettings);
     setNativeOptions(options);
     if (config.kind === "ollama") {
-      const form = { label: config.label, host: config.host };
+      const form = { label: config.name, host: config.host };
       setOllamaForm(form);
       setFormStart({ form, options });
-    } else if (config.kind === "openAiCompatible") {
+    } else if (config.kind === "openai_compatible") {
       const form = {
-        label: config.label,
+        label: config.name,
         baseUrl: config.baseUrl,
-        // Never comes back from Rust — blank keeps the saved one.
+        // Never comes back from the host — blank keeps the saved one.
         apiKey: "",
-        model: config.model,
+        model: config.model ?? "",
       };
       setOpenAiForm(form);
       setFormStart({ form, options });
     } else {
-      const form = { label: config.label, launchCommand: config.launchCommand };
+      const form = { label: config.name, launchCommand: config.launchCommand };
       setAcpForm(form);
       setFormStart({ form, options: null });
     }
     setView({ step: "form", kind: config.kind, id: config.id });
   }
 
+  // What the open form has as an agent. Null while something it needs is
+  // empty.
+  function formAgent(
+    kind: Kind,
+    id: string | null,
+    settings: NativeSettings | null | undefined,
+  ): { config: AgentConfig; apiKey?: string } | null {
+    const existing = agents.find((a) => a.id === id);
+    const base = {
+      id: id ?? crypto.randomUUID(),
+      isEnabled: existing?.isEnabled ?? true,
+    };
+    if (kind === "ollama") {
+      if (!ollamaForm.label.trim() || !ollamaForm.host.trim()) return null;
+      return {
+        config: {
+          ...base,
+          kind: "ollama",
+          name: ollamaForm.label.trim(),
+          host: ollamaForm.host.trim(),
+          model: existing?.kind === "ollama" ? existing.model : undefined,
+          nativeSettings: settings ?? undefined,
+        },
+      };
+    }
+    if (kind === "openai_compatible") {
+      if (!openAiForm.label.trim() || !openAiForm.baseUrl.trim()) return null;
+      return {
+        config: {
+          ...base,
+          kind: "openai_compatible",
+          name: openAiForm.label.trim(),
+          baseUrl: openAiForm.baseUrl.trim(),
+          model: openAiForm.model.trim() || undefined,
+          nativeSettings: settings ?? undefined,
+        },
+        apiKey: openAiForm.apiKey.trim() || undefined,
+      };
+    }
+    if (!acpForm.label.trim() || !acpForm.launchCommand.trim()) return null;
+    return {
+      config: {
+        ...base,
+        kind: "acp",
+        name: acpForm.label.trim(),
+        launchCommand: acpForm.launchCommand.trim(),
+      },
+    };
+  }
+
   async function saveForm() {
     if (view.step !== "form" || saving) return;
-    const { kind } = view;
+    const { kind, id } = view;
     const settings =
       kind === "acp" ? undefined : parseNativeForm(nativeOptions);
     if (kind !== "acp" && !settings) {
@@ -288,46 +324,11 @@ export function AgentsSettings({
       );
       return;
     }
-    const existing = backends.find((b) => b.id === view.id);
-    const base = {
-      id: view.id ?? crypto.randomUUID(),
-      enabled: existing?.enabled ?? true,
-    };
-    let config: BackendConfig;
-    if (kind === "ollama") {
-      if (!ollamaForm.label.trim() || !ollamaForm.host.trim()) return;
-      config = {
-        ...base,
-        kind: "ollama",
-        label: ollamaForm.label.trim(),
-        host: ollamaForm.host.trim(),
-        model: existing?.kind === "ollama" ? existing.model : "",
-        nativeSettings: settings ?? undefined,
-      };
-    } else if (kind === "openAiCompatible") {
-      if (!openAiForm.label.trim() || !openAiForm.baseUrl.trim()) return;
-      config = {
-        ...base,
-        kind: "openAiCompatible",
-        label: openAiForm.label.trim(),
-        baseUrl: openAiForm.baseUrl.trim(),
-        apiKey: openAiForm.apiKey.trim(),
-        apiKeySaved: false,
-        model: openAiForm.model.trim(),
-        nativeSettings: settings ?? undefined,
-      };
-    } else {
-      if (!acpForm.label.trim() || !acpForm.launchCommand.trim()) return;
-      config = {
-        ...base,
-        kind: "acp",
-        label: acpForm.label.trim(),
-        launchCommand: acpForm.launchCommand.trim(),
-      };
-    }
+    const agent = formAgent(kind, id, settings);
+    if (!agent) return;
     setSaving(true);
     try {
-      await onSave(config);
+      await onSave(agent.config, agent.apiKey);
       setView({ step: "list" });
     } catch (error) {
       setSaveError(String(error));
@@ -335,15 +336,15 @@ export function AgentsSettings({
     setSaving(false);
   }
 
-  const agentRow = (c: BackendConfig) => {
+  const agentRow = (c: AgentConfig) => {
     const usable = isUsable(c);
     const isDefault = usable && c.id === defaultId;
     return (
       <SettingsRow
         key={c.id}
-        title={c.label}
-        icon={KIND_META[c.kind].icon}
-        description={subtitle(c, builtinAgent(c.id))}
+        title={c.name}
+        icon={AGENT_KINDS[c.kind].icon}
+        description={subtitle(c)}
         isDisabled={!!c.unavailable}
         control={
           <HStack gap={2} vAlign="center">
@@ -360,16 +361,16 @@ export function AgentsSettings({
               )
             )}
             <Switch
-              label={`Turn ${c.label} on`}
+              label={`Turn ${c.name} on`}
               isLabelHidden
               value={usable}
               isDisabled={!!c.unavailable}
-              disabledMessage={c.unavailable ?? undefined}
-              onChange={(enabled) => void onSave({ ...c, enabled })}
+              disabledMessage={c.unavailable}
+              onChange={(isEnabled) => void onSave({ ...c, isEnabled })}
             />
             <MoreMenu
               size="sm"
-              label={`${c.label} options`}
+              label={`${c.name} options`}
               items={[
                 { label: "Edit", onClick: () => startEdit(c) },
                 ...(c.builtin
@@ -390,13 +391,6 @@ export function AgentsSettings({
     );
   };
 
-  const builtins = backends.filter((b) => b.builtin);
-  const acp = backends.filter((b) => b.kind === "acp" && !b.builtin);
-  // Ollama connections first, then OpenAI-compatible APIs.
-  const providers = backends
-    .filter((b) => b.kind !== "acp")
-    .sort((a, b) => Number(a.kind !== "ollama") - Number(b.kind !== "ollama"));
-
   const addCard = (
     <AgentSetup
       clis={clis}
@@ -405,43 +399,31 @@ export function AgentsSettings({
     />
   );
   const added =
-    backends.length === 0 ? (
+    agents.length === 0 ? (
       <Text type="supporting" color="secondary">
         Nothing added yet.
       </Text>
     ) : (
       <VStack gap={5}>
-        {builtins.length > 0 && (
-          <SettingsCard title="Built-in agents">
-            {builtins.map(agentRow)}
+        {groupAgents(agents, (a) => !!a.builtin).map((group) => (
+          <SettingsCard key={group.title} title={group.title}>
+            {group.agents.map(agentRow)}
           </SettingsCard>
-        )}
-        {acp.length > 0 && (
-          <SettingsCard title="External agents (ACP)">
-            {acp.map(agentRow)}
-          </SettingsCard>
-        )}
-        {providers.length > 0 && (
-          <SettingsCard title="Native agents">
-            {providers.map(agentRow)}
-          </SettingsCard>
-        )}
+        ))}
       </VStack>
     );
   const note = (
     <Text type="supporting" color="secondary">
-      Each thread remembers its own agent once you pick one from the thread bar.
-      A turned-off agent stays saved but is hidden from the thread bar and no
-      longer checked in the background.
+      {AGENTS_NOTE}
     </Text>
   );
 
   if (view.step === "form") {
     const { kind, id } = view;
-    const editing = backends.find((b) => b.id === id);
-    const builtin = id ? builtinAgent(id) : undefined;
+    const editing = agents.find((a) => a.id === id);
+    const builtin = editing?.builtin;
     const usesAdapter =
-      !!builtin && acpForm.launchCommand.trim() === builtin.adapter;
+      !!builtin && acpForm.launchCommand.trim() === builtin.adapterCommand;
     const input = (
       label: string,
       value: string,
@@ -488,7 +470,7 @@ export function AgentsSettings({
           )}
         />,
       ];
-    } else if (kind === "openAiCompatible") {
+    } else if (kind === "openai_compatible") {
       rows = [
         <FieldRow
           key="label"
@@ -525,7 +507,7 @@ export function AgentsSettings({
             "API key",
             openAiForm.apiKey,
             (apiKey) => setOpenAiForm({ ...openAiForm, apiKey }),
-            editing?.kind === "openAiCompatible" && editing.apiKeySaved
+            editing?.kind === "openai_compatible" && editing.hasApiKey
               ? "Saved — leave blank to keep it"
               : "API key",
             { type: "password" },
@@ -564,7 +546,7 @@ export function AgentsSettings({
                 key="adapter"
                 title="Use AI Leash's adapter"
                 icon={Package}
-                description={`On: ${builtin.adapterName}, shipped with AI Leash. Off: ${builtin.optOutName} (${builtin.optOut}).`}
+                description={`On: ${builtin.adapterName}, shipped with AI Leash. Off: ${builtin.vendorName} (${builtin.vendorCommand}).`}
                 control={
                   <Switch
                     label="Use AI Leash's adapter"
@@ -573,7 +555,9 @@ export function AgentsSettings({
                     onChange={(on) =>
                       setAcpForm({
                         ...acpForm,
-                        launchCommand: on ? builtin.adapter : builtin.optOut,
+                        launchCommand: on
+                          ? builtin.adapterCommand
+                          : builtin.vendorCommand,
                       })
                     }
                   />
@@ -593,13 +577,34 @@ export function AgentsSettings({
                   "Launch command",
                   acpForm.launchCommand,
                   (launchCommand) => setAcpForm({ ...acpForm, launchCommand }),
-                  builtin?.optOut ?? "gemini --experimental-acp",
+                  builtin?.vendorCommand ?? "agy acp",
                 )}
               />,
             ]),
       ];
     }
     const newClis = clis.filter((c) => !c.isAdded);
+    // Native settings have no say in whether it answers.
+    const checkable = formAgent(kind, id, undefined);
+    const check = (
+      <ConnectionCheck
+        // What was found is of what was in the form then.
+        key={JSON.stringify([kind, currentForm])}
+        isDisabled={!checkable}
+        onCheck={async () => {
+          if (!checkable) throw new Error("Fill in the form first.");
+          return onCheck(checkable.config, checkable.apiKey);
+        }}
+        row={({ title, icon, description, control }) => (
+          <SettingsRow
+            title={title}
+            icon={icon}
+            description={description}
+            control={control}
+          />
+        )}
+      />
+    );
     const optionRows =
       kind === "acp" ? null : (
         <SettingsCard title="Agent and model settings">
@@ -660,8 +665,11 @@ export function AgentsSettings({
             withButtons={false}
           />
         )}
-        <SettingsCard title={`${id ? "Edit" : "Add"} ${KIND_META[kind].label}`}>
+        <SettingsCard
+          title={`${id ? "Edit" : "Add"} ${AGENT_KINDS[kind].label}`}
+        >
           {rows}
+          {check}
         </SettingsCard>
         {optionRows}
         {saveError && (
@@ -696,7 +704,7 @@ export function AgentsSettings({
   }
   return (
     <VStack gap={5}>
-      {backends.length > 0 && added}
+      {agents.length > 0 && added}
       <AddAgentButtons onAdd={startAdd} />
       {note}
       {threadDefaults}

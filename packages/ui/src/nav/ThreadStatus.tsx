@@ -18,7 +18,7 @@ import {
   textSizeVars,
 } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { QuestionMark, ShieldAlert } from "lucide-react";
+import { ATTENTION_LOOK } from "./attentionLook";
 import { useMinuteNow, useSecondNow } from "./clock";
 import { toneStyles } from "./tones";
 
@@ -99,9 +99,8 @@ export function ThreadStatus({
 }
 
 // A warning icon at the start of a thread's row saying what it needs from
-// the user: a shield for an approval, a question mark for a question. On a
-// nested row it sits in the row's indent (`isInIndent`), under the project's
-// folder icon, so the title doesn't move.
+// the user (`ATTENTION_LOOK`). On a nested row it sits in the row's indent
+// (`isInIndent`), under the project's folder icon, so the title doesn't move.
 export function ThreadAttention({
   kind,
   isInIndent = false,
@@ -116,10 +115,10 @@ export function ThreadAttention({
       xstyle={[styles.attention, isInIndent && styles.attentionInIndent]}
     >
       <Icon
-        icon={kind === "approval" ? ShieldAlert : QuestionMark}
+        icon={ATTENTION_LOOK[kind].icon}
         size="sm"
         color="warning"
-        label={kind === "approval" ? "Needs approval" : "Has a question"}
+        label={ATTENTION_LOOK[kind].label}
       />
     </HStack>
   );

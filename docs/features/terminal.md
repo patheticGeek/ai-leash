@@ -54,6 +54,42 @@ Switch between terminals by selecting their tabs. Close a terminal with the
 **x** on its tab when you are finished with that shell and its running
 processes.
 
+## Terminals on your other devices
+
+The shells are the computer's, whichever device opened them: the computer and
+the [phone app](./mobile.md#a-terminal-of-your-own) see the same ones and can
+open any, live. Which tabs you have open is each device's own.
+
+In the tab picker, **Terminals from other devices (N)** lists the shells a
+phone opened in the checkout you're in that have no tab on the computer, each
+with the phone's name. It shows three rows and scrolls, and isn't there when
+there are none. Choosing one opens it as a tab. The phone lists every shell of
+its checkout, the computer's tabs among them. Neither lists another
+checkout's.
+
+A shell's name and its "Terminal N" number are the same everywhere. Closing
+one (its tab's **x**, **Ctrl+W**, **Close terminal** on the phone or in the
+list) ends the shell on every device that shows it. Going back on the phone, or
+switching threads, only leaves the screen.
+
+A shell has one size: that of the device that typed in it or opened it last.
+The others show it at that size until you type in it there or open it again,
+so on the phone a shell sized by the computer is wider than the screen and pans
+sideways.
+
+A shell you opened from another device's list isn't yours to end by leaving:
+deleting the thread you opened it in, or leaving a new thread you never sent,
+only takes its tab away.
+
+## Links
+
+Web addresses in a terminal's output are links: **Ctrl+click** one (⌘+click on
+macOS) to open it in your browser. A plain click stays the terminal's, so you
+can still select the text. Links that programs print with a text of their own
+work the same way; point at one to see where it goes. This also works in
+Actions and in agents' background terminals (`enableTerminalLinks` in
+`lib/terminalLinks.ts`, on xterm's web-links addon).
+
 ## Terminal titles
 
 Each terminal tab is titled the way a real terminal window is, so several
@@ -81,28 +117,28 @@ to plain when the shell is idle at a prompt, matching an Action's output tab.
 
 ## Output across sessions
 
-A terminal runs until you close its tab or quit AI Leash. Switching to another
-thread leaves it running: whatever it's doing carries on, and when you
-come back the tab shows the same shell with everything it printed meanwhile.
+A shell runs until you close it or quit AI Leash. Switching to another thread
+leaves it running: whatever it's doing carries on, and when you come back the
+tab shows the same shell with everything it printed meanwhile.
 
 When AI Leash restarts, its terminal tabs come back with their earlier output
 shown above a new shell prompt, under a dimmed line such as
 **— restored from Nov 28, 14:03; previous session ended —**. The old shell
 and anything running in it are gone; only the output is kept. A restored tab
-keeps its last title until the new shell sets one, and a command it was
-opened with isn't typed again.
+keeps its name and its last title until the new shell sets one, and a command
+it was opened with isn't typed again. The phone lists these too, and opening
+one there starts it the same way.
 
 Each terminal keeps the last 5,000 lines of output by default; change it in
 **Settings > Terminal > Scrollback** (1,000 to 100,000 lines). The same
-number of lines is what a terminal saves and shows again after a restart, and
-a change applies to open terminals too. A terminal saves what it shows every
-few seconds while new output arrives, and once more when you close the AI
-Leash window. If the app is killed instead, the last few seconds may be
-missing next time.
+number of lines is what the computer saves and shows again after a restart, and
+a change applies to open terminals too. A terminal's output is saved every few
+seconds while it changes, and once more when AI Leash quits. If the app is
+killed instead, the last few seconds may be missing next time.
 
-Closing a terminal tab ends its shell and discards its output; it doesn't
-come back. Deleting a thread ends its terminals the same way, and so
-does leaving a new thread you never sent, since its tabs aren't kept.
+Closing a terminal ends its shell and discards its output; it doesn't come
+back. Deleting a thread ends the shells started in it the same way, and so does
+leaving a new thread you never sent, since its tabs aren't kept.
 
 ## Run a command from the thread
 
@@ -159,9 +195,8 @@ It goes away once nothing is running; there's no list of finished ones.
 
 Selecting a row opens the command's output in a terminal tab of its own in the
 side panel. Its first line is the command that was run, after a dimmed `$`,
-as a shell echoes it at its prompt (written by the tab, in
-`attachRunOutput`, not into the output, so `read_terminal` still returns the output
-alone). It follows the output live and keeps it after the command
+as a shell echoes it at its prompt (written by the tab, in `showRun`, not
+into the output, so `read_terminal` still returns the output alone). It follows the output live and keeps it after the command
 ends; while the command runs you can type into it, as in an Action's
 terminal. The tab's icon is blue while the command runs, green after a
 clean exit, red after a failure and grey once stopped.
@@ -190,7 +225,8 @@ What's kept, and when commands end:
   dropped.
 - Clearing or deleting the thread ends its background terminals and forgets
   them. An external agent's own terminals end when its connection does.
-  Quitting AI Leash ends them all. Nothing is kept across restarts.
+  Removing a worktree ends those that run in it, also without a word to the
+  agent. Quitting AI Leash ends them all. Nothing is kept across restarts.
 
 ## Everyday use with an agent
 
@@ -207,34 +243,72 @@ so you can keep your command-line work next to the relevant agent
 thread. A thread's terminals keep running while you work in
 another one.
 
+To show the agent what a terminal says, drag its tab onto the message box, or
+choose **Mention in thread** in the tab's menu (see [Mention a terminal or a
+Browser tab](./threads.md#mention-a-terminal-or-a-browser-tab)). That works for
+your shells, an Action's output and a background terminal. The agent gets what
+it shows and can read it again with `read_terminal`, but can't type into it or
+stop it.
+
 ## How it works
 
-- What a terminal saves is a snapshot of what its xterm shows, made by
-  `@xterm/addon-serialize` in `apps/desktop/src/lib/terminalSessions.ts`: its lines and
-  colours, up to the scrollback setting, without the alternate screen (a
-  full-screen program open at the time) or terminal modes. It isn't the
-  shell's raw output: prompt themes draw with cursor moves relative to the
-  screen size, and replayed at another size those land elsewhere and their
-  erases wipe the lines above. A terminal is marked changed once xterm has
-  parsed new output, and every terminal with changes saves every five
-  seconds (`SAVE_EVERY_MS`) through `terminal_save_output`, plus once when
-  the window closes (`onCloseRequested`, which is why the window capability
-  allows `core:window:allow-destroy`), into the `terminals` table
-  (`db/terminals.rs`). A terminal that came back but whose shell hasn't
-  started yet saves nothing, so it can't overwrite its saved output with an
-  empty one.
-- `crates/core/src/terminals.rs` only tracks live shells: it stamps when each
+- **One topic for whatever runs in a terminal.** A shell, an Action's run and an
+  agent's background terminal each have an id, and `terminal {terminalId}` is
+  what's in it: how it is (`info`: command, title, status, exit code, size, and
+  for a shell what runs in it) and what it said. `terminals.write` and
+  `terminals.resize` go by the same id. The host keeps the last 256 KB of each
+  (`run.rs`), so a client that comes later, or a window that's loaded anew,
+  goes on with the same terminal (for a shell, from its screen: see below).
+  Output comes as bytes in base64 with how many
+  came before them, so nothing is written twice, and a client that can't keep up
+  misses the oldest instead of holding everything up (`terminals.rs`'s `join`).
+- **In the window,** `followTerminal` (`@ai-leash/client/terminals`,
+  which the phone app uses too) follows one: it writes each byte
+  once, and types and sizes one request after the other, since two on their way
+  together can arrive in any order.
+- **A program that doesn't read what's typed** holds up its own terminal's
+  typing and no other's: each has a lock of its own for that (`pty.rs`).
+- **The host keeps each shell's screen** (`terminal_screen.rs`): an emulator,
+  [`alacritty_terminal`](https://crates.io/crates/alacritty_terminal), takes in
+  all the shell says, reflows it on a resize and keeps as many lines as
+  Settings > Terminal > Scrollback. A client that opens a shell gets that as
+  escape sequences (`TerminalState.screen`: history, screen, the alternate
+  screen of a full-screen program, modes and cursor), as much of it as fits in
+  a message, and then the output since. One that only lost the connection says
+  what it has (`have`) and gets just the bytes after it, while the host still
+  has them. The raw output isn't replayed, because prompt themes draw with
+  cursor moves relative to the screen size, and at another size those land
+  elsewhere and their erases wipe the lines above.
+- **What's saved for after a restart** is the same emulator's lines and colours,
+  without the alternate screen or terminal modes, every five seconds while the
+  shell says something (`SAVE_EVERY`), when it exits and when the app quits
+  (`finish_all`), into the `terminals` table (`db/terminals.rs`).
+- **The list of shells** is the topic `terminals {checkout}`: id, thread, the
+  phone it was opened on (`openedOn`), status, name, number, title and what
+  runs in it. `terminals.set_name` names one and `terminals.close` ends it.
+  The window also follows all of them (`store/hostTerminals.ts`): a tab whose
+  shell is gone from the list closes, and names and numbers are the host's.
+- **Size and answers.** `terminals.start` and `terminals.resize` carry the
+  client's own id (`viewer`), which is `info.sizedBy`. A client that doesn't
+  own the size shows the shell at it, and doesn't answer what a program asks
+  its terminal (cursor position, colours and so on), so that one client does
+  (`openShell` in `@ai-leash/client/terminals`, the window's and the phone's).
+- `crates/core/src/terminals.rs` has the shells: it stamps when each
   one ended, for the divider, and a one-second poller compares the
-  terminal's foreground process group with the shell's pid (running vs
+  terminal's foreground process group with the shell's pid (busy vs
   idle) and reads the program's command line and the shell's cwd through the
-  `sysinfo` crate (Linux and macOS), sending changes to the tab as
-  `pty://{id}/status`.
-- The xterm and shell of each tab live in `terminalSessions.ts`, keyed by tab
+  `sysinfo` crate (Linux and macOS), which are in the topic's `info`.
+- The xterm of each tab lives in `terminalSessions.ts`, keyed by tab
   id, not in `TerminalPanel.tsx`: the panel only attaches the terminal's
   element to its container, so its unmounting on a thread switch
-  leaves both running. `disposeTerminalSession` ends one; the store calls it
-  (through `endTerminalTabs`) when a tab is closed, its thread
-  deleted, or an unsent new thread is left. An Action tab's xterm is kept
+  leaves it following its shell. `endTerminal` ends both; the store calls it
+  (through `endTabs`) when a tab is closed, its thread
+  deleted, or an unsent new thread is left. For a tab that shows another
+  device's shell, the last two only drop the xterm (`dropTerminal`). The host ends a deleted thread's
+  shells by itself, too, whoever deleted it. When a worktree is removed, it
+  ends the shells that were started there and waits for them to be gone
+  (`checkouts::stop_all_in`); their tabs stay, with what they show, as the
+  thread goes on in the main checkout. An Action tab's xterm is kept
   the same way, in `actionTerminals.ts` keyed by checkout and Action, so
   switching back to a thread with one open doesn't build a new xterm (`open`
   plus the first `fit` take 400-600 ms in WebKitGTK). It follows its run's
@@ -258,36 +332,36 @@ another one.
   of a pane drag: a refit reflows and redraws xterm's whole buffer, which
   takes far longer than a frame, so the terminal keeps its old size until
   the drag pauses. A hidden tab being shown is refitted at once, a hidden one
-  (no size) isn't refitted, and `terminal_resize` is only sent when the size in
+  (no size) isn't refitted, and `terminals.resize` is only sent when the size in
   cells actually changed, in both `terminalSessions.ts` and
   `actionTerminals.ts`.
-- A terminal tab's output (`pty://{id}/data`) is batched in `pty.rs`
-  (`batch_output`): a chunk after a quiet spell goes out at once, so typing
-  echoes without delay, and anything arriving within 16 ms of the last
-  event waits and goes out with the rest of that interval's output, so a
-  flood of output is about one event a frame rather than one per read. The
-  exit event follows the last batch. An Action's output is batched by
-  `run.rs` instead (every 30 ms).
-- A row is keyed by the tab's own id (`terminal:<uuid>`), which the tab keeps
-  in the saved tab state, so after a restart the tab finds its output.
-  `terminal_spawn` takes that id; for a saved row it returns the saved snapshot,
-  when its shell ended and the last title. The new terminal writes the
-  snapshot and the divider before the shell's output, and ignores xterm's
-  replies and title changes while they're parsed.
-- Titles: `terminalSessions.ts` derives the automatic title and stores it on
-  the tab (`title`); a rename sets `userTitle`. `tabTitle()` in
-  `panelSlice.ts` picks between them and the tab's `label`. The shown title
-  is saved to the row, debounced by a second, for the restore.
-- Closing a tab calls `terminal_close`, which deletes its row. At startup the
-  app sends the terminal tab ids it has saved to `terminal_prune`, which
-  drops every other row (a never-sent thread's terminals, say).
+- Output goes out as the host API's other events do
+  (`crates/core/src/host/feed.rs`): a chunk after a quiet spell at once, so
+  typing echoes without delay, and anything that arrives within 8 ms of the last
+  message with the rest of that time's, so a flood of output isn't an event per
+  read.
+- A row is keyed by the terminal's id (`terminal:<uuid>` for one opened in the
+  window), which the tab keeps in the saved tab state, so after a restart the
+  tab finds its shell. `terminals.start` takes that id. When its shell still
+  runs, that only sizes it (`isResumed`). Otherwise it starts one, below what
+  was saved and the divider. One closed since the app started isn't started
+  again, so that a client which hasn't heard yet can't bring it back.
+- Titles: the client that shows a shell derives the automatic title
+  (`openShell`); the window stores it on the tab (`title`), and a rename sets
+  `userTitle` and the host's name. `tabTitle()` in `panelSlice.ts` picks
+  between them and the tab's `label`. The automatic title is saved to the row,
+  debounced by a second, for the lists and the restore.
+- Closing a tab calls `terminals.close`, which ends the shell and deletes its
+  row. At startup the host drops the rows of shells whose thread is gone, and
+  of those a new thread that was never sent had. `terminals.save_screen` and
+  `terminals.keep` do nothing now; they stay for clients that send them.
 - Platforms: on Linux and macOS a tab runs `$SHELL` (bash if unset) and
   commands run through `$SHELL -c`. On Windows both use PowerShell 7
   (`pwsh`) when it's on `PATH`, else Windows PowerShell, with `-Command`
   for a command line (`platform.rs`). The Windows pseudo-console has no
   foreground process group, so a tab there gets no running cue and isn't
   titled from its program.
-- Action terminals don't use any of this; they keep their last run's output as
+- An Action's terminal isn't saved; its last run's output is kept as
   described in [Actions](./actions.md). Agents can't read terminal tabs'
   titles or output.
 - Background terminals (`crates/core/src/bg_terminals.rs`) are ptys started by
@@ -295,11 +369,11 @@ another one.
   program with its arguments, with `PAGER=cat`/`GIT_PAGER=cat` since nobody
   is there to page). Their output goes into a `run::Run`, the same bounded,
   offset-addressed buffer an Action's run uses, whose id is the terminal's
-  id, so the output tab (`RunTerminal`) reads it the way an Action's tab
-  does (`attachRunOutput`, `run_snapshot`, `run://output`). The end line
-  says `[command exited]`. `bg-terminal://changed {ownerId}` tells the
-  frontend to refetch `list_bg_terminals(ownerId)`
-  (`apps/desktop/src/data/bgTerminals.ts`). A terminal is owned by the thread that started
+  id, so the output tab (`RunTerminal`) shows it the way an Action's tab
+  does (`showRun` in `@ai-leash/client/terminals`). The end line
+  says `[command exited]`. The topic `background_terminals` has those of a
+  thread, all of them each time (`apps/desktop/src/data/bgTerminals.ts`), and
+  `terminals.stop` is the user's stop. A terminal is owned by the thread that started
   it and listed under its owner (the owner thread for a sub-agent's).
   `backend::close` (clear or delete) kills a thread's processes and drops its
   terminals; the app's exit hook kills every process.
@@ -321,12 +395,18 @@ another one.
   `packages/ui/src/thread/TerminalExit.tsx`. `stop_terminal`, `backend::close` and app exit
   `silence()` a terminal first, so it ends without a notice. The frontend
   banner is `features/thread/containers/RunningBanner.tsx`, which groups the
-  commands by `BgTerminalSummary.threadId` (the thread or sub-agent that
+  commands by `BackgroundTerminal.threadId` (the thread or sub-agent that
   started each one).
 - The agent-facing tools are in `tools/terminal_tools.rs`, shared by the
   native agent and the MCP bridge. `read_terminal`'s text is
   `bg_terminals::plain_text`: escape sequences dropped, `\r\n` as `\n`, a
   line redrawn with `\r` kept as its last state.
+- `read_terminal` also reads a terminal you [mentioned to the
+  thread](./threads.md#mention-a-terminal-or-a-browser-tab), by the mention's
+  handle, and `list_terminals` lists those. A mentioned shell is read as its
+  screen and scrollback now (`since` is ignored; `Screen::text`), or what was
+  saved of it when it isn't running. `write_terminal` and `stop_terminal`
+  refuse a mentioned terminal that isn't the thread's own.
 - ACP terminals (`crates/core/src/acp/terminals.rs`), on ACP v1
   connections only (`acp/connection_v1.rs`): the client advertises
   `clientCapabilities.terminal`; `terminal/create` starts a background

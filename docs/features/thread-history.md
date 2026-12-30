@@ -59,10 +59,13 @@ independently.
 
 Its row is highlighted the moment you click, ahead of the switch itself
 (`switchingTo` in `threadSlice.ts`). The switch's three backend calls
-(open the project, restore the thread's checkout, read its transcript) run
-together, and the transcript read starts when the row is pressed, so it's
-usually done by the time the click lands (`PRESS_REUSE_MS` in
-`data/threadHistory.ts`).
+(open the project, point the window at the thread's checkout, follow the thread)
+run together, and following starts when the row is pressed, so the transcript is
+usually there by the time the click lands (`load` in
+`@ai-leash/client`'s `threadStreams.ts`).
+
+A long thread opens on its newest messages. The ones before them load a page at
+a time as you scroll up, and what you're reading stays where it is.
 
 The tabs you had open in a thread, in the side panel and for its
 sub-agents, are remembered with it. They come back when you reopen the
@@ -83,8 +86,7 @@ agent, which moves it with the `attach_to_project` tool. Its transcript,
 sub-agents and side threads move with it.
 
 How it's stored: a projectless thread is a `threads` row with an empty
-`project_root` and no `project_id`, which the frontend sees as
-`projectRoot: null`. `Db::open`'s backfill, which gives every other
+`project_root` and no `project_id`; its row has no `projectId`. `Db::open`'s backfill, which gives every other
 thread a project, skips these rows, and migration v12 drops the
 nameless project an empty root could get before. Attaching sets the row's
 (and the rows it owns') root and project in one update
@@ -98,13 +100,48 @@ AI Leash gives threads a title based on the beginning of your first
 message. Some agents can provide a more specific title. The title helps you
 recognize the thread in the nav panel; it does not change the transcript.
 
+A name you give a thread stays, whatever the agent would call it, until you
+clear the thread.
+
 When you are finished with a thread, mark it **Done** to move it into
 the **Done** group, pinned to the bottom of the nav panel just above
-Settings (on the icon rail too). You can reopen it or mark
+Settings (on the icon rail too). The group says how many there are and loads
+them a page at a time. You can reopen it or mark
 it as not done later. To remove a thread permanently, open its **⋯**
 menu (it appears when you point at the thread) or right-click it, and
 choose **Delete thread**. Deleting removes its transcript
 and its related sub-agent records as well.
+
+### How the lists are kept
+
+The threads are the host's, and every window shows what the host tells it. The
+topic `threads` of the [host API](../plans/unified-host-api.md) starts with every
+thread that isn't done, the side threads among them, and the first page of done
+ones; from then on it tells of each thread that `changed` (its whole row) or was
+`removed`, and how many are `done` (`crates/core/src/thread/list.rs`). A row has
+what a list or a header shows: title, project, worktree, task, what's picked for
+it, whether a turn runs and since when, and how many of its sub-agents and
+background terminals do. Whatever changes one of these says so once it's saved
+(`list::changed`), and the row that's told is read then.
+
+- **More done threads** come by the page (`threads.list` with the last page's
+  cursor), latest first. A done thread that isn't loaded is looked up when
+  something points at it (`threads.find`, which also finds a sub-agent).
+- **In the window** they're in one place, `data/threads.ts`, over the pure
+  `packages/core/src/workspace/threadList.ts`. Nothing polls, and nothing keeps
+  a copy of a row that could go stale. The one thing a window adds is what was
+  just picked and isn't saved yet (`pickChanges` in `selectionSlice.ts`), so
+  what another window or the agent itself picks shows here at once.
+- **What's done to a thread** is a method each (`thread/actions.rs`):
+  `threads.start`, `open_side`, `pick`, `rename`, `set_done` and `delete`. A
+  new thread is listed the moment you send. If the host can't start it, it's a
+  new thread again, with the message back in the box and the reason above it
+  (`startDraft` in `threadSlice.ts`).
+- **When someone else changes what's open here** (`store/hostChanges.ts`): a
+  deleted thread leaves a new one in its place, a removed project leaves the
+  window with none open, and a thread that moved to another project or
+  worktree takes the window along. Its open files are the new checkout's then,
+  but for those with unsaved edits (`leaveCheckout` in `threadSlice.ts`).
 
 ## Board and task threads
 
@@ -116,7 +153,7 @@ menu) deletes its board and its project thread with the rest of its
 threads; its files on disk aren't touched.
 
 A started task's thread is a normal thread, listed in its project's
-group with the task's number (or grouped or hidden there — see the filter
+group by its title (or grouped or hidden there — see the filter
 beside **Projects**). Moving the task to Done marks its thread done too. Marking
 the thread Done also finishes the task, with the same worktree removal and
 confirmation as finishing it on the board. Marking the thread not done later

@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
-import type { QuotaSnapshot, SpendRow } from "../types/index.ts";
+import type { AgentQuota, SpendRow } from "../types/index.ts";
 import {
   formatMeterFigure,
   formatResetShort,
   formatWindow,
+  formatWindowShort,
+  mainMeter,
   meterPercent,
   meterTone,
   navPanelAgentIds,
   primaryMeters,
   toggleNavPanelAgent,
-  withQuotaSnapshot,
+  withQuota,
 } from "./quota.ts";
 import {
   filterSpend,
@@ -54,21 +56,21 @@ describe("summarizeSpend", () => {
         row(day(20), {
           projectId: "p",
           projectName: "Leash",
-          backendId: "copilot",
+          agent: "copilot",
           model: "gpt",
           costs: [{ amount: 2, unit: PREMIUM_REQUESTS }],
         }),
         row(day(21), {
           projectId: "p",
           projectName: "Leash",
-          backendId: "claude",
+          agent: "claude",
           model: "opus",
           costs: [{ amount: 0.5, unit: "USD" }],
         }),
         row(day(21), {
           projectId: "p",
           projectName: "Leash",
-          backendId: "claude",
+          agent: "claude",
           model: "opus",
           costs: [{ amount: 0.25, unit: "USD" }],
         }),
@@ -90,75 +92,67 @@ describe("summarizeSpend", () => {
 });
 
 describe("quota", () => {
-  const snapshot: QuotaSnapshot = {
-    agentId: "a",
-    agentLabel: "Agent",
-    receivedAt: 0,
+  const quota: AgentQuota = {
+    agent: { id: "a", name: "Agent" },
+    asOf: 0,
     pools: [
       {
-        poolId: "plan",
+        id: "plan",
         meters: [
-          { meterId: "five", usedPercent: 40, primary: true },
-          { meterId: "x", usedPercent: 1, primary: false },
+          { id: "five", usedPercent: 40, isPrimary: true },
+          { id: "x", usedPercent: 1 },
         ],
       },
       {
-        poolId: "weekly",
-        meters: [{ meterId: "week", status: "warning", primary: true }],
+        id: "weekly",
+        meters: [{ id: "week", status: "warning", isPrimary: true }],
       },
     ],
   };
 
   it("takes the agent's primary meters, in its order", () => {
-    expect(primaryMeters(snapshot).map((m) => m.meterId)).toEqual([
-      "five",
-      "week",
-    ]);
+    expect(primaryMeters(quota).map((m) => m.id)).toEqual(["five", "week"]);
   });
 
   it("reads figures and tones only from what the agent sent", () => {
-    const [five, week] = primaryMeters(snapshot);
+    const [five, week] = primaryMeters(quota);
     expect(meterPercent(five)).toBe(40);
     expect(meterPercent(week)).toBeNull();
     expect(meterTone(week)).toBe("warning");
     // Copilot's used-up allowance while additional usage goes on: no status,
     // so a full accent bar, never an unstyled one.
     const allowance = {
-      meterId: "allowance",
+      id: "allowance",
       label: "Premium requests",
       usedPercent: 100,
       used: 1500,
       limit: 1500,
       unit: "requests",
-      resetsAt: "2027-01-01T00:00:00.000Z",
-      primary: true,
+      resetsAt: Date.parse("2027-01-01T00:00:00Z") / 1000,
+      isPrimary: true,
     };
     expect(meterPercent(allowance)).toBe(100);
     expect(meterTone(allowance)).toBe("accent");
-    expect(
-      meterPercent({ meterId: "m", used: 30, limit: 300, primary: false }),
-    ).toBe(10);
+    expect(meterPercent({ id: "m", used: 30, limit: 300 })).toBe(10);
     expect(
       formatMeterFigure({
-        meterId: "m",
+        id: "m",
         used: 502.7,
         limit: 1000,
         unit: "requests",
-        primary: false,
       }),
     ).toBe("502.7 / 1,000");
     expect(formatMeterFigure(five)).toBe("40%");
     expect(
       formatMeterFigure({
-        meterId: "m",
+        id: "m",
         used: 12,
         unit: "requests",
-        primary: false,
       }),
     ).toBe("12 requests");
     const now = Date.parse("2026-12-21T00:00:00Z");
-    const at = (resetsAt: string) =>
-      formatResetShort({ meterId: "m", resetsAt, primary: false }, now);
+    const at = (time: string) =>
+      formatResetShort({ id: "m", resetsAt: Date.parse(time) / 1000 }, now);
     expect(at("2026-12-21T00:40:00Z")).toBe("resets in 40m");
     expect(at("2026-12-21T03:10:00Z")).toBe("resets in 3h");
     expect(at("2026-12-23T00:00:00Z")).toBe("resets in 2d");
@@ -166,43 +160,72 @@ describe("quota", () => {
     expect(formatWindow("PT5H")).toBe("5 hours");
     expect(formatWindow("P7D")).toBe("7 days");
     expect(formatWindow("nonsense")).toBeNull();
+    expect(["PT5H", "P7D", "P1M", "nonsense"].map(formatWindowShort)).toEqual([
+      "5h",
+      "7d",
+      "1mo",
+      null,
+    ]);
+  });
+
+  it("picks one meter where there's room for one", () => {
+    const meter = (id: string, more = {}) => ({
+      id,
+      usedPercent: 10,
+      isPrimary: true,
+      ...more,
+    });
+    const main = (...meters: ReturnType<typeof meter>[]) =>
+      mainMeter({ ...quota, pools: [{ id: "p", meters }] })?.id;
+    expect(main(meter("five"), meter("week"))).toBe("five");
+    const warns = meter("week", { status: "warning" });
+    expect(main(meter("five"), warns)).toBe("week");
+    expect(main(warns, meter("five", { status: "exceeded" }))).toBe("five");
+    // One that isn't a main one doesn't count, unless none is.
+    const other = meter("x", { status: "exceeded", isPrimary: false });
+    expect(main(other, meter("five"))).toBe("five");
+    expect(main(other)).toBe("x");
+    // Nothing to say.
+    expect(main(meter("five", { usedPercent: undefined }))).toBeUndefined();
   });
 });
 
 describe("the nav panel's agents", () => {
-  const snapshot = (agentId: string): QuotaSnapshot => ({
-    agentId,
-    agentLabel: agentId,
+  const quotaOf = (id: string): AgentQuota => ({
+    agent: { id, name: id },
     pools: [],
-    receivedAt: 0,
+    asOf: 0,
   });
-  const snapshots = ["claude", "copilot", "gemini"].map(snapshot);
+  const quotas = ["claude", "copilot", "gemini"].map(quotaOf);
 
-  it("are the first two with a snapshot until chosen", () => {
-    expect(navPanelAgentIds(snapshots, null)).toEqual(["claude", "copilot"]);
-    expect(navPanelAgentIds([snapshot("gemini")], null)).toEqual(["gemini"]);
+  it("are the first two with a quota until chosen", () => {
+    expect(navPanelAgentIds(quotas, null)).toEqual(["claude", "copilot"]);
+    expect(navPanelAgentIds([quotaOf("gemini")], null)).toEqual(["gemini"]);
   });
 
-  it("are the chosen ones, in the order checked, ignoring agents without a snapshot", () => {
-    expect(navPanelAgentIds(snapshots, ["gemini", "gone", "claude"])).toEqual([
+  it("are the chosen ones, in the order checked, ignoring agents without a quota", () => {
+    expect(navPanelAgentIds(quotas, ["gemini", "gone", "claude"])).toEqual([
       "gemini",
       "claude",
     ]);
-    expect(navPanelAgentIds(snapshots, [])).toEqual([]);
+    expect(navPanelAgentIds(quotas, [])).toEqual([]);
   });
 
   it("keep their places when one reports again", () => {
-    const next = { ...snapshot("claude"), receivedAt: 5 };
-    const updated = withQuotaSnapshot(snapshots, next);
-    expect(updated.map((s) => s.agentId)).toEqual([
+    const next = { ...quotaOf("claude"), asOf: 5 };
+    const updated = withQuota(quotas, next);
+    expect(updated.map((s) => s.agent.id)).toEqual([
       "claude",
       "copilot",
       "gemini",
     ]);
     expect(updated[0]).toBe(next);
-    expect(
-      withQuotaSnapshot(snapshots, snapshot("codex")).map((s) => s.agentId),
-    ).toEqual(["claude", "codex", "copilot", "gemini"]);
+    expect(withQuota(quotas, quotaOf("codex")).map((s) => s.agent.id)).toEqual([
+      "claude",
+      "codex",
+      "copilot",
+      "gemini",
+    ]);
   });
 
   it("are never more than two", () => {
@@ -224,13 +247,13 @@ describe("the nav panel's agents", () => {
 describe("spend filters", () => {
   const row = (
     projectId: string | undefined,
-    backendId: string | undefined,
+    agent: string | undefined,
     amount: number,
   ): SpendRow => ({
     at: 100,
     projectId,
     projectName: projectId ? `Project ${projectId}` : undefined,
-    backendId,
+    agent,
     costs: [{ amount, unit: "USD" }],
   });
   const rows = [

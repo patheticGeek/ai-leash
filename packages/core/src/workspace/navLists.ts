@@ -2,20 +2,25 @@
 // and grouped how (docs/features/project-board.md, "In the nav panel"). The
 // phone's list of threads is made by the same rules.
 
-import type { Preferences, ThreadSummary } from "../types/index.ts";
+import type { Preferences, Thread } from "../types/index.ts";
 
 export type NavLayout = Preferences["sidebarLayout"];
 export type NavTaskThreads = Preferences["sidebarTaskThreads"];
 
-// What the rules look at. `projectRoot` stands for the project: whatever
-// `NavListProject.path` is.
+// What the rules look at.
 export type NavListThread = Pick<
-  ThreadSummary,
-  "projectRoot" | "role" | "taskId" | "done" | "updatedAt"
+  Thread,
+  "projectId" | "isBoard" | "taskId" | "linkedTasks" | "isDone" | "updatedAt"
 >;
 
+/** It works on one of the board's tasks. An older computer only tells of the one
+ * it was started for. */
+export const isTaskThread = (
+  thread: Pick<Thread, "taskId" | "linkedTasks">,
+): boolean => thread.taskId !== undefined || !!thread.linkedTasks?.length;
+
 export interface NavListProject {
-  path: string;
+  id: string;
   name: string;
 }
 
@@ -39,15 +44,15 @@ export function navLists<T extends NavListThread>(
   // In their usual order.
   knownProjects: readonly NavListProject[],
   taskThreads: NavTaskThreads,
-  // Names a project a thread is in that isn't known.
-  nameOf: (path: string, thread: T) => string,
+  // Names a project a thread is in that isn't known. Left out: it isn't
+  // listed.
+  nameOf?: (projectId: string, thread: T) => string,
 ): NavLists<T> {
-  const isTaskThread = (t: T) => t.taskId !== null;
   const byRecency = (a: T, b: T) => b.updatedAt - a.updatedAt;
   const threads = allThreads.filter(
-    (t) => t.role !== "project" && !(taskThreads === "hide" && isTaskThread(t)),
+    (t) => !t.isBoard && !(taskThreads === "hide" && isTaskThread(t)),
   );
-  const openThreads = threads.filter((t) => !t.done).sort(byRecency);
+  const openThreads = threads.filter((t) => !t.isDone).sort(byRecency);
   // "Grouped at the top" puts task threads first in each project, or first
   // in the one list when it's flat.
   const taskThreadsFirst = (list: T[]) =>
@@ -55,45 +60,42 @@ export function navLists<T extends NavListThread>(
       ? [...list.filter(isTaskThread), ...list.filter((t) => !isTaskThread(t))]
       : list;
 
-  // Known projects in their usual order, then any project a thread still
-  // points at that was forgotten from the list.
+  // Known projects in their usual order, then the others a thread is in.
   const projects = [...knownProjects];
-  const known = new Set(projects.map((p) => p.path));
+  const known = new Set(projects.map((p) => p.id));
   const boardThreads = new Map<string, T>();
   const latestByProject = new Map<string, number>();
   for (const t of allThreads) {
-    const path = t.projectRoot;
-    if (path === null) continue;
-    if (!known.has(path)) {
-      known.add(path);
-      projects.push({ path, name: nameOf(path, t) });
+    const id = t.projectId;
+    if (id === undefined) continue;
+    if (nameOf && !known.has(id)) {
+      known.add(id);
+      projects.push({ id, name: nameOf(id, t) });
     }
-    if (t.role === "project" && !boardThreads.has(path)) {
-      boardThreads.set(path, t);
-    }
+    if (t.isBoard && !boardThreads.has(id)) boardThreads.set(id, t);
     latestByProject.set(
-      path,
-      Math.max(latestByProject.get(path) ?? 0, t.updatedAt),
+      id,
+      Math.max(latestByProject.get(id) ?? 0, t.updatedAt),
     );
   }
 
   const openByProject = new Map<string, T[]>();
   for (const t of openThreads) {
-    if (t.projectRoot === null) continue;
-    const list = openByProject.get(t.projectRoot);
+    if (t.projectId === undefined) continue;
+    const list = openByProject.get(t.projectId);
     if (list) list.push(t);
-    else openByProject.set(t.projectRoot, [t]);
+    else openByProject.set(t.projectId, [t]);
   }
-  for (const [path, list] of openByProject) {
-    openByProject.set(path, taskThreadsFirst(list));
+  for (const [id, list] of openByProject) {
+    openByProject.set(id, taskThreadsFirst(list));
   }
 
   return {
     projects,
     flatThreads: taskThreadsFirst(openThreads),
     openByProject,
-    looseThreads: openThreads.filter((t) => t.projectRoot === null),
-    doneThreads: threads.filter((t) => t.done).sort(byRecency),
+    looseThreads: openThreads.filter((t) => t.projectId === undefined),
+    doneThreads: threads.filter((t) => t.isDone).sort(byRecency),
     boardThreads,
     latestByProject,
   };
@@ -102,7 +104,7 @@ export function navLists<T extends NavListThread>(
 // Which projects are listed directly and which sit behind "More projects".
 //
 // The visible set is the `MAX_VISIBLE_PROJECTS` most recently opened
-// projects (`projects.last_opened_at`, bumped by `set_project_root` every
+// projects (`lastOpenedAt`, bumped by `projects.open` every
 // time a project is opened — a thread, its board or a new thread in it), with
 // the open project always among them. Opening one from "More projects"
 // therefore promotes it and drops the least recent one.
@@ -119,30 +121,30 @@ export interface NavPanelProjectSplit<P> {
   more: P[];
 }
 
-export function splitNavPanelProjects<P extends { path: string }>(
+export function splitNavPanelProjects<P extends { id: string }>(
   projects: P[],
   // A project's last use (ms or s — only compared); 0 when never recorded.
-  recency: (path: string) => number,
-  activeRoot: string | null,
+  recency: (id: string) => number,
+  activeId: string | null,
   max: number = MAX_VISIBLE_PROJECTS,
 ): NavPanelProjectSplit<P> {
-  // One entry per folder, whatever the callers merged together.
+  // One entry per project, whatever the callers merged together.
   const seen = new Set<string>();
   const unique = projects.filter((p) => {
-    if (seen.has(p.path)) return false;
-    seen.add(p.path);
+    if (seen.has(p.id)) return false;
+    seen.add(p.id);
     return true;
   });
   // `sort` is stable, so equal recency keeps the usual order.
   const ranked = [...unique].sort((a, b) => {
-    if (a.path === activeRoot) return -1;
-    if (b.path === activeRoot) return 1;
-    return recency(b.path) - recency(a.path);
+    if (a.id === activeId) return -1;
+    if (b.id === activeId) return 1;
+    return recency(b.id) - recency(a.id);
   });
-  const shown = new Set(ranked.slice(0, Math.max(0, max)).map((p) => p.path));
+  const shown = new Set(ranked.slice(0, Math.max(0, max)).map((p) => p.id));
   return {
-    visible: unique.filter((p) => shown.has(p.path)),
-    more: ranked.filter((p) => !shown.has(p.path)),
+    visible: unique.filter((p) => shown.has(p.id)),
+    more: ranked.filter((p) => !shown.has(p.id)),
   };
 }
 
@@ -150,12 +152,12 @@ export function splitNavPanelProjects<P extends { path: string }>(
 // both show them.
 export function navProjectSplit(
   { projects, latestByProject }: NavLists<unknown>,
-  // When each was last opened, by path.
+  // When each was last opened, by id.
   lastOpened: ReadonlyMap<string, number>,
-  activeRoot: string | null,
+  activeId: string | null,
 ): NavPanelProjectSplit<NavListProject> {
-  // For one the database has no row for, its latest thread.
-  const recency = (path: string) =>
-    lastOpened.get(path) ?? latestByProject.get(path) ?? 0;
-  return splitNavPanelProjects(projects, recency, activeRoot);
+  // For one that isn't known, its latest thread.
+  const recency = (id: string) =>
+    lastOpened.get(id) ?? latestByProject.get(id) ?? 0;
+  return splitNavPanelProjects(projects, recency, activeId);
 }

@@ -47,8 +47,38 @@ pub(super) fn has_images(messages: &[ChatMessage]) -> bool {
 }
 
 /// `messages` as the request's `messages` array.
+///
+/// A tool's images go in a message of the user's: OpenAI's API takes only text
+/// from a tool. It comes after the turn's last result, as nothing may stand
+/// between those and their calls.
 pub(super) fn messages(messages: &[ChatMessage], mode: ImageMode) -> Vec<Value> {
-    messages.iter().map(|m| message(m, mode)).collect()
+    let mut all = Vec::new();
+    let mut pictures = Vec::new();
+    let mut messages = messages.iter().peekable();
+    while let Some(m) = messages.next() {
+        let is_tools = m.role == "tool" && mode != ImageMode::Text && !m.attachments.is_empty();
+        if is_tools {
+            pictures.extend(m.attachments.iter().cloned());
+            let text = ChatMessage {
+                attachments: Vec::new(),
+                ..m.clone()
+            };
+            all.push(message(&text, mode));
+        } else {
+            all.push(message(m, mode));
+        }
+        let is_last = messages.peek().is_none_or(|next| next.role != "tool");
+        if is_last && !pictures.is_empty() {
+            let shown = ChatMessage {
+                role: "user".into(),
+                content: "The pictures the tool calls above gave.".into(),
+                tool_calls: None,
+                attachments: std::mem::take(&mut pictures),
+            };
+            all.push(message(&shown, mode));
+        }
+    }
+    all
 }
 
 fn message(m: &ChatMessage, mode: ImageMode) -> Value {
@@ -262,6 +292,26 @@ mod tests {
         let content = text["content"].as_str().unwrap();
         assert!(content.contains("doesn't accept images"));
         assert!(text.get("images").is_none());
+    }
+
+    #[test]
+    fn a_tools_images_come_after_the_last_result() {
+        let (_dir, image) = staged("dot.png", &png());
+        let tool = |attachments| ChatMessage {
+            role: "tool".into(),
+            ..user("done", attachments)
+        };
+        let history = [tool(vec![image]), tool(vec![]), user("next", vec![])];
+        let sent = messages(&history, ImageMode::OpenAi);
+        let roles: Vec<_> = sent.iter().map(|m| m["role"].as_str().unwrap()).collect();
+        assert_eq!(roles, ["tool", "tool", "user", "user"]);
+        assert_eq!(sent[0]["content"], "done");
+        assert_eq!(sent[2]["content"][1]["type"], "image_url");
+        // A model that can't see it is told so by the result itself.
+        let sent = messages(&history, ImageMode::Text);
+        assert_eq!(sent.len(), 3);
+        let told = sent[0]["content"].as_str().unwrap();
+        assert!(told.contains("doesn't accept images"));
     }
 
     #[test]

@@ -6,6 +6,19 @@ import {
   todoEntries,
 } from "../src/tools.js";
 
+describe("a shell call's title", () => {
+  const title = (args: unknown) =>
+    describeTool({ toolCallId: "t", toolName: "bash", arguments: args }, "/w")
+      .title;
+
+  it("is the model's description, never the command", () => {
+    expect(title({ command: "git status -sb", description: "Check git" })).toBe(
+      "Check git",
+    );
+    expect(title({ command: "git status -sb" })).toBe("Shell");
+  });
+});
+
 describe("describeTool", () => {
   it("names the file a `create` call writes", () => {
     expect(

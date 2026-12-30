@@ -53,11 +53,14 @@ The agent also has:
 
 - `read_terminal`: the command's status (running, stopped, stopped by you, or
   exited with its code) and its output as plain text, colours and cursor moves removed.
-  It can ask for only the output since its last read.
+  It can ask for only the output since its last read. It also reads a terminal
+  [you mentioned](./threads.md#mention-a-terminal-or-a-browser-tab), one of
+  your shells included.
 - `write_terminal`: type into the command, such as an answer to a prompt.
   This asks for approval like a command does.
 - `stop_terminal`: stop it. Its output stays readable.
-- `list_terminals`: the thread's background terminals and their status.
+- `list_terminals`: the thread's background terminals and their status, and
+  the terminals you mentioned.
 
 Starting a command, in the foreground or the background, asks for approval
 at Ask first and Auto-review; reading, listing and stopping don't. An external agent's calls
@@ -74,12 +77,21 @@ predefined command every time.
 
 For longer-running work, see [terminal.md](./terminal.md).
 
+### Use web pages
+
+The agent can open a web page in a [Browser tab](./browser.md), read it, click and type
+in it, take screenshots, and see its console and requests. That's how it
+checks its work on a site you're building. You can watch the page in a tab beside
+the thread, and take it over, to sign in for example. Which sites it may open is up to you:
+see [Agents in the browser](./browser.md#agents-in-the-browser).
+
 ### Work with additional agent help
 
 When available, the agent can delegate separate pieces of work to background
 sub-agents. It can then show you which sub-agents are running and read their
 results, and send a finished one a follow-up (`message_sub_agent`) to
-refine its work with the context it already has. Any actions those
+refine its work with the context it already has. Each can work in a [worktree of
+its own](./threads.md#where-a-sub-agent-works). Any actions those
 sub-agents want to take are still subject to the permission rules.
 
 For more about this, see [threads.md](./threads.md#sub-agents).
@@ -89,7 +101,9 @@ For more about this, see [threads.md](./threads.md#sub-agents).
 The agent can read and change the project's
 [board](./project-board.md): list tasks and epics, read a task, add tasks
 (several at once, creating any epic they name), change a task's fields or
-status, and (from the project thread) start a task. Ask it to "plan this as
+status, and (from the project thread) start a task. A task can carry the ID and
+links it has in another tracker, and `link_tasks` says which tasks a thread
+works on (see [A thread's tasks](./project-board.md#a-threads-tasks)). Ask it to "plan this as
 tasks" or "add a task for …" and the tasks show up on the board; it can also give each task the
 agent, model, effort and permission it should start with. In a task's own thread it can update
 that task without naming it, and is asked to move it to Review when its
@@ -110,7 +124,7 @@ files.
 ### Message other threads
 
 Every thread but a sub-agent can message another with `send_message`: the
-project thread (`"project"`), a task's thread (`"Task 12"`), from a side thread
+project thread (`"project"`), a task's thread (`"Task 12"`, or its own ID), from a side thread
 its main thread (`"main"`, or `"parent"`), or any thread in the same project
 by the handle or title `list_threads` shows. The other thread is woken to act
 on it. Nothing is forwarded between threads on their own, so an answer comes
@@ -147,7 +161,8 @@ task's number, title and status, and who started it (the project thread,
 which then expects a report, or you), plus whether it works in its own worktree or the
 main checkout (for a thread without a project: **Project: none**, working
 in your home folder). It leaves out what the agent can find out itself: the
-branch name and worktree path (its working folder and `git branch`), and
+branch name and worktree path (its working folder and `git branch`; the path is
+given once the thread has switched to a worktree that isn't its own), and
 which agent and model it is. What the agent is told about its thread at the start (see [What
 the agent is told about its
 thread](./context-and-memory.md#what-the-agent-is-told-about-its-thread)) can
@@ -158,6 +173,80 @@ external agent's MCP bridge relays it to the app over the same loopback
 connection as the board tools (`mcp_bridge::server`), since the context it
 was started with (`AI_LEASH_THREAD_CONTEXT`) is a snapshot from connect
 time. It needs no approval.
+
+### Say that something is left to clean up
+
+With `set_needs_cleanup` an agent says whether its thread left something that
+must be reverted or removed: extra worktrees, temporary files, database changes,
+services (see [Cleaning up after a
+thread](./threads.md#cleaning-up-after-a-thread)). It passes `needs_cleanup`:
+true as soon as it makes something like that, false once nothing is left that has to go.
+Every thread has it but the project thread, which is never marked as done. A
+sub-agent and a side thread set it for the thread they belong to. They can't
+clear it, as they don't know what others left. `thread_info` says whether it's
+set. It needs no approval.
+
+### Switch to another worktree
+
+With `switch_worktree` an agent moves its thread to another checkout of the
+project while it works, so one thread can go from one branch to the next
+without disturbing what's in progress elsewhere. It takes one of:
+
+- `worktree`: a worktree there is, by its path, the name of its folder or its
+  branch, or `main checkout` for the project's own folder;
+- `branch`: a new worktree on that branch, beside the ones AI Leash makes. A
+  branch that exists is checked out there; any other is made, from `base` or,
+  without that, from what the main checkout is on. If a worktree is on the
+  branch already, the thread goes to that one.
+
+Without either it lists the worktrees, and who works in each. Only worktrees of
+the thread's own project will do. A plain thread and a task's thread have the
+tool. A side thread moves along with its main thread, a sub-agent stays where it
+was started, and the project thread stays in the main checkout.
+
+The window follows: the branch bar, the diff and the files show the new
+checkout. An open file becomes the same file there, or closes if there's none;
+one with unsaved edits stays open, and is saved where it came from. What isn't
+committed stays in the checkout the thread leaves, and terminals that run go on
+where they started.
+
+- **The native agent** works in the new checkout at once: its next call and the
+  instructions it reads (`AGENTS.md`, skills) are from there. It asks you first,
+  unless the thread has **Full access**.
+- **An external agent** has one working folder per session, so it stays in the
+  old one until its turn ends, while AI Leash's tools (`shell`, Actions,
+  `open_file`) already work in the new one. Then AI Leash drops the connection,
+  and the next message resumes the same conversation in the new folder, as when
+  a thread is [tied to a project](#tie-a-thread-to-a-project). The result tells
+  the agent this, and to use absolute paths until then.
+
+You can [move a thread yourself](./ui-shell.md#move-a-thread-to-another-worktree)
+too, between turns.
+
+**Which worktrees are removed.** [Marking a thread as
+done](./threads.md#marking-a-thread-as-done) or finishing its task removes its
+worktree, but only one that's its own: one that was made as it was started, or
+one the tool, or you in the worktree picker, made for it. One that it only switched to stays, and so does one where another thread
+that isn't done, or a running sub-agent, works: that one goes with the other
+thread instead. When a thread leaves a worktree that nothing removes that way,
+it's marked as having
+[something to clean up](./threads.md#cleaning-up-after-a-thread). A thread that
+goes back to a worktree it left only borrows it, so its agent still has to
+remove that one.
+
+How it's built: `tools/switch_worktree.rs` finds or makes the checkout, and
+`thread/worktree.rs` moves the thread there (`move_to`) and keeps track of whose
+each worktree is (`threads.borrows_worktree`). The native loop reads its root
+before every request. For an external agent the bridge relays the call to the
+app, which queues the reconnect as `attach_to_project` does.
+
+When you move the thread, that's `threads.switch_worktree`
+(`thread/switch_worktree.rs`), over the same `move_to`. It holds the thread and
+its side threads idle while it moves them (`queue::Claim`), and refuses if one is at work. A
+worktree it made is removed again if the move fails. The agent is told where it is now at
+its next turn: in front of the message for an external agent, whose session is
+reconnected in the new folder, and as a note in the native agent's history. The
+note isn't kept over a restart of the app.
 
 ### Tie a thread to a project
 
@@ -196,10 +285,9 @@ through `tools::execute_tool`; an external agent's bridge relays it to the
 app (`mcp_bridge::server`), which answers it without needing a live ACP
 session. It updates the rows (`db::attach_thread_to_project`) and
 `AppState::thread_roots`, queues the reconnect
-(`thread::reconnect_after_turn`, run when `thread::set_generating` marks the
-turn done), and emits `thread://attached` (and
-`thread://changed`), which `threadSlice.handleThreadAttached`
-handles. It needs no approval: it changes no files, and the guidance has
+(`thread::reconnect_after_turn`, run when `thread::turn_ended` marks the
+turn done), and has the thread's row told anew. A window that has the thread open
+goes along to its project (`store/hostChanges.ts`). It needs no approval: it changes no files, and the guidance has
 the agent ask you first.
 
 ### Read the main thread, from a side thread
@@ -235,9 +323,13 @@ panel with `open_file` (a path, and optionally a line). It's told to do this
 after writing or reworking a document you should review, such as a spec or a
 plan, so you can read it right there: Markdown opens in its rendered
 Preview (see [Preview Markdown](./editor.md#preview-markdown)), an image or
-PDF in its viewer (see [Images and PDFs](./editor.md#images-and-pdfs)); with
-a line, the file opens in Source with that line selected. A sub-agent's call opens
-the file in the panel of the thread that spawned it, and a call from a thread
+PDF in its viewer (see [Images and PDFs](./editor.md#images-and-pdfs)), and an
+`.html` file running in a browser tab (see [HTML
+files](./browser.md#html-files)), read again each time the agent opens it, or in
+the editor if you've set HTML files to open as source (the agent is told which);
+with a line, the file opens in Source with that line selected. A sub-agent's call opens
+the file in the panel of the thread that spawned it (one that works in another
+checkout can't, and is told so), and a call from a thread
 you aren't looking at adds the tab to that thread for when you go back to it.
 
 The path must be a file inside the thread's own checkout (its worktree, for a
@@ -245,9 +337,9 @@ task thread); anything outside it is refused, and so is a binary file the
 panel can't show (anything but text, images and PDFs): the agent is told
 the file isn't supported, and nothing opens. It only shows the file, so it
 needs no approval. The native agent and external agents both have it: the
-tool resolves the path against the thread's checkout and emits an
-`agent://open_file` event that the app opens the tab from
-(`tools/open_file.rs`, `useAgentOpenFile`); an external agent's MCP bridge
+tool resolves the path against the thread's checkout and tells it on the topic
+`opened_files`, which the app opens the tab from
+(`tools/open_file.rs`, `followOpenedFiles`); an external agent's MCP bridge
 relays the call to the app like the board tools.
 
 ### Use project skills
@@ -276,7 +368,7 @@ Markdown table while the rest stays Markdown, open a document it wrote for
 you to review with `open_file`, and end each turn that did work
 with a short summary of what it did and what's left. The longer how-tos —
 [rich replies](./threads.md#rich-replies), [HTML
-previews](./threads.md#html-previews), the board and Actions — are
+previews](./threads.md#html-previews), the board, Actions and the browser — are
 [built-in guides](./context-and-memory.md#built-in-guides) the agent reads
 with `read_guide` before using the feature; the guidance names each one. Before
 those rules it's told what its thread is for — a project thread, a task's thread,
@@ -288,7 +380,7 @@ instructions are added after this guidance, so they can refine or override it.
 External agents connected over ACP get the same guidance, from the same
 builder, for the AI Leash tools they can reach (`shell` and the background
 terminal tools, Actions, memory, sub-agents, the board, `read_guide`,
-`thread_info`, `open_file`, and in a side thread `read_main_thread` and
+`thread_info`, `open_file`, the browser, and in a side thread `read_main_thread` and
 `read_main_thread_turn`), with the same "This thread" section and guide
 pointers, when they connect, including a preference for those over their own
 built-in equivalents so the work shows up in the app: they're told to
@@ -370,8 +462,10 @@ A thread and the sub-agents it started can each be waiting on you at
 the same time: their requests share one prompt, oldest first, and the prompt
 says when one comes from a sub-agent.
 
-There is no separate "always allow this action" choice on an individual
-prompt. At Ask first, later file changes and commands produce their own
+One prompt has a third choice: when the agent would open a website
+that isn't on [your list](./browser.md#which-sites-open), **Always allow** (`2`,
+with **Deny** on `3`) adds it to the list. It's asked at every level and for every
+agent. Other prompts have no "always allow this action". At Ask first, later file changes and commands produce their own
 prompts, so you remain involved in each approval.
 
 The permission control beside the thread input also lets you choose a level,
@@ -380,10 +474,10 @@ the same three our ACP adapters offer:
 - **Ask first** — show a prompt before every action that needs approval.
   This is the default and gives you the most oversight.
 - **Auto-review** — file edits inside the project (`edit_file`,
-  `write_file`) run without a prompt; shell commands, memory updates and
-  new Actions still ask.
+  `write_file`), and what the agent does in its browser on sites you allowed, run
+  without a prompt; shell commands, memory updates and new Actions still ask.
 - **Full access** — automatically approve permission requests for the
-  current thread, without showing prompts. Use this only when you are
+  current thread, without showing prompts (a new website still asks). Use this only when you are
   comfortable letting the agent carry out those actions on your behalf. You
   can switch back at any time.
 
@@ -406,8 +500,8 @@ from the agent loop, `BackendKind::Acp` from `mcp_bridge::server`), and
 `request_permission` approves an ACP caller's call without a prompt
 (`tools::permissions::needs_prompt`). The level (`PermissionLevel`, kept per
 thread in `AppState::permission_levels`) applies only to native calls; a
-call says whether it only edits a file in the project, which Auto-review
-runs.
+call says whether it's of the kind Auto-review runs (`in_auto_review`). A site
+for the browser goes through `ask_for_site` instead, which always asks.
 
 ## Staying in control
 

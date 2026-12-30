@@ -12,10 +12,13 @@ import {
   applyHostMessage,
   EMPTY_REMOTE_STATE,
   type HostMessage,
+  olderApp,
   parseHostAddress,
   promptThreadId,
+  pushedLists,
   type RemotePrompt,
   type RemoteThread,
+  supports,
   waitingCount,
 } from "./index.ts";
 
@@ -45,6 +48,47 @@ const permission: RemotePrompt = {
 
 const play = (...messages: HostMessage[]) =>
   messages.reduce(applyHostMessage, EMPTY_REMOTE_STATE);
+
+describe("pushedLists", () => {
+  it("has the host API's threads and projects", () => {
+    const loose: RemoteThread = {
+      ...thread,
+      id: "b",
+      title: null,
+      projectId: null,
+      projectName: null,
+      taskNumber: null,
+      state: "idle",
+      runningSince: null,
+      runningSubAgents: 1,
+    };
+    const projects = [{ id: "p", name: "studio", lastOpenedAt: 90 }];
+    const lists = pushedLists({ projects, threads: [thread, loose] });
+    expect(lists.projects).toEqual(projects);
+    expect(lists.threads).toEqual([
+      {
+        id: "a",
+        title: "Fix the build",
+        projectId: "p",
+        taskId: "3",
+        taskNumber: 3,
+        state: "running",
+        runningSince: 100,
+        updatedAt: 100,
+      },
+      { id: "b", state: "idle", runningSubAgents: 1, updatedAt: 100 },
+    ]);
+  });
+
+  it("has the projects only a thread knows of", () => {
+    const later = { ...thread, id: "b", updatedAt: 200 };
+    const { projects } = pushedLists({
+      projects: [],
+      threads: [later, thread],
+    });
+    expect(projects).toEqual([{ id: "p", name: "studio", lastOpenedAt: 200 }]);
+  });
+});
 
 describe("applyHostMessage", () => {
   const snapshot: HostMessage = {
@@ -129,6 +173,33 @@ describe("other versions", () => {
     expect(prompts.map(promptThreadId)).toEqual(["t2"]);
   });
 
+  it("knows what there is to ask for, through a snapshot", () => {
+    const welcome = hostMessages.find((m) => m.methods);
+    const snapshot = hostMessages.find((m) => m.type === "snapshot");
+    expect(played([welcome, snapshot])).toMatchObject({
+      methods: ["projects.list", "threads.send"],
+      topics: ["projects", "thread"],
+    });
+    expect(supports(played([welcome]), "threads.send")).toBe(true);
+    expect(supports(played([welcome]), "thread")).toBe(true);
+    expect(supports(played([welcome]), "threads.stop")).toBe(false);
+    // It's another build now.
+    const older = played([welcome, olderMessages[0]]);
+    expect(older.methods).toBeNull();
+    expect(supports(older, "threads.send")).toBe(false);
+  });
+
+  it("knows what this phone may do, and the least if it isn't clear", () => {
+    const access = (...messages: unknown[]) => played(messages).access.level;
+    const change = hostMessages.find((m) => m.type === "access");
+    const snapshot = hostMessages.find((m) => m.type === "snapshot");
+    expect(access()).toBe("read");
+    expect(access(change, snapshot)).toBe("read_write");
+    expect(access(change, olderMessages[0])).toBe("read");
+    const newer = newerMessages.find((m) => m.type === "access");
+    expect(access(change, newer)).toBe("read");
+  });
+
   it("fills in what an older one leaves out", () => {
     const { projects, threads, prompts } = played(olderMessages);
     expect(projects).toEqual([]);
@@ -163,21 +234,6 @@ describe("other versions", () => {
     expect(waitingCount({ threads, prompts })).toBe(2);
   });
 
-  it("takes the desktop's character theme, which a snapshot keeps", () => {
-    expect(played(hostMessages).character).toBe("kuromi");
-    // Older desktops never say one.
-    expect(played(olderMessages).character).toBeUndefined();
-    const themed = played([
-      { type: "character_theme", character: "keroppi" },
-      { type: "snapshot", projects: [], threads: [], prompts: [] },
-    ]);
-    expect(themed.character).toBe("keroppi");
-    // A newer desktop's character this app doesn't have is none.
-    expect(
-      played([{ type: "character_theme", character: "badtz-maru" }]).character,
-    ).toBe("none");
-  });
-
   it("drops a prompt that doesn't say what it's about", () => {
     const prompt = { kind: "signature", document: "x" };
     expect(played([{ type: "prompt", prompt }]).prompts).toEqual([]);
@@ -200,4 +256,18 @@ describe("parseHostAddress", () => {
       expect(parseHostAddress(text).ok).toBe(false);
     },
   );
+});
+
+describe("olderApp", () => {
+  it("is the one whose newest version is lower", () => {
+    expect(olderApp({ phone: 1, computer: 2 })).toBe("phone");
+    expect(olderApp({ phone: 3, computer: 2 })).toBe("computer");
+  });
+
+  it("is neither with the same one, or before the computer has said", () => {
+    expect(olderApp({ phone: 2, computer: 2 })).toBeNull();
+    expect(olderApp(null)).toBeNull();
+    // From a plugin that doesn't say.
+    expect(olderApp(undefined)).toBeNull();
+  });
 });

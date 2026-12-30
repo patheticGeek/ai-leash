@@ -50,23 +50,19 @@ fn bench_commands() {
         .unwrap_or_default();
     let n = crate::db::load_messages(&db, &biggest).len();
 
-    time("list_all_threads + json", 20, || {
-        serde_json::to_string(&crate::db::list_all_threads(&db)).unwrap()
+    time("list_all_threads", 20, || crate::db::list_all_threads(&db));
+    time(&format!("load_messages ({n} msgs)"), 10, || {
+        crate::db::load_messages(&db, &biggest)
     });
-    time(&format!("load_messages ({n} msgs) + json"), 10, || {
-        serde_json::to_string(&crate::db::load_messages(&db, &biggest)).unwrap()
-    });
-    time("list_tasks + json", 20, || {
-        serde_json::to_string(&crate::db::list_tasks(&db, &root, None)).unwrap()
-    });
+    time("list_tasks", 20, || crate::db::list_tasks(&db, &root, None));
     time("board_summaries + json", 20, || {
         serde_json::to_string(&crate::db::board_summaries(&db)).unwrap()
     });
     let repo = env!("CARGO_MANIFEST_DIR").to_string() + "/../..";
-    time("search_mentions (this repo, \"thread\")", 5, || {
-        crate::mentions::search_mentions(repo.clone(), "thread".into())
+    time("mentions::search (this repo, \"thread\")", 5, || {
+        crate::mentions::search(repo.as_ref(), "thread").len()
     });
-    time("search_files (this repo, \"tsx\")", 5, || {
-        crate::commands::search_files_blocking(repo.clone(), "tsx".into())
+    time("files::search (this repo, \"tsx\")", 5, || {
+        crate::files::search(repo.as_ref(), "tsx").files.len()
     });
 }

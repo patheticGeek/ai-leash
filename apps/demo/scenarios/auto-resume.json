@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Auto resume",
   "scenes": [
     {
@@ -99,21 +99,21 @@
               "planId": "todos",
               "plan": {
                 "kind": "items",
-                "entries": [
+                "items": [
                   {
-                    "content": "Read what changed since the last release",
+                    "text": "Read what changed since the last release",
                     "status": "in_progress"
                   },
                   {
-                    "content": "Check the welcome flow",
+                    "text": "Check the welcome flow",
                     "status": "pending"
                   },
                   {
-                    "content": "Draft the release checklist",
+                    "text": "Draft the release checklist",
                     "status": "pending"
                   },
                   {
-                    "content": "Check the remaining items",
+                    "text": "Check the remaining items",
                     "status": "pending"
                   }
                 ]
@@ -127,7 +127,7 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "r1",
+              "callId": "r1",
               "name": "Read CHANGELOG.md",
               "arguments": {
                 "file_path": "/home/you/studio/CHANGELOG.md"
@@ -143,7 +143,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "r1",
+              "callId": "r1",
               "result": "## Unreleased\n\n- New welcome screen\n- Keyboard focus on every onboarding step"
             }
           }
@@ -157,21 +157,21 @@
               "planId": "todos",
               "plan": {
                 "kind": "items",
-                "entries": [
+                "items": [
                   {
-                    "content": "Read what changed since the last release",
+                    "text": "Read what changed since the last release",
                     "status": "completed"
                   },
                   {
-                    "content": "Check the welcome flow",
+                    "text": "Check the welcome flow",
                     "status": "in_progress"
                   },
                   {
-                    "content": "Draft the release checklist",
+                    "text": "Draft the release checklist",
                     "status": "pending"
                   },
                   {
-                    "content": "Check the remaining items",
+                    "text": "Check the remaining items",
                     "status": "pending"
                   }
                 ]
@@ -185,7 +185,7 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "r2",
+              "callId": "r2",
               "name": "Read src/components/Welcome.tsx",
               "arguments": {
                 "file_path": "/home/you/studio/src/components/Welcome.tsx"
@@ -201,7 +201,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "r2",
+              "callId": "r2",
               "result": "interface WelcomeProps {\n  onSetup: () => void;\n  onTour: () => void;\n}\n\nexport function Welcome({ onSetup, onTour }: WelcomeProps) {\n  return (\n    <main className=\"welcome\">\n      <h1>Welcome to Studio</h1>\n      <p>Set up takes about a minute.</p>\n      <button className=\"primary\" onClick={onSetup}>\n        Set up your workspace\n      </button>\n      <a href=\"#tour\" onClick={onTour}>\n        Take the tour\n      </a>\n    </main>\n  );\n}\n"
             }
           }
@@ -215,21 +215,21 @@
               "planId": "todos",
               "plan": {
                 "kind": "items",
-                "entries": [
+                "items": [
                   {
-                    "content": "Read what changed since the last release",
+                    "text": "Read what changed since the last release",
                     "status": "completed"
                   },
                   {
-                    "content": "Check the welcome flow",
+                    "text": "Check the welcome flow",
                     "status": "completed"
                   },
                   {
-                    "content": "Draft the release checklist",
+                    "text": "Draft the release checklist",
                     "status": "in_progress"
                   },
                   {
-                    "content": "Check the remaining items",
+                    "text": "Check the remaining items",
                     "status": "pending"
                   }
                 ]
@@ -243,7 +243,7 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "r3",
+              "callId": "r3",
               "name": "Write docs/release-checklist.md",
               "arguments": {
                 "file_path": "/home/you/studio/docs/release-checklist.md",
@@ -260,7 +260,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "r3",
+              "callId": "r3",
               "result": "Wrote docs/release-checklist.md"
             }
           }
@@ -274,21 +274,21 @@
               "planId": "todos",
               "plan": {
                 "kind": "items",
-                "entries": [
+                "items": [
                   {
-                    "content": "Read what changed since the last release",
+                    "text": "Read what changed since the last release",
                     "status": "completed"
                   },
                   {
-                    "content": "Check the welcome flow",
+                    "text": "Check the welcome flow",
                     "status": "completed"
                   },
                   {
-                    "content": "Draft the release checklist",
+                    "text": "Draft the release checklist",
                     "status": "completed"
                   },
                   {
-                    "content": "Check the remaining items",
+                    "text": "Check the remaining items",
                     "status": "in_progress"
                   }
                 ]
@@ -359,8 +359,7 @@
             "type": "rate_limit",
             "payload": {
               "message": "You've hit your 5-hour limit",
-              "resetAt": 1768474680000,
-              "armed": false
+              "resetsAt": 1768474680
             }
           }
         },
@@ -379,8 +378,8 @@
             "type": "rate_limit",
             "payload": {
               "message": "You've hit your 5-hour limit",
-              "resetAt": 1768474680000,
-              "armed": true
+              "resetsAt": 1768474680,
+              "isAutoResuming": true
             }
           }
         }

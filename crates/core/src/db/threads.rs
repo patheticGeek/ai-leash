@@ -5,23 +5,21 @@
 //! `threads` table op, so it lives here rather than being split across
 //! files.
 
-use super::messages::title_from_message;
 use super::projects::{ensure_project_connection, project_id_for};
+use super::thread_tasks::LINKED_TASKS;
 use super::{now, Db};
+use ai_leash_protocol::threads::LinkedTask;
+use ai_leash_protocol::threads::{DoneCount, PickParams};
 use rusqlite::{params, Connection};
-use serde::Serialize;
+use std::path::Path;
 
-/// One row of `list_all_threads` — everything the nav panel needs to
-/// render a thread without a second round trip.
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
+/// A thread's row, with what else is saved of it.
+#[derive(Clone)]
 pub struct ThreadSummary {
     pub id: String,
     pub project_id: Option<String>,
     /// The project folder, or empty for a projectless thread (no project at
     /// all, run in `commands::threads_root`; `project_id` is then `None`).
-    /// Sent to the frontend as `null` in that case.
-    #[serde(serialize_with = "empty_as_null")]
     pub project_root: String,
     pub title: Option<String>,
     pub updated_at: i64,
@@ -38,14 +36,10 @@ pub struct ThreadSummary {
     /// The thread's own worktree path, if it was started in one
     /// instead of the primary checkout — see `set_thread_worktree`.
     /// Never a branch name: what's checked out at this path can change from
-    /// outside the app, so the frontend always reads the true current
-    /// branch live (see `git::watch_git_branch`) instead of trusting a
-    /// stored value.
+    /// outside the app, so clients are always told the current one (see
+    /// `git_heads.rs`) instead of a stored value.
     pub worktree_path: Option<String>,
-    /// Which provider/ACP agent this thread last talked to — a small
-    /// JSON blob (`{"kind":"builtin","providerId":...}` or
-    /// `{"kind":"acp","acpId":...}`), opaque to Rust — see
-    /// `set_thread_backend`.
+    /// The id of the agent picked for this thread (`BackendConfig::id`).
     pub backend: Option<String>,
     /// That backend's own model/effort choice — meaningless without
     /// `backend`, so always read together.
@@ -55,60 +49,135 @@ pub struct ThreadSummary {
     /// `migrations::v5_agent_mode`.
     pub agent_mode: Option<String>,
     /// Permission level for AI Leash's own tools (`tools::PermissionLevel`'s
-    /// ids: "ask-first" | "auto-review" | "full-access") — see
-    /// `tools::permissions::set_permission_mode`. Missing means "ask", same
-    /// default as the in-memory enforcement side.
+    /// ids: "ask-first" | "auto-review" | "full-access"). Missing means "ask",
+    /// same default as the in-memory enforcement side.
     pub permission_mode: Option<String>,
     /// What the thread is for, when it's special: `"project"` for a
-    /// project's board thread (see `ensure_project_thread`). Sub-agents are
-    /// `"sub-agent"` but never listed here.
+    /// project's board thread (see `ensure_project_thread`), `"side"` for a
+    /// side thread, `"sub-agent"`, or `"handoff"`.
     pub role: Option<String>,
+    /// The thread a side thread or a sub-agent belongs to.
+    pub owner_thread_id: Option<String>,
     /// The board task this thread was started for, if any — see
     /// `db/tasks.rs`.
     pub task_id: Option<String>,
     pub task_number: Option<i64>,
+    /// All the tasks it works on, that one first unless others were there
+    /// before — see `db/thread_tasks.rs`.
+    pub linked_tasks: Vec<LinkedTask>,
+    /// It left something behind that has yet to be reverted or removed — see
+    /// `thread/cleanup.rs`.
+    pub needs_cleanup: bool,
 }
 
-fn empty_as_null<S: serde::Serializer>(value: &str, serializer: S) -> Result<S::Ok, S::Error> {
-    if value.is_empty() {
-        serializer.serialize_none()
-    } else {
-        serializer.serialize_str(value)
-    }
-}
-
-/// Every top-level thread across every known project — the
-/// nav panel's own scope. Deliberately NOT filtered by whichever project is
-/// currently "open" (`state.project_root` is a single global value — see
-/// `commands::set_project_root` — but the nav panel must show every
-/// project's threads regardless of which one is currently active).
-/// Excludes `hidden` threads — sub-agents (see
-/// `tools::sub_agent_tools`) are hidden, and have their own dedicated
-/// Sub-agents tab (`list_sub_agents_for_parent`, scoped to the active
-/// thread) instead.
-///
-/// A project lists one project thread: the one `ensure_project_thread` opens
-/// (its oldest). A database can hold more (an old race made them), and
+/// The threads of the user's own: not sub-agents' or side threads (`hidden`),
+/// and of each project one project thread, the one `ensure_project_thread`
+/// opens (its oldest). A database can hold more (an old race made them), and
 /// listing those would let the nav panel's Board row, `list_threads` or a
 /// `"project"` link name a project thread other than the one that opens.
+const TOP_LEVEL: &str = "c.hidden = 0 AND (c.role IS NOT 'project' OR c.id = ( \
+     SELECT p.id FROM threads p \
+     WHERE p.project_id = c.project_id AND p.role = 'project' \
+     ORDER BY p.created_at LIMIT 1))";
+
+/// What a list of threads is narrowed down to. Each that's set narrows it.
+#[derive(Default)]
+pub struct Narrowed {
+    /// A JSON array of the only ids it may have.
+    pub only: Option<String>,
+    /// A JSON array of ids it may not have.
+    pub except: Option<String>,
+    pub project_id: Option<String>,
+}
+
+/// `Narrowed`, as the first three parameters of a query.
+const NARROWED: &str = "(?1 IS NULL OR c.id IN (SELECT value FROM json_each(?1))) \
+     AND (?2 IS NULL OR c.id NOT IN (SELECT value FROM json_each(?2))) \
+     AND (?3 IS NULL OR c.project_id = ?3)";
+
+/// Every top-level thread across every known project. Sub-agents have a list
+/// of their own (`list_sub_agents_for_parent`).
 pub fn list_all_threads(db: &Db) -> Vec<ThreadSummary> {
-    let conn = db.reader();
+    query_threads(&db.reader(), TOP_LEVEL, params![], None)
+}
+
+/// `list_all_threads`, narrowed down.
+pub fn list_narrowed_threads(
+    db: &Db,
+    narrowed: &Narrowed,
+    is_done: Option<bool>,
+) -> Vec<ThreadSummary> {
+    let filter = format!("{TOP_LEVEL} AND {NARROWED} AND (?4 IS NULL OR c.done = ?4)");
+    let Narrowed {
+        only,
+        except,
+        project_id,
+    } = narrowed;
+    let params = params![only, except, project_id, is_done];
+    query_threads(&db.reader(), &filter, params, None)
+}
+
+/// The top-level threads that aren't done, and the side threads.
+pub fn list_active_threads(db: &Db, narrowed: &Narrowed) -> Vec<ThreadSummary> {
+    let filter = format!("c.done = 0 AND (c.role = 'side' OR {TOP_LEVEL}) AND {NARROWED}");
+    let Narrowed {
+        only,
+        except,
+        project_id,
+    } = narrowed;
     query_threads(
-        &conn,
-        "c.hidden = 0 AND (c.role IS NOT 'project' OR c.id = ( \
-             SELECT p.id FROM threads p \
-             WHERE p.project_id = c.project_id AND p.role = 'project' \
-             ORDER BY p.created_at LIMIT 1))",
-        params![],
+        &db.reader(),
+        &filter,
+        params![only, except, project_id],
+        None,
     )
+}
+
+/// The top-level threads that are done, `limit` at most: the latest, or those
+/// after a thread that has this `updated_at` and id.
+pub fn list_done_threads(
+    db: &Db,
+    narrowed: &Narrowed,
+    after: Option<(i64, &str)>,
+    limit: usize,
+) -> Vec<ThreadSummary> {
+    let filter = format!(
+        "c.done = 1 AND {TOP_LEVEL} AND {NARROWED} \
+         AND (?4 IS NULL OR c.updated_at < ?4 OR (c.updated_at = ?4 AND c.id > ?5))"
+    );
+    let (at, id) = after.unzip();
+    let Narrowed {
+        only,
+        except,
+        project_id,
+    } = narrowed;
+    let params = params![only, except, project_id, at, id];
+    query_threads(&db.reader(), &filter, params, Some(limit))
+}
+
+/// How many `list_done_threads` lists in all, and how many of them have a
+/// board task.
+pub fn count_done_threads(db: &Db) -> DoneCount {
+    let sql = format!(
+        "SELECT COUNT(*), COALESCE(SUM(EXISTS (SELECT 1 FROM thread_tasks l \
+         WHERE l.thread_id = c.id)), 0) FROM threads c \
+         WHERE c.done = 1 AND {TOP_LEVEL}"
+    );
+    let read = |row: &rusqlite::Row| {
+        Ok(DoneCount {
+            count: row.get::<_, i64>(0)? as usize,
+            task_count: row.get::<_, i64>(1)? as usize,
+        })
+    };
+    let conn = db.reader();
+    conn.query_row(&sql, [], read).unwrap_or_default()
 }
 
 /// Every sub-agent's thread (hidden, `role = 'sub-agent'`), which
 /// `list_all_threads` leaves out: `read_thread` and `@thread:`
 /// references still read one by its handle (`board::messaging::readable`).
 pub fn list_sub_agent_threads(db: &Db) -> Vec<ThreadSummary> {
-    let conn = db.reader();
-    query_threads(&conn, "c.role = 'sub-agent'", params![])
+    query_threads(&db.reader(), "c.role = 'sub-agent'", params![], None)
 }
 
 /// The threads the composer's `@` picker offers in thread `thread_id`: the
@@ -116,42 +185,88 @@ pub fn list_sub_agent_threads(db: &Db) -> Vec<ThreadSummary> {
 /// there; projectless threads share the empty root), and its own side
 /// threads. Never `thread_id` itself.
 pub fn list_mention_threads(db: &Db, thread_id: &str) -> Vec<ThreadSummary> {
-    let conn = db.reader();
-    query_threads(
-        &conn,
+    let filter = format!(
         "c.id <> ?1 AND ( \
              (c.role = 'side' AND c.owner_thread_id = ?1) \
              OR (c.project_root = (SELECT s.project_root FROM threads s WHERE s.id = ?1) \
-                 AND c.hidden = 0 AND (c.role IS NOT 'project' OR c.id = ( \
-                     SELECT p.id FROM threads p \
-                     WHERE p.project_id = c.project_id AND p.role = 'project' \
-                     ORDER BY p.created_at LIMIT 1))))",
-        params![thread_id],
-    )
+                 AND {TOP_LEVEL}))"
+    );
+    query_threads(&db.reader(), &filter, params![thread_id], None)
+}
+
+/// The top-level threads of a project, or of none.
+pub fn list_project_threads(db: &Db, project_id: Option<&str>) -> Vec<ThreadSummary> {
+    let filter = format!("c.project_id IS ?1 AND {TOP_LEVEL}");
+    query_threads(&db.reader(), &filter, params![project_id], None)
+}
+
+/// The one used last of those that have an agent picked. Not the board, which
+/// starts with settings of its own.
+pub fn last_picked_thread(db: &Db, project_id: Option<&str>) -> Option<ThreadSummary> {
+    let filter = "c.project_id IS ?1 AND c.backend_id IS NOT NULL \
+                  AND c.hidden = 0 AND c.role IS NULL";
+    query_threads(&db.reader(), filter, params![project_id], Some(1))
+        .into_iter()
+        .next()
 }
 
 /// One thread's row, hidden or not.
 pub fn get_thread(db: &Db, thread_id: &str) -> Option<ThreadSummary> {
     let conn = db.0.lock().unwrap();
-    query_threads(&conn, "c.id = ?1", params![thread_id])
+    query_threads(&conn, "c.id = ?1", params![thread_id], None)
         .into_iter()
         .next()
 }
 
+/// One thread's row, if it's one that clients list: a top-level or a side
+/// thread.
+pub fn get_listed_thread(db: &Db, thread_id: &str) -> Option<ThreadSummary> {
+    let filter = format!("c.id = ?1 AND (c.role = 'side' OR {TOP_LEVEL})");
+    query_threads(&db.reader(), &filter, params![thread_id], None)
+        .into_iter()
+        .next()
+}
+
+/// The threads clients list whose id starts with `handle` (as `@thread:`
+/// tokens and `list_threads` have it).
+pub fn threads_by_handle(db: &Db, handle: &str) -> Vec<ThreadSummary> {
+    let Some(handle) = super::sub_agents::handle(handle) else {
+        return vec![];
+    };
+    let filter = format!("substr(c.id, 1, length(?1)) = ?1 AND (c.role = 'side' OR {TOP_LEVEL})");
+    query_threads(&db.reader(), &filter, params![handle], None)
+}
+
+/// What the thread is for (`ThreadSummary::role`; empty for one of the
+/// user's own). `None`: there's no such thread.
+pub fn thread_role(db: &Db, thread_id: &str) -> Option<String> {
+    let conn = db.reader();
+    conn.query_row(
+        "SELECT COALESCE(role, '') FROM threads WHERE id = ?1",
+        params![thread_id],
+        |row| row.get(0),
+    )
+    .ok()
+}
+
+/// The latest first.
 fn query_threads(
     conn: &Connection,
     filter: &str,
     params: &[&dyn rusqlite::ToSql],
+    limit: Option<usize>,
 ) -> Vec<ThreadSummary> {
+    let limit = limit.map_or(String::new(), |limit| format!("LIMIT {limit}"));
     let Ok(mut stmt) = conn.prepare(&format!(
         "SELECT c.id, c.project_id, c.project_root, c.title, c.updated_at, c.worktree_path, \
                 c.done, c.backend_id, c.model, c.effort, c.permission_mode, c.agent_mode, c.role, \
                 t.id, t.number, \
                 (SELECT m.created_at FROM messages m \
                  WHERE m.thread_id = c.id AND m.role = 'assistant' \
-                 ORDER BY m.id DESC LIMIT 1) \
+                 ORDER BY m.id DESC LIMIT 1), \
+                c.owner_thread_id, {LINKED_TASKS}, c.needs_cleanup \
          FROM threads c LEFT JOIN tasks t ON t.thread_id = c.id \
-         WHERE {filter} ORDER BY c.updated_at DESC"
+         WHERE {filter} ORDER BY c.updated_at DESC, c.id {limit}"
     )) else {
         return vec![];
     };
@@ -173,6 +288,9 @@ fn query_threads(
             task_id: row.get(13)?,
             task_number: row.get(14)?,
             last_reply_at: row.get(15)?,
+            owner_thread_id: row.get(16)?,
+            linked_tasks: super::thread_tasks::from_column(row.get(17)?),
+            needs_cleanup: row.get(18)?,
         })
     })
     .map(|rows| rows.filter_map(Result::ok).collect())
@@ -250,12 +368,76 @@ pub fn attach_thread_to_project(db: &Db, thread_id: &str, project_root: &str) ->
     Some(project_id)
 }
 
-/// Persists which backend/model this thread is using — see
-/// `ThreadSummary::backend`'s doc comment for the encoding. Upserts
-/// like `set_thread_worktree`: a thread picks its backend before
-/// it's sent its first message, when no row exists yet, and neither
-/// `project_root` nor this choice are touched by `messages::save_message`'s
-/// own upsert.
+/// Makes a thread's row, before its first message: where it runs and what was
+/// picked for it. `false` when there's one with that id, or was in this run.
+pub fn create_thread(
+    db: &Db,
+    thread_id: &str,
+    project_root: &str,
+    worktree_path: Option<&str>,
+) -> bool {
+    let conn = db.0.lock().unwrap();
+    if is_marked_deleted(&conn, thread_id) {
+        return false;
+    }
+    let project_id = project_id_for(&conn, project_root);
+    let made = conn.execute(
+        "INSERT OR IGNORE INTO threads
+         (id, project_root, project_id, worktree_path, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        params![thread_id, project_root, project_id, worktree_path, now()],
+    );
+    made.is_ok_and(|rows| rows > 0)
+}
+
+/// Changes what's picked for a thread. `level` is its permission's id
+/// (`tools::PermissionLevel`), if that's picked.
+pub fn pick_for_thread(db: &Db, pick: &PickParams, level: Option<&str>) {
+    let conn = db.0.lock().unwrap();
+    let set = |column: &str, value: Option<&str>| {
+        let sql = format!("UPDATE threads SET {column} = ?2 WHERE id = ?1");
+        let _ = conn.execute(&sql, params![pick.thread_id, value]);
+    };
+    let agent: Option<String> = conn
+        .query_row(
+            "SELECT backend_id FROM threads WHERE id = ?1",
+            params![pick.thread_id],
+            |row| row.get(0),
+        )
+        .unwrap_or_default();
+    // Those of the agent before mean nothing to another.
+    let is_new_agent = pick.agent.is_some() && pick.agent != agent;
+    if is_new_agent {
+        set("backend_id", pick.agent.as_deref());
+    }
+    for (column, value) in [
+        ("model", &pick.model),
+        ("effort", &pick.effort),
+        ("agent_mode", &pick.mode),
+    ] {
+        match value {
+            Some(value) => set(column, value.as_deref()),
+            None if is_new_agent => set(column, None),
+            None => {}
+        }
+    }
+    if level.is_some() {
+        set("permission_mode", level);
+    }
+}
+
+/// The agent changed its own mode, which is what the thread has picked now.
+pub fn set_thread_mode(db: &Db, thread_id: &str, mode: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET agent_mode = ?2 WHERE id = ?1",
+        params![thread_id, mode],
+    );
+}
+
+/// Persists which backend/model this thread is using. Upserts
+/// like `set_thread_worktree`: neither `project_root` nor this choice are
+/// touched by `messages::save_message`'s own upsert.
 pub fn set_thread_backend(
     db: &Db,
     thread_id: &str,
@@ -288,7 +470,7 @@ pub fn set_thread_backend(
 
 /// The agent and model a turn about to run uses, on an existing thread
 /// row: what the turn's record (`db::thread_turns`) takes. The frontend
-/// saves the thread's pick on its own (`set_thread_backend`); this keeps the
+/// saves the thread's pick on its own (`threads.pick`); this keeps the
 /// two in step when a turn is sent before that save lands.
 pub fn note_turn_backend(db: &Db, thread_id: &str, backend_id: &str, model: &str) {
     let conn = db.0.lock().unwrap();
@@ -299,10 +481,8 @@ pub fn note_turn_backend(db: &Db, thread_id: &str, backend_id: &str, model: &str
     );
 }
 
-/// Persists the permission level — see `ThreadSummary::permission_mode`
-/// and `tools::permissions::set_permission_mode`, which calls this alongside
-/// flipping the in-memory enforcement flag. Upserts for the same reason as
-/// `set_thread_backend`.
+/// Persists the permission level — see `ThreadSummary::permission_mode`.
+/// Upserts for the same reason as `set_thread_backend`.
 pub fn set_thread_permission_mode(db: &Db, thread_id: &str, project_root: &str, mode: &str) {
     let conn = db.0.lock().unwrap();
     let project_id = project_id_for(&conn, project_root);
@@ -336,7 +516,8 @@ pub fn delete_thread(db: &Db, thread_id: &str) {
 ///
 /// The thread runs on the previous agent (`backend_id`, `model`), so its
 /// turn records that agent and its connection resumes rather than hands
-/// off again.
+/// off again. It asks first, whatever threads start with: it's told to use no
+/// tools, and the user can't see what it does.
 pub fn create_handoff_thread(
     db: &Db,
     helper: &str,
@@ -350,9 +531,10 @@ pub fn create_handoff_thread(
     let _ = conn.execute(
         "INSERT INTO threads
          (id, project_root, project_id, worktree_path, created_at, updated_at,
-          owner_thread_id, hidden, role, lifecycle, title, backend_id, model)
+          owner_thread_id, hidden, role, lifecycle, title, backend_id, model,
+          permission_mode)
          SELECT ?1, project_root, project_id, worktree_path, ?3, ?3,
-                ?2, 1, 'handoff', 'running', 'Handoff', ?4, ?5
+                ?2, 1, 'handoff', 'running', 'Handoff', ?4, ?5, 'ask-first'
          FROM threads WHERE id = ?2",
         params![helper, owner, ts, backend_id, model],
     );
@@ -418,11 +600,8 @@ pub(super) fn upsert_thread(
 }
 
 /// Persists the checkout chosen for a thread — the primary checkout
-/// (`worktree_path: None`) or a worktree path — independent of any message
-/// having been sent yet, so a reload can restore the same cwd (see
-/// `commands::set_thread_root`) and the nav panel can show which one it
-/// is. Upserts like `upsert_thread` since this runs as a new thread's
-/// first message is sent, before that message's own row lands.
+/// (`worktree_path: None`) or a worktree path. Upserts like `upsert_thread`,
+/// as a task's thread starts with this, before any message.
 pub fn set_thread_worktree(
     db: &Db,
     thread_id: &str,
@@ -436,9 +615,58 @@ pub fn set_thread_worktree(
         "INSERT INTO threads
          (id, project_root, project_id, worktree_path, created_at, updated_at)
          VALUES (?1, ?2, ?3, ?4, ?5, ?5)
-         ON CONFLICT(id) DO UPDATE SET worktree_path = ?4",
+         ON CONFLICT(id) DO UPDATE SET worktree_path = ?4, borrows_worktree = 0",
         params![thread_id, project_root, project_id, worktree_path, ts],
     );
+}
+
+/// Moves a thread that there is to a worktree, or to the primary checkout, and
+/// its side threads with it. `is_borrowed`: see `borrows_worktree`.
+pub fn move_thread_to_worktree(
+    db: &Db,
+    thread_id: &str,
+    worktree_path: Option<&str>,
+    is_borrowed: bool,
+) -> Result<(), String> {
+    let conn = db.0.lock().unwrap();
+    let moved = conn.execute(
+        "UPDATE threads SET worktree_path = ?2, borrows_worktree = ?3
+         WHERE id = ?1 OR owner_thread_id = ?1 AND role = 'side'",
+        params![thread_id, worktree_path, is_borrowed],
+    );
+    match moved {
+        Ok(0) => Err("this thread is gone".into()),
+        Ok(_) => Ok(()),
+        Err(why) => Err(why.to_string()),
+    }
+}
+
+pub fn set_borrows_worktree(db: &Db, thread_id: &str, is_borrowed: bool) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET borrows_worktree = ?2 WHERE id = ?1",
+        params![thread_id, is_borrowed],
+    );
+}
+
+pub fn set_needs_cleanup(db: &Db, thread_id: &str, needs_cleanup: bool) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET needs_cleanup = ?2 WHERE id = ?1",
+        params![thread_id, needs_cleanup],
+    );
+}
+
+/// Whether the worktree a thread runs in isn't its own: it was there before,
+/// so it stays when the thread is done.
+pub fn borrows_worktree(db: &Db, thread_id: &str) -> bool {
+    let conn = db.reader();
+    conn.query_row(
+        "SELECT borrows_worktree FROM threads WHERE id = ?1",
+        params![thread_id],
+        |row| row.get(0),
+    )
+    .unwrap_or_default()
 }
 
 /// The worktree a thread runs in, if it isn't the primary checkout —
@@ -454,6 +682,36 @@ pub fn thread_worktree(db: &Db, thread_id: &str) -> Option<String> {
     .flatten()
 }
 
+/// Every worktree that a thread runs in, as it's saved.
+pub fn thread_worktrees(db: &Db) -> Vec<String> {
+    let conn = db.reader();
+    conn.prepare("SELECT DISTINCT worktree_path FROM threads WHERE worktree_path IS NOT NULL")
+        .and_then(|mut stmt| stmt.query_map([], |row| row.get(0))?.collect())
+        .unwrap_or_default()
+}
+
+/// Whether one of the project's threads runs in the worktree at `path`.
+pub fn has_thread_in(db: &Db, project_id: &str, path: &str) -> bool {
+    let conn = db.reader();
+    conn.query_row(
+        "SELECT 1 FROM threads WHERE project_id = ?1 AND worktree_path = ?2 LIMIT 1",
+        params![project_id, path],
+        |_| Ok(()),
+    )
+    .is_ok()
+}
+
+/// The threads that run in the worktree in `folder`.
+pub fn threads_in_worktree(db: &Db, folder: &Path) -> Vec<String> {
+    let conn = db.reader();
+    conn.prepare("SELECT id FROM threads WHERE worktree_path = ?1")
+        .and_then(|mut stmt| {
+            stmt.query_map(params![folder.to_string_lossy()], |row| row.get(0))?
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Whether `thread_id` already has a `threads` row.
 #[cfg(test)]
 pub fn thread_exists(db: &Db, thread_id: &str) -> bool {
@@ -466,44 +724,6 @@ pub fn thread_exists(db: &Db, thread_id: &str) -> bool {
     .is_ok()
 }
 
-/// Returns the persisted title for a thread, if one has been assigned.
-pub fn get_thread_title(db: &Db, thread_id: &str) -> Option<String> {
-    let conn = db.0.lock().unwrap();
-    let title: Option<String> = conn
-        .query_row(
-            "SELECT title FROM threads WHERE id = ?1",
-            params![thread_id],
-            |row| row.get(0),
-        )
-        .ok()
-        .flatten();
-    let title = title?;
-    // Upgrade titles written by the earlier implementation, which stored
-    // the entire first prompt verbatim.
-    let first_prompt: Option<String> = conn
-        .query_row(
-            "SELECT content FROM messages WHERE thread_id = ?1 AND role = 'user' ORDER BY id ASC LIMIT 1",
-            params![thread_id],
-            |row| row.get(0),
-        )
-        .ok();
-    if first_prompt
-        .as_deref()
-        .is_some_and(|prompt| prompt.trim() == title)
-    {
-        if let Some(derived) = first_prompt.and_then(|prompt| title_from_message(&prompt)) {
-            if derived != title {
-                let _ = conn.execute(
-                    "UPDATE threads SET title = ?1 WHERE id = ?2",
-                    params![&derived, thread_id],
-                );
-                return Some(derived);
-            }
-        }
-    }
-    Some(title)
-}
-
 /// Sets or clears a thread title without changing its activity order.
 pub fn set_thread_title(db: &Db, thread_id: &str, title: Option<&str>) {
     let conn = db.0.lock().unwrap();
@@ -513,25 +733,44 @@ pub fn set_thread_title(db: &Db, thread_id: &str, title: Option<&str>) {
     );
 }
 
-/// Marks an unlinked thread done, or reopens any thread.
-/// Linked completion must go through the task lifecycle instead.
+/// Gives a thread the title the user wrote, which its agent then leaves alone
+/// (`set_agent_title`).
+pub fn rename_thread(db: &Db, thread_id: &str, title: &str) {
+    let conn = db.0.lock().unwrap();
+    let _ = conn.execute(
+        "UPDATE threads SET title = ?1, is_renamed = 1 WHERE id = ?2",
+        params![title, thread_id],
+    );
+}
+
+/// Sets the title an agent gives its thread. False if the user named it.
+pub fn set_agent_title(db: &Db, thread_id: &str, title: Option<&str>) -> bool {
+    let conn = db.0.lock().unwrap();
+    conn.execute(
+        "UPDATE threads SET title = ?1 WHERE id = ?2 AND is_renamed = 0",
+        params![title, thread_id],
+    )
+    .is_ok_and(|changed| changed > 0)
+}
+
+/// Marks a thread done, or reopens it. What goes with that is
+/// `board::lifecycle::close`.
 pub fn set_thread_done(db: &Db, thread_id: &str, done: bool) -> Result<(), String> {
     let conn = db.0.lock().unwrap();
     let changed = conn
         .execute(
-            "UPDATE threads SET done = ?1 WHERE id = ?2
-         AND (?1 = 0 OR NOT EXISTS (SELECT 1 FROM tasks WHERE thread_id = ?2))",
+            "UPDATE threads SET done = ?1 WHERE id = ?2",
             params![done, thread_id],
         )
         .map_err(|e| e.to_string())?;
     if changed != 1 {
-        return Err("thread is missing or belongs to a task".into());
+        return Err("thread is missing".into());
     }
     Ok(())
 }
 
 /// Wipes a thread's transcript for the local "/clear" command (see
-/// `thread::clear_thread`) but keeps the thread itself: its row
+/// `threads.clear`) but keeps the thread itself: its row
 /// (done, worktree, backend/model/permission choice) stays, so it stays in
 /// the nav panel and the next message simply continues it. Only its title is
 /// reset, so the next message derives a fresh one. Everything
@@ -550,7 +789,7 @@ pub fn clear_thread(db: &Db, thread_id: &str) {
         wipe_rows(&conn, &id, id != thread_id);
     }
     let _ = conn.execute(
-        "UPDATE threads SET title = NULL WHERE id = ?1",
+        "UPDATE threads SET title = NULL, is_renamed = 0 WHERE id = ?1",
         params![thread_id],
     );
 }
@@ -622,6 +861,8 @@ fn wipe_rows_keeping_ledger(conn: &Connection, id: &str, include_row: bool, keep
         super::tasks::unlink_thread(conn, id);
         super::terminals::delete_thread_terminals(conn, id);
         super::queued_messages::delete_thread_queue(conn, id);
+        super::review_comments::delete_thread_comments(conn, id);
+        super::drafts::delete_thread_draft(conn, id);
     }
     // Cleared or deleted, a thread's ledger rows stay for the period and
     // project totals (Settings > Usage), but no longer count as the thread's.
@@ -782,7 +1023,7 @@ mod tests {
     }
 
     #[test]
-    fn a_projectless_thread_has_no_project_and_serializes_its_root_as_null() {
+    fn a_projectless_thread_has_no_project() {
         let db = temp_db();
         say(&db, "loose", "");
         set_thread_worktree(&db, "loose", "", None);
@@ -792,8 +1033,6 @@ mod tests {
         assert_eq!(row.project_root, "");
         assert_eq!(row.project_id, None);
         assert!(crate::db::list_projects(&db).is_empty());
-        let json = serde_json::to_value(&row).unwrap();
-        assert!(json["projectRoot"].is_null(), "{json}");
 
         // Reopening the database doesn't backfill a project for it.
         let path = crate::test_support::scratch_dir()
@@ -836,8 +1075,6 @@ mod tests {
         let row = get_thread(&db, "thread").unwrap();
         assert_eq!(row.last_reply_at, Some(100));
         assert!(row.updated_at > 100);
-        let json = serde_json::to_value(&row).unwrap();
-        assert_eq!(json["lastReplyAt"], 100);
     }
 
     #[test]
@@ -885,14 +1122,17 @@ mod tests {
             &db,
             "loose",
             crate::db::NewQueuedMessage {
+                client_id: None,
                 text: "next",
                 attachments: &[],
                 backend_id: "claude",
                 model: "m",
                 effort: None,
                 agent_mode: None,
+                comments: &[],
             },
-        );
+        )
+        .unwrap();
         attach_thread_to_project(&db, "loose", "/proj/demo").unwrap();
         let queued = crate::db::list_queued_messages(&db, "loose");
         assert_eq!(queued.len(), 1);
@@ -1343,6 +1583,20 @@ mod tests {
             .unwrap();
         assert_eq!(row.role.as_deref(), Some("project"));
         assert_eq!(row.task_number, None);
+    }
+
+    #[test]
+    fn an_agent_leaves_the_users_title_alone() {
+        let db = temp_db();
+        save_message(&db, "c1", "/proj", &user_message("hello"));
+        let title = || get_thread(&db, "c1").and_then(|t| t.title);
+        assert!(set_agent_title(&db, "c1", Some("Greeting")));
+        rename_thread(&db, "c1", "Mine");
+        assert!(!set_agent_title(&db, "c1", Some("Greeting again")));
+        assert_eq!(title().as_deref(), Some("Mine"));
+        clear_thread(&db, "c1");
+        assert!(set_agent_title(&db, "c1", Some("Next")));
+        assert_eq!(title().as_deref(), Some("Next"));
     }
 
     #[test]

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import type { BgTerminalSummary } from "../types/index.ts";
+import type { BackgroundTerminal } from "../types/index.ts";
 import {
   groupRunning,
   nodeIds,
   type RunningNode,
+  rateLimitText,
+  runningNames,
   runningSummary,
 } from "./runningItems.ts";
 import { dropNode, mergeLeaving, type PresentNode } from "./runningPresence.ts";
@@ -41,6 +43,19 @@ describe("runningSummary", () => {
   });
 });
 
+it("names what runs", () => {
+  expect(runningNames(counts(0, 0, 1))).toBe("");
+  expect(runningNames(counts(2, 1))).toBe(
+    "2 sub-agents and 1 background terminal",
+  );
+});
+
+it("says when a sub-agent's limit resets, or did", () => {
+  expect(rateLimitText(null, 5)).toBe("Rate limited");
+  expect(rateLimitText(6000, 5000)).toMatch(/^Rate limited · resets \d/);
+  expect(rateLimitText(5000, 5000)).toMatch(/^Was rate limited · reset \d/);
+});
+
 const agent = (
   id: string,
   startedAt: number,
@@ -60,19 +75,14 @@ const term = (
   id: string,
   threadId: string,
   startedAt: number,
-  status: BgTerminalSummary["status"] = "running",
-): BgTerminalSummary => ({
+  status: BackgroundTerminal["status"] = "running",
+): BackgroundTerminal => ({
   id,
   threadId,
   command: `cmd ${id}`,
-  title: null,
   cwd: "/",
-  origin: "tool",
   status,
-  exitCode: null,
   startedAt,
-  endedAt: null,
-  ptyId: null,
 });
 
 describe("groupRunning", () => {

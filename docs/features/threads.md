@@ -26,6 +26,14 @@ to whichever agent answers; a configured model, effort or mode only
 applies to its own agent. Permission defaults to Ask first. A side thread with its own
 default agent no longer inherits its main thread's agent.
 
+What these settings come to for a thread is worked out in one place
+(`crates/core/src/thread/selection.rs`), for its turns as for its message box:
+what's picked for it, then the defaults of its kind, then the model last used on
+that agent, then the first one the agent lists. The first message saves the
+agent, model, effort and mode it went with, so changing a default later doesn't
+move a thread that's under way. A permission level nobody picked isn't saved: it
+keeps following Settings.
+
 ## Start a thread
 
 Open a project and type a request in the thread view. Press **Send** or use
@@ -35,6 +43,22 @@ messages, turn on **Compose mode** in Settings > Thread; then
 **Enter** inserts a new line and **Ctrl+Enter** sends. The thread is saved with the
 project and can be reopened from the project history; see
 [thread history](./thread-history.md).
+
+**What you haven't sent** stays in its message box, with its attachments, when
+you go to another thread, reload the window or quit. Each thread has its own, and
+so does the next new thread of each project. Pick another project on the
+new-thread screen and what you wrote goes along, unless something is waiting
+there already.
+
+The host keeps these drafts (`drafts.save` and the topic `draft`,
+`crates/core/src/drafts.rs`), so every client shows the same one. Typing never
+waits for it: the window shows its own copy at once and saves it when you pause
+for 300 ms (`packages/core/src/host/drafts.ts`, `data/drafts.ts`). A copy in
+`localStorage` has what couldn't be saved yet, which goes out the next time. Of
+two written in two places, the later one stays. A draft goes when its thread is
+deleted or its project removed. The next new thread's also keeps the [new
+worktree](./ui-shell.md#worktree-and-branch) it is to have (`newWorktree`),
+which stays with that project.
 
 ### The new-thread screen
 
@@ -48,28 +72,25 @@ project, in your home folder, with no worktree and branch bar (see [Threads
 without a project](./ui-shell.md#threads-without-a-project)). **Add project…** opens the folder picker and starts
 the thread in the folder you add.
 
-**First run.** A **Welcome to AI Leash** dialog opens once, at launch, until
-`onboardingDone` is set. A fresh install has only the [built-in
-agents](#built-in-agents), Claude Code and GitHub Copilot, which run as soon
-as their CLI and Node.js are installed. What the dialog shows depends on
-whether any agent can run.
-
-*An agent already works:* only the features listed under **Welcome** below,
-with no setup steps (`WelcomeDialog`). **Got it**, **×** and Esc close it, set
-`onboardingDone` and leave you where you were.
-
-*No agent can run:* the setup (`OnboardingDialog`). It can't be dismissed, and a
-stepper above its content shows three steps, with Back / Next buttons:
+**First run.** The setup (`OnboardingDialog`) opens once, at launch, until
+`onboardingDone` is set, whatever is installed, so a provider can be added
+even when an agent CLI is already found. A fresh install has only the
+[built-in agents](#built-in-agents), Claude Code and GitHub Copilot, which run
+as soon as their CLI and Node.js are installed. The setup can't be dismissed,
+and a stepper above its content shows three steps, with Back / Next buttons:
 
 1. **Agents** — explains that AI Leash drives the agent CLIs you already have
    through their ACP mode (so they keep their own login and settings), and
    shows the Settings → Agents page in two columns — what to add on the left
    (an add form replaces it), what is already added on the right, where each
-   built-in agent that can't run says what to install. The backend
-   command `detect_agent_clis`
+   built-in agent that can't run says what to install. `agents.find_programs`
    looks on `PATH` for the other agent CLIs AI Leash has presets for
-   (`gemini`), and each one found has an **Add** button that saves the
-   matching ACP preset (`acp-preset-gemini`) with its default command. A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
+   (Antigravity's `agy`), and asks Ollama's default address
+   (`localhost:11434`) whether it answers. Each one found is listed under
+   **Found on this computer** with an **Add** button: a CLI saves the matching
+   ACP preset (`acp-preset-antigravity`, `agy acp`), a running Ollama a
+   "Local Ollama" provider at that address (shown as added when an enabled
+   Ollama provider already points there). A row of **Add ACP agent**, **Add Ollama** and **Add OpenAI**
    buttons adds a custom ACP command or a provider (Add Ollama opens with "Local Ollama" and `localhost:11434` filled in; the same row ends
    Settings → Agents, where detected CLIs already added are left out). Next is
    disabled until an agent or provider is enabled, and while an add form
@@ -87,19 +108,19 @@ stepper above its content shows three steps, with Back / Next buttons:
 
 Which of the two opens is decided once per launch (`lib/firstRun.ts`), so
 adding the first agent doesn't swap one for the other. It first waits for a
-fresh check of the built-in agents (`refresh_builtin_agents`: what's on
+fresh check of the built-in agents (`agents.check_installed`: what's on
 `PATH`, and `node --version`), so the wrong one never flashes. It starts no
 agent.
 
 A **Default agent** setting tops the Thread step and the defaults under the
 agent list in Settings → Agents: a
 thread with nothing configured starts on it, on that agent's own
-default model. It is stored in the backend registry (`set_default_backend`);
+default model. It is stored with the agents (`agents.set_default`);
 until one is chosen, or if it is turned off or deleted, it is the first
 enabled ACP agent, else the first enabled agent. Thread types set to
 "<Agent>'s default" follow it, so their effort and mode pickers show that
-agent's own levels and modes; changing it clears those types' saved model,
-effort and mode. Each thread type can also pick just an agent, via its "<Agent>'s default"
+agent's own levels and modes; when another agent becomes the default, the backend
+clears those types' saved model, effort and mode. Each thread type can also pick just an agent, via its "<Agent>'s default"
 entry above that agent's models (ACP, Ollama or OpenAI-compatible alike), so
 the effort and permission pickers follow it without choosing a model.
 While Rust is still discovering an added ACP agent's models (it runs from the
@@ -198,7 +219,7 @@ image added in Settings replaces it. The characters, their palettes and
 wording are data in `@ai-leash/core/workspace` (`characters.ts`); the views
 read the selection from `@ai-leash/ui`'s `CharacterThemeContext`, which the
 desktop provides (`app/DesktopUiRoot.tsx`). The phone app takes the theme of
-the computer it shows (`character_theme`, see
+the computer it shows (the `character` of its `preferences`, see
 [Mobile](./mobile.md#what-it-does); `MobileUiRoot.tsx`), with the bundled
 artwork only. The web demo keeps the default look and wording. The selected character also adds
 presentation guidance to the agent's instructions, while the image itself is
@@ -231,7 +252,10 @@ file path, a command, a search. Every row, and the **Worked for** row, spans
 the transcript's width, so its hover highlight and its opened detail are the
 same width all the way down. Click a row to open its detail: the thought
 itself, or a tool's input and output. A failed tool call keeps its output
-(titled **Error**) available for inspection.
+(titled **Error**) available for inspection. While the agent uses a [Browser
+tab](./browser.md), its browser calls have a globe that shows
+[it](./browser.md#watch-it-and-take-over); one that has to wait because you
+took the page over says **Waiting for you to hand back**.
 
 Three or more consecutive thinking and tool steps form a group, shown as its
 latest step with a muted **Show N more** under it (one or two steps in a row
@@ -241,8 +265,7 @@ the newest step is always the one on show. Sub-agent steps and messages to
 other threads are never part of a group or a **Worked for** fold. What the
 agent sends elsewhere shows as lines on the left, in its turn, built like
 the incoming lines (see below) and opening into a bubble: **Message to**
-and the thread it went to, named like an incoming sender (**Task 123 ·
-*title***, **Project thread**) and linking to it, for a `send_message`
+and the thread it went to, named like an incoming sender (its title, or **Project thread**) and linking to it, for a `send_message`
 (tagged **Not sent** if it failed), and one **Sub-agent started · *job*** line per sub-agent a
 `spawn_sub_agent` call started, the job linking to the sub-agent's
 transcript tab (**Sub-agent not started** if the call failed), opening to
@@ -294,12 +317,14 @@ Worked (1 thought · 2 tools used) · Sub-agent started · Sub-agent finished
 · Worked for … (1 tool used) · reply*.
 
 While the agent is still working you see what it's up to rather than
-everything it has done: its latest message, and under it every tool call
-running right now (between steps, the one that just finished; or
-"Thinking…"). What came before sits above them in one **Earlier steps** row
-("4 tools used · 2 messages"); click it for all of it. While it's open, the
+everything it has done: every tool call running right now (between steps, the
+one that just finished; or "Thinking…"), and under them its latest message,
+right above **Working for**. The message stays put there while the steps above
+it come and go. What came before sits above them in one **Earlier steps** row
+("4 tools used · 2 messages", with a history icon rather than a finished
+tool's tick); click it for all of it. While it's open, the
 latest message sits in its place between the tool calls instead of under
-them; fold the row and it's back below. When a new message
+them; fold the row and it's back at the end. When a new message
 starts, the one before joins that row, and when the turn ends the row becomes
 **Worked for**, still open if you opened it. If the agent compacts partway
 through a turn, the steps on each side get a row of their own, but only its
@@ -314,8 +339,9 @@ time/copy line all start where the reply's text starts. The
 transcript is a centred column (it uses the whole width in a narrow panel).
 **Settings > Thread > Max transcript width** is a segmented switcher: SM
 (800 px), MD (912 px, the default), LG (1024 px), XL (1280 px), or Full (no
-maximum); the message box follows the same setting, and compact threads always
-fill their panel. A saved width from before SM and MD existed ("Default",
+maximum); the message box and a Markdown file's
+[Preview](./editor.md#preview-markdown) follow the same setting, and compact
+threads always fill their panel. A saved width from before SM and MD existed ("Default",
 800 px) becomes MD. A new thread keeps its 720 px landing width at SM and MD.
 Every message has a timestamp and a copy button, lined up with the
 message's text: under an agent reply they start where the reply's text
@@ -347,9 +373,9 @@ the same size as a tool row's status icon and in the same column, so on the
 left these lines line up with the tool rows around them. It turns into a
 white open/close chevron while you hover the line,
 then **Message from** (or **Note from**, for context the agent reads
-on its next turn without one being started) and the sender, **Task 42 ·
-*title*** or **Project thread**, followed by the sender's project (**Task 42 ·
-*title* · *project***) when it isn't this thread's. The sender is a link in the same muted
+on its next turn without one being started) and the sender, its title
+or **Project thread**, followed by the sender's project (***title* ·
+*project***) when it isn't this thread's. The sender is a link in the same muted
 colour as the rest of the line, brightening when you hover it, with no
 arrow. Clicking it opens that thread;
 clicking anywhere else on the line opens the message
@@ -421,8 +447,9 @@ instead of the browser:
   that file's own folder.
 - **Where they open**: a file opens in the side panel like a click in the
   file tree (code and text in the editor, Markdown in Preview, images and
-  PDFs in their viewers); an `.html`/`.htm` file opens in the in-app HTML
-  preview tab, the same one a tool call's **Preview** button opens. A
+  PDFs in their viewers); an `.html`/`.htm` file opens in a [browser
+  tab](./browser.md#html-files), the same one a tool call's **Preview** button
+  opens, or in the editor if you've set HTML files to open as source. A
   `#L12` or `#L12-L20` anchor opens the file at those lines in Source; any
   other anchor is ignored.
 - **Outside the checkout**: a path outside it isn't read into the app. A
@@ -433,9 +460,9 @@ instead of the browser:
 - **What isn't opened**: a file that can't be read (missing, a folder)
   shows a quiet toast instead of falling back to the browser. A file that isn't text
   opens to the editor's usual "Binary file" note, and a missing HTML file to
-  the preview tab's "Couldn't read" line.
+  the browser tab's "Couldn't open this file" message.
 
-The routing is one function, `routeLink` in `lib/markdownLinks.ts`
+The routing is one function, `routeLink` in `packages/core/src/workspace/fileLinks.ts`
 (external, file, preview or outside), called by `MarkdownLinkProvider`
 (`features/links/`, at the app root) as the `UiHost`'s `openLink`
 (`@ai-leash/ui/host`); a
@@ -475,6 +502,13 @@ model list each agent reported and refreshes it in the background, so the
 list is available as soon as you open a thread, and one agent failing
 to respond does not empty its list.
 
+What each agent offers (its models, efforts and modes, and why it can't be used,
+when it can't) is the topic `agents`, which every client follows
+(`crates/core/src/backend/offers.rs`; `useAgents` in the window). While a picker
+can show models, the window asks for them again once a minute
+(`agents.refresh_models`), as a server doesn't say when its list changes. The
+topic never has an agent's launch command, address or API key.
+
 A new thread starts from Settings > Thread's "Task and other threads" defaults first (and
 always their permission); whatever they leave unset comes from its project's
 most recent thread, then the app's own defaults.
@@ -482,6 +516,16 @@ most recent thread, then the app's own defaults.
 A new thread does not start the agent. Its model, effort and mode choices come
 from that remembered list, and the agent is started only when you send the
 first message. The agent then picks up what you chose before it answers.
+
+What the box of one thread offers is the topic `composer`
+(`crates/core/src/thread/composer.rs`; `useComposer` in the window): who answers,
+the model, the efforts and modes to pick from, the permission level, the agent's
+slash commands, whether it takes images, why nothing can be sent as things are, and
+the queue. A new thread has one too, before it has an id. A pick is
+`threads.pick`: the host saves it, and hands it to the thread's agent if that is
+running. Every message hands it over again, as a thread can come back to an agent that
+still runs from before. Picking another agent clears what went with the one before, and starts the
+new one if somebody has the thread open.
 
 If a thread's model is no longer offered once the model list has
 loaded — for example, it was removed from Ollama or the agent stopped
@@ -504,6 +548,24 @@ The native agent can use either:
   the field blank when editing to keep it. If the keychain can't be used,
   Settings says so and the key is stored unencrypted in the app's settings
   file instead.
+
+The page to add or edit an agent has a **Connection** row with a **Check** button. It asks about
+what's in the form, saved or not: whether the server answers for Ollama and an OpenAI-compatible
+API (the latter's API key isn't checked), and whether the program is found for an ACP agent,
+without running it. What it found is gone once the form changes. A [paired
+phone](./mobile.md#a-computers-own-settings) has the same check on a saved agent's page
+(`agents.check`; the window's is `agents.check_setup`).
+
+How the agents are set up is the topic `agent_settings`, and the methods
+`agents.save`, `agents.delete` and `agents.import` change it
+(`crates/core/src/backend/settings.rs`; `data/agentSettings.ts` in the window). Only
+the app's own window has these. A launch command or an address can hold a password,
+and whoever can write a launch command can run any program, so a paired phone
+doesn't even hear that they exist. It gets the agents' names, their kinds, why one
+can't answer and what they offer, and can check whether an agent answers or make
+another one the default. An API key
+goes to the backend and never comes back, not even to the window, which only knows
+that there is one.
 
 Open Settings from the gear button and select **Agents**. The built-in
 agents, other external ACP agents and the model providers (Ollama,
@@ -666,8 +728,7 @@ thread](./context-and-memory.md#what-the-agent-is-told-about-its-thread).
 
 Claude Code and GitHub Copilot are always listed in Settings → Agents, in
 their own **Built-in agents** group, under their old preset ids
-(`acp-preset-claude-code`, `acp-preset-github-copilot`; `backend/presets.rs`,
-mirrored in `data/backends.ts`). They can be turned off but not deleted. Each
+(`acp-preset-claude-code`, `acp-preset-github-copilot`; `backend/presets.rs`). They can be turned off but not deleted. Each
 runs AI Leash's adapter for it (below), which ships inside the app: nothing
 is downloaded from npm.
 
@@ -900,7 +961,8 @@ What it sends (all standard ACP v2 unless noted; the comparison with
 - **Permission questions** with real titles and diffs; "always allow"
   is remembered for the thread only, never written to Claude Code's
   settings files.
-- **Questions** (`AskUserQuestion`) as one form, **plans** as
+- **Questions** (`AskUserQuestion`) as one form, their options' previews
+  too (below, "Answer an agent's questions"), **plans** as
   `plan_update` plus an approval (a rejection is a deny Claude reads, with
   your feedback, so it revises the plan), **sub-agents** as `subagent_update`,
   background shells as notices, and compaction as compaction entries with
@@ -1008,8 +1070,8 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
   `AppState::background_results`), so results that come in while the agent
   works open one turn together: a line each in the transcript, one prompt
   for the agent. A result that comes in while the thread is idle starts its
-  turn at once. A thread saved before these rows were written gets one when it
-  loads (`messagesToEntries`), before each background result.
+  turn at once. A thread saved before these rows were written is shown one
+  before each background result (`Transcript::load`).
 - **Modes** are a config option of category `mode` only; there's no
   `session/set_mode`.
 - **Terminals.** The client-side `terminal/*` (and `fs/*`) methods are v1
@@ -1019,9 +1081,10 @@ What differs on v2 (`acp/connection_v2.rs`; v1 is `acp/connection_v1.rs`):
 - **Live tool output.** While a call runs, what it has output so far shows
   in its detail (expand the running row): each `tool_call_content_chunk`
   (text chunks in a row are one stream) and each output of an agent
-  terminal the call embeds sends the whole output so far as
-  `thread://{id}/tool_output` (`Effect::ToolOutput`, newest end kept). It is
-  never stored; the call's result replaces it when it ends. Both of AI
+  terminal the call embeds tells the whole output so far as an `output` event
+  (`Effect::ToolOutput`, newest end kept). It is never stored, only kept in
+  memory for whoever opens the thread meanwhile (`thread/live.rs`); the
+  call's result replaces it when it ends. Both of AI
   Leash's adapters stream shell output this way.
 - **Permission requests** carry their own `title` and `subject`: a
   `command` subject asks to run that command, a `tool_call` one shows the
@@ -1087,7 +1150,10 @@ older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
   opens as "Preparing file…" or "Terminal" shows its real title once the
   agent sends it. A call also carries its ACP `kind` and the files it's
   about (`locations`); the row shows the first file after the title unless
-  the title already names it, and an `.html` file gets a Preview button. A call's output is its `content`, or its `rawOutput` when
+  the title already names it, and an `.html` file gets a Preview button.
+  AI Leash's Claude Code and Copilot adapters title a shell call with the
+  agent's short description of it ("Shell" without one), never the
+  command, which the row shows after the title. A call's output is its `content`, or its `rawOutput` when
   it finished without any (Copilot's file views), rather than "(no output)".
   A failed call shows as an error, with the reason from `rawOutput` when it
   has one.
@@ -1139,45 +1205,64 @@ older v1 agents live in one place, `acp/mapping/v1_workarounds.rs`.
 Under the hood, `acp/mapping.rs`'s `TurnMapper` (with `acp/mapping/v2.rs`
 for v2's updates and `acp/mapping/v1_workarounds.rs` for the v1-only rules)
 turns each `session/update` into effects (text, status, tool call, tool
-call update, result, plan, compaction), which `acp/events.rs` applies: DB
-rows and `thread://{id}/…` events (`chunk`, `thinking`, `message_break`,
-`status`, `tool_call`, `tool_call_update`, `tool_result`, `plan`,
-`compaction`). A status line is a
-`status` row and a plan a `plan` row (its `PlanEvent` as JSON); neither is
+call update, result, plan, compaction), which `acp/events.rs` applies: each
+is saved, then told. A status line is a
+`status` row and a plan a `plan` row (its plan as JSON); neither is
 sent to a model as history (`thread::history`), and both are skipped wherever
 the last reply is read (sub-agent results).
 The mapper forgets running tool calls on each new prompt, so a call a
 cancelled turn never finished doesn't affect the next turn. Its tests
 replay short update sequences in the shapes `copilot --acp`,
-`claude-agent-acp` and AI Leash's v2 adapters send. On the frontend,
-`threadEntries.ts` adds `status` entries (`appendStatus`), closes a reply on
-a break (`breakMessage`), patches calls (`updateToolCall`) and places plans
-(`applyPlan`).
+`claude-agent-acp` and AI Leash's v2 adapters send.
 
-Every `thread://{id}/<type>` event a thread listens to goes through one pure
-function, `applyThreadEvent` in `@ai-leash/core/transcript`'s
-`threadEvents.ts`, over a `ThreadEvent` union of them all (`{ type:
-"chunk", payload }`). It has two halves because the desktop applies them
-at different moments: `applyEntriesEvent` (the transcript, batched once per
-frame in `features/thread/threadStreams.ts`) and `threadStateChanges` (plans,
-usage, the error banner and the rest, applied at once). What reaches
-outside the thread's own state stays in `threadStreams.ts`: an agent-picked
-`title` goes to the store, a `sub_agent_start` seeds the sub-agent's thread
-in the store and follows its stream (`applySubAgentEvent`), and a `done`
-re-reads a transcript opened mid-turn. The web demo replays recorded
-threads through the same function (`@ai-leash/core/demo`, see
-`debug-mode.md`), so it can't drift from the app.
+#### A thread's items and events
 
-#### One shape per event
+What a thread shows is a list of **items**: a user's message, a reply, a
+thought, a tool call with its result, a status line, a plan, a note, the start
+of a turn, a compaction, a change of agent. `ThreadItem` in
+`crates/protocol/src/transcript.rs` has them all. An item's id is the saved
+message it's part of and which part of that (`{ messageId, part }`), so items
+sort by id and keep theirs across restarts.
 
-The payloads of `thread://{id}/tool_call`, `tool_call_update`, `tool_result`,
-`plan`, `usage` and `rate_limit`, and of `permission://request` and
-`elicitation://request`, are Rust types in `crates/protocol`. The frontend's types for them are generated from those
-into `packages/core/src/types/generated/threadEvents.ts` (`@ai-leash/core`) by ts-rs, a test-only
-dependency: the `generated_types_are_current` test fails when the file is
+**Save first, then tell.** `thread/transcript.rs` makes items out of saved
+messages, both when a thread is opened and when one of its messages has just
+been saved or changed, so what a client sees come in is what it reads back
+later. `thread/live.rs` tells it, on the topic `thread` of the [host
+API](../plans/unified-host-api.md):
+
+- **the state**: the newest items, a cursor for the ones before them
+  (`threads.page`, a page at a time as you scroll up), the plans that still hold
+  from further up, and the thread's `info`;
+- **`item`**: a new item, or one that changed, in full: a call that got its
+  result, a plan with another status, a turn's opener once the turn has its time
+  and report;
+- **`text`**: a reply or a thought got longer. `at` says where it goes, so
+  hearing the same twice changes nothing, and a gap is noticed (the thread is
+  then told anew);
+- **`output`**: all a running call has said so far;
+- **`info`**: how the thread is doing, always in full: since when a turn runs, how the
+  last one ended, what went wrong and isn't over, the context usage, a usage limit
+  it waits on, whether the agent lost its session or can't see the history, the
+  native agent's system prompt. Each error has an `id` of its own, so the same one again is shown again.
+  One that ended a turn, or kept one from starting, is over once a turn starts; a
+  notice (`isNotice`: the agent didn't take the model you picked) stays for the
+  turn that ran without it.
+
+On the other end `applyThreadEvents` in `@ai-leash/core/transcript`
+(`threadState.ts`) keeps the items and makes the transcript's entries of them,
+one function for what was read back and what comes in. A message you just sent
+shows at once, and becomes the saved one when that arrives with the same
+`clientId`. `@ai-leash/client`'s `threadStreams.ts` follows each open thread, for
+the window (`data/threadStreams.ts`) and the phone app alike; a
+sub-agent's tab the same way by its own id. The web demo plays scripts through
+the same function (`@ai-leash/core/demo`, see `debug-mode.md`), so it can't
+drift from the app.
+
+The types on both ends are the Rust ones: ts-rs writes
+`packages/core/src/types/generated/` from `crates/protocol`. The
+`generated_types_are_current` test fails when a file is
 out of date, and `UPDATE_TS_TYPES=1 cargo test generated_types_are_current`
-rewrites it. Native turns emit the same tool call and result shapes as ACP
-agents.
+rewrites it.
 
 A thread keeps its external agent's session only once something has
 been sent in it. Opening a thread that has no messages yet, such as a
@@ -1212,7 +1297,9 @@ levels, the same as our adapters':
 While an agent's own modes are shown, AI Leash's level is not in effect: the
 agent decides from its mode when to ask, and every request it does send
 waits for your answer. A thread's level is kept, and applies again if
-you switch it to an agent or model without modes.
+you switch it to an agent or model without modes. The backend sees to this
+before every turn, and whenever a pick or the agent's modes change
+(`enforce_level` in `thread/composer.rs`).
 
 An external agent uses the same approval prompt when it asks AI Leash for
 permission. The prompt shows what's being approved: a command, a diff, the
@@ -1269,7 +1356,7 @@ side thread's, still uses the permission prompt), and
 any approval does. Rejecting picks the agent's `reject_once` option, so the
 agent hears "not this plan" rather than a cancelled turn, with your
 feedback under `_meta["sh.pgd.ai-leash"].feedback` on the selected outcome
-(`respond_permission`'s `feedback`). AI Leash's adapters read it through
+(`feedback` in `prompts.answer_permission`). AI Leash's adapters read it through
 `acp-core` (`SessionHost.askPermission`): the Claude adapter adds it to
 the deny message Claude reads ("The user didn't approve this plan. Their
 feedback: …"), the Copilot adapter sends it as the SDK's
@@ -1280,18 +1367,27 @@ feedback: …"), the Copilot adapter sends it as the SDK's
 An external agent can stop mid-turn to ask you for structured input, such as a
 choice between approaches or a value it needs. When it does, the thread input is
 replaced by a short form in the same compact card, one question at a time:
-a header line ("Asked you a question", with which question you're on and
-how long it has waited), the form's title and the agent's question in
-larger text, its options as compact rows each led by its number key (the
+a small header line (who asks, "Claude Code asks", then which question you're on, its topic and
+how long it has waited), the question in larger text, the only large line there is,
+its options as compact rows each led by its number key (the
 one you pick is highlighted; there are no radio buttons, though questions
-where you can pick several keep their checkboxes), then one row of buttons (**Submit** or **Next** first). Every piece of the agent's text (the question, titles, each option's label and description) shows in full, wrapped across as many lines as it needs, with its line breaks kept; agents send plain text, not Markdown. A long form scrolls inside the card so the buttons stay in reach. The thread's row in the nav panel highlights so you can find it
+where you can pick several have checkboxes), then one row of buttons (**Submit** or **Next** first). Every piece of the agent's text (the question, each option's label and description) shows in full and once, wrapped across as many lines as it needs, with its line breaks kept; agents send plain text, not Markdown. A long form scrolls inside the card so the buttons stay in reach. The thread's row in the nav panel highlights so you can find it
 if you're in another thread.
 
 - Pick an option, enter a value, or select several, depending on the question.
   Use **Skip** on optional questions, and **Previous**/**Next** to move around.
-- When a question comes with a free-text box (an "Other" answer, or a note on
-  your pick), it sits under that question's options rather than on a page of
-  its own, as a plain input whose placeholder says what to type.
+- **Previews.** Claude can send what an option would look like: a layout
+  drawn in text, or some code. The one for the option you've picked (the first
+  one that has a preview, until you pick) shows beside the options, or under them in a narrow
+  panel, and changes as you move the pick with `↑`/`↓`. A line under the
+  question says so. A big one scrolls
+  inside its own box. It's shown as text, never rendered as HTML.
+- When a question comes with a free-text box, for an answer that isn't among
+  the options or a note on your pick, it sits under them. Where you can pick
+  one, what you write in **Something else…** replaces the pick, and a pick
+  replaces what you wrote; where you can pick several, it's sent along with them.
+- `Enter` with nothing picked or typed doesn't skip a question: the card says
+  what's missing, and **Skip** is its own button.
 - **Submit** sends your answers to the agent.
 - **Decline** tells the agent you don't want to answer. The close button
   dismisses the form without answering, and so does stopping the turn.
@@ -1301,6 +1397,8 @@ The form is keyboard-first, like the permission prompt:
 | Key | Does |
 |---|---|
 | `1`–`9` | pick the question's options in order (toggle them when you can pick several); with nothing to fill in, `1` accepts and `2` declines |
+| `↑` / `↓` | move the pick; where you can pick several, move between the options, and `Space` ticks one |
+| `Tab` | from the options (one stop) to the preview, the text box and the buttons |
 | `Enter` | **Next**, or **Submit** on the last question (**Accept** with nothing to fill in) |
 | `Esc` | **Decline** |
 | `[` / `]` | step through several open questions ("1 of 3") |
@@ -1312,6 +1410,46 @@ the one you left.
 
 Full access doesn't apply here — the agent is asking you, not
 requesting approval, so a form always waits for you.
+
+### Where an open question or approval is kept
+
+Everything that waits for you is in one list in the backend, oldest first
+(`crates/core/src/prompts.rs`): permission requests and forms alike, from when
+they're asked until they're answered or the turn is over. Clients follow it as the
+topic `prompts` (`store/prompts.ts` in the window) and answer with
+`prompts.answer_permission` and `prompts.answer_question`. The first answer counts,
+and the others hear that it's settled. A thread's row says what it waits for
+(`waitingFor`), so a list of threads doesn't need the prompts themselves. Phones hear
+of them through the same list.
+
+### In the transcript
+
+An answered question is one row among the turn's tool calls: "Asked you a
+question", then the question, or how many there were. Open it for each question
+with your answer under it, or that you skipped or declined it. The answers are
+read back from the text the agent's own tool returned (`questionCall` in
+`packages/core/src/transcript/questions.ts`), so it works for threads saved
+before; a result it can't read for certain shows as the plain call, with its
+input and output.
+
+### How a form is read
+
+A question is a plain ACP form (`elicitation/create`), so any agent's works:
+an option's `description` is ACP's own. Which of a form's texts is the question
+is `elicitationQuestion`'s to say (`packages/ui/src/thread/elicitationForm.ts`):
+the message when there's one field, else each field's title. What ACP has no
+place for goes in `_meta["sh.pgd.ai-leash"]`, and a form reads right without it:
+
+| Field | On | Is |
+|---|---|---|
+| `preview` | an option | what it would look like: text for a monospace box |
+| `header` | a field | its topic, when its title is the question |
+| `otherFor` | a text field | the choice it's the "Something else…" of |
+| `isMessageFiller` | the schema | the message says nothing the questions don't |
+
+Our Claude adapter sends all four, and gives Claude the picked option's preview
+back with the answer. Copilot's `ask_user` has no previews. The request also
+carries the agent's name (`agentLabel`), when AI Leash knows it.
 
 To run a command yourself rather than asking the agent to use a tool, use
 shell mode from the thread input when it is available. The input is visibly
@@ -1341,6 +1479,8 @@ Sub-agents:
   model and effort the call picks (the tool tells the agent to pick them
   for the work: a stronger model and more effort for hard work, a cheaper
   one for simple lookups), else that agent's defaults.
+- Work in the owner thread's checkout, or in the worktree the call names for
+  a job (see [Where a sub-agent works](#where-a-sub-agent-works)).
 - Run at the owner thread's permission level, since a sub-agent has no
   message box of its own to answer a request in. Levels map by position,
   least access first: the owner's level is placed on the sub-agent's
@@ -1361,7 +1501,8 @@ Sub-agents:
   `message_sub_agent` (its handle is the result's `sub_agent`, and in `list_sub_agents`),
   for example to refine or fix what it did: the sub-agent picks up with
   its whole earlier context, on the same agent and model, and its new
-  final reply comes back as another result. It can't be messaged while
+  final reply comes back as another result. The message shows in the
+  sub-agent's transcript as it's sent. It can't be messaged while
   it's still running. A native sub-agent reloads its saved transcript;
   an ACP one reconnects and resumes its agent's own session
   (`session/resume`, with its remembered picks). If the agent can't resume
@@ -1376,7 +1517,7 @@ Sub-agents:
   in-memory cache (`AppState::sub_agent_backends`) first, else it rebuilds
   it from that row through the registry, as a thread's agent is, and from
   the owner thread's own row for the agent its results go back through.
-  Its checkout isn't saved: a sub-agent works in its owner's. If it can't
+  Its checkout is saved beside it (`threads.worktree_path`). If it can't
   be rebuilt, `message_sub_agent` says why: its agent was deleted, turned
   off or can't run here any more, or it was spawned before runtimes were
   saved.
@@ -1393,6 +1534,30 @@ Sub-agents:
   app runs, which wakes its owner, nothing launches agents at startup, and
   the owner's own turn the quit cut off isn't resumed either.
 
+### Where a sub-agent works
+
+Each job of `spawn_sub_agent` can name a `worktree`: one of the project's, by
+its path, its folder's name or its branch, or `main checkout`. So one thread can
+have sub-agents on several branches at a time. Without it a sub-agent works in the
+checkout the owner thread is in. The worktree has to be there already; the error
+lists those that are, and says how to make one. If one job names a worktree that
+isn't there, none of the jobs start.
+
+A sub-agent stays where it was started. When its owner [switches to another
+worktree](./tools.md#switch-to-another-worktree) it goes on in the old one, and
+`message_sub_agent` continues it there, after a restart of the app too. If that
+worktree is gone by then, it works in its owner's checkout, and the agent is told
+so. A worktree a sub-agent is running in isn't removed when a task finishes.
+
+What `spawn_sub_agent`, `list_sub_agents`, `read_sub_agent` and
+`message_sub_agent` answer says where a sub-agent works when that isn't the
+owner's checkout, and so do the Sub-agents tab, the line above its transcript,
+and **Tools** on the phone. The sub-agent itself is told in its guidance, and by
+`thread_info`. It can't show its files with `open_file`, as the panel shows the
+owner's checkout: it's told to give the path in its result instead.
+
+### Following sub-agents
+
 When a sub-agent is started, the `spawn_sub_agent` row says how many it
 started. Open the row to see one line per sub-agent: whether it is running,
 finished or failed, its job, model, how long it ran and its latest step, and
@@ -1401,9 +1566,11 @@ at once. You can also open a sub-agent's transcript from the Sub-agents view;
 see [the UI shell guide](./ui-shell.md). A sub-agent's tab is the same transcript a
 thread uses, without the message box: the same grouping, rows, fades,
 scroll-to-bottom button and empty / loading / error states, opening at the
-end and following new output. A line pinned at its top, above the
-scrolling transcript, shows its model and whether it is running, finished
-or failed.
+end and following new output, whenever it's opened and whichever thread
+is. A line pinned at its top, above the
+scrolling transcript, shows whether it is running, finished
+or failed, its model and effort, and where it works if that isn't its thread's
+checkout.
 
 While any sub-agent or background terminal of the thread is running,
 one banner sits just above the message box, as the last row of the banner
@@ -1414,16 +1581,16 @@ come first, each with its title cut to one line (the full text on hover)
 and how long it has run. A sub-agent that stopped on a usage limit stays
 listed until it is continued, as "Rate limited · resets 3:05 PM" (its
 pending limit, the one a thread's usage-limit banner shows, from
-`list_sub_agents`' `rateLimitResetAt`), and the line adds "· 1 sub-agent
+`SubAgent.limitResetsAt`), and the line adds "· 1 sub-agent
 rate limited"; once the reset time passes it reads "Was rate limited ·
 reset 3:05 PM" and the line "· 1 sub-agent was rate limited". Either way
 its row has an X that takes it off the list, for one that isn't needed any
-more: `clear_rate_limit` forgets its pending limit (and stops any resume
+more: `usage.forget_limit` forgets its pending limit (and stops any resume
 timer), and it stays a finished sub-agent that can still be continued.
 With only rate-limited ones left, the banner shows an hourglass instead
-of the spinner. Recording or clearing a sub-agent's limit refetches the
-list (`rate_limit::publish` emits `sub_agent://lifecycle` for its owner). Selecting one opens its transcript in a tab, and its stop icon
-stops it (`cancel_prompt` on its session, as the Sub-agents view does). A
+of the spinner. The host tells of the list again when a sub-agent's limit is
+recorded or cleared (`rate_limit::publish`). Selecting one opens its transcript in a tab, and its stop icon
+stops it (`threads.stop`, as the Sub-agents view does). A
 sub-agent that has background terminals of its own has a chevron and shows
 them nested beneath it, expanded at first. A sub-agent whose own turn is
 over but whose command still runs stays listed as "Waiting" (it isn't
@@ -1434,9 +1601,9 @@ the expanded list and the banner itself; the banner is gone as soon as
 nothing runs. Starting a sub-agent doesn't switch the side panel to the
 Sub-agents view on its own: the banner is the cue. It reads the same live
 lists as the Sub-agents view and the commands' output tabs (`useSubAgents`,
-`useBgTerminals`, updated by start/finish events, no polling; a 1s tick
-only advances the times), so it works the same for local and ACP
-threads. Each command's owner is its `BgTerminalSummary.threadId`,
+`useBgTerminals`, over the topics `sub_agents` and `background_terminals`; a 1s
+tick only advances the times), so it works the same for local and ACP
+threads. Each command's owner is its `BackgroundTerminal.threadId`,
 the thread or sub-agent that started it. It's `banners/RunningBanner.tsx`, which draws the
 reusable `RunningTree` (`@ai-leash/ui/panels`); the grouping and the summary
 wording are `packages/core/src/workspace/runningItems.ts`.
@@ -1470,8 +1637,7 @@ the project thread. Each opens a new one, as a **Side thread** tab in the
 right-hand panel. Once the side thread has a title (from your first message,
 or the one its agent sets), the tab shows that title instead, as do the tab
 while you drag it and the chips that name the side thread (`useTabTitle`,
-which reads the hidden row through `get_thread`; it refreshes with the thread
-list and when a turn ends). Like any tab it can be dragged into the thread area. A
+from its row, which the nav panel's list leaves out). Like any tab it can be dragged into the thread area. A
 line at the top of its transcript says which thread it belongs to (its
 "main thread"): #83, the project thread, or the thread's title.
 
@@ -1519,12 +1685,13 @@ How it's built: a side thread is a `threads` row with `role =
 copying its project and worktree (`db/side_threads.rs`). The frontend mints
 its id when the tab opens (`openPanelTab("sidethread")` in `panelSlice.ts`,
 a `sidethread` tab with `threadId` = the main thread and `sideThreadId`);
-`SideThreadTab.tsx` calls `open_side_thread` on every mount, which writes the
-row the first time (at Ask first) and registers its checkout for this run, then
-seeds its agent pick (its own saved one, else the main thread's without its
-agent mode) and renders an ordinary compact `ThreadView` for it, without a
-checkout bar. Its agent and permission picks are saved like a listed
-thread's (`isOpenSideThread`). `closeTab` deletes it (`delete_thread`,
+`SideThreadTab.tsx` calls `threads.open_side` on every mount, which writes the
+row the first time and registers its checkout for this run, and renders an ordinary
+compact `ThreadView` for it, without a checkout bar. The backend gives the new row
+its agent (`for_side` in `thread/selection.rs`): the main thread's, with its effort
+but not its model or agent mode, unless Settings > Threads has one for side
+threads. Its permission level is that of Settings, Ask first if none is set. Its picks are saved like any
+thread's. `closeTab` deletes it (`threads.delete`,
 which stops its turn and connection, and those of its sub-agents; what a
 stopped turn still writes after that is dropped, except its usage:
 `db::mark_deleted`). `ThreadContext` gives it the
@@ -1532,6 +1699,88 @@ stopped turn still writes after that is dropped, except its usage:
 (`read_main_thread`/`read_main_thread_turn` natively and over the bridge, the
 read-only board tools) and refusals for anything else
 it calls.
+
+## Marking a thread as done
+
+**Mark as done** in a thread's menu moves it to **Done**. If AI Leash made a
+worktree for the thread, that's removed with it: one you asked for with
+**New worktree…** as you started it, one that was made to start its task, or one
+its agent [switched to](./tools.md#switch-to-another-worktree) a new branch in.
+Its branch stays, and what still runs in the worktree is stopped first.
+
+- If the worktree has uncommitted changes, or commits that aren't merged
+  anywhere, you're asked first: **Remove worktree** goes ahead, and **Keep it
+  open** leaves the thread as it was. Commits that were squashed or rebased into
+  the main branch count as merged.
+- If the worktree can't be removed, you're told why, and the thread isn't
+  marked as done.
+- A worktree where another thread that isn't done, or a running sub-agent,
+  works stays: it goes with the last of those threads.
+
+For a worktree that was there before you picked it, you're asked:
+**Remove worktree** or **Keep worktree**. **Do this every time** keeps your
+answer for the next ones. Change it in **Settings > Threads**, under **When a
+thread is done**: **Ask each time** (the default), **Remove worktree** or **Keep
+worktree**. Whichever it is, you're still asked before work is lost. You aren't
+asked while another thread works there, or if the worktree is a project in AI
+Leash itself, as it stays then.
+
+Finishing a task on the board asks the same for the threads that are done with
+it, once for all of them when you finish several. An agent that moves a task to
+Done can't ask you: it goes by the setting, and with **Ask each time** the
+worktree stays.
+
+A thread you mark as not done again works in the main checkout from then on, if
+its worktree was removed.
+
+For threads from before AI Leash kept track of which worktrees it made, you're
+asked too, unless they were started for a task.
+
+How it's built: `threads.set_done` answers `loses_work` while `confirmedLoss` is
+false. A client that leaves that out can't ask, so the worktree stays if it has
+such work. It answers `asks_worktree` for one that wasn't made for the thread
+when `pickedWorktree` is `ask` and so is what's set
+(`HostPreferences.pickedWorktrees`, the computer's, so phones have it too).
+`threads.borrows_worktree` says that a thread's worktree isn't its own
+to remove (`thread/worktree.rs`).
+
+## Cleaning up after a thread
+
+Work often leaves something behind that nobody wants to keep: a second
+worktree, a copy of some data in a temporary folder, a test table, a service
+that still runs. As soon as an agent makes something like that, it marks its
+thread as having something to clean up, with its `set_needs_cleanup` tool, and
+takes the mark off once nothing is left that has to go. A sub-agent or a side thread marks
+the thread it belongs to, and leaves clearing the mark to that thread.
+
+The thread's hover card in the nav panel says so, and its menu has
+**Cleanup…**, to have the agent clean up.
+
+When you mark such a thread as done, or finish its task on the board, AI Leash
+asks first:
+
+- **Have the agent clean up** sends the thread a message. The agent looks back
+  over the thread for what was left, and removes it. The thread isn't marked as
+  done; do that once the agent is through.
+- **Mark as done anyway** leaves everything as it is.
+- **Cancel** does nothing.
+
+Deleting a thread asks too, as nothing reminds you of it afterwards: have the
+agent clean up first, or choose **Delete anyway**.
+
+Finishing several tasks at once says which of their threads left something, and
+leaves those unticked.
+
+AI Leash marks a thread itself when it leaves a worktree that nothing else would
+remove, such as one the agent
+[switched away from](./tools.md#switch-to-another-worktree).
+
+It's one flag, `threads.needs_cleanup`, which clients have as
+`Thread.needsCleanup`; what was left is only in the thread itself.
+`threads.set_done` answers `needs_cleanup` while `confirmedCleanup` is false. A
+thread with a task answers with the task's confirmation, as `board.finish_task`
+does. A client from before this doesn't send `confirmedCleanup`, and marks a
+thread without a task as done without asking.
 
 ## Rich replies
 
@@ -1658,7 +1907,7 @@ selection and the focus. The text is taken when the selection settles, and
 `ThreadView` hands it to `ThreadComposer` as its `quote` prop (a new object each
 time, cleared through `onQuoteInserted` once it's in, so a remount or a dev
 hot reload can't insert it twice), which inserts `insertQuote`'s result (`packages/core/src/text/quote.ts`) at the
-textarea's selection and focuses the box. **R** and **Esc** are the
+message box's selection and focuses the box. **R** and **Esc** are the
 `quoteSelection` and `dismissQuote` shortcuts, handled by `QuoteSelection`'s
 own `useShortcuts` only while its button shows, so no other thread or
 `ShellCommands` claims them. The Side thread button (`quoteInSideThread`, **S**)
@@ -1667,7 +1916,7 @@ side thread: the store's `quoteInSideThread` (`panelSlice.ts`) picks the side
 thread tab (or opens one), activates it, and parks the text by its side
 thread id in `sideThreadQuotes` (in memory only). That side thread's
 `ThreadView` takes it as its `quote` as soon as it's mounted (a new tab once
-`open_side_thread` is done) and clears it (`clearSideThreadQuote`), so it goes
+`threads.open_side` is done) and clears it (`clearSideThreadQuote`), so it goes
 in once.
 
 While the agent is working, **Stop** cancels the current user-initiated turn.
@@ -1676,61 +1925,101 @@ the stop takes effect.
 
 You can prepare another request while a turn is running. Select **Queue** to
 place it after the current turn (or press **Ctrl+Enter**). Queued messages
-show as chips in a drawer at the top of the message box and are sent in
-order, one per turn. Each chip has **Send now** and **×** (remove). Hover a
+show as chips in a drawer at the top of the message box and are
+[sent together](#send-stop-and-queue-messages) when the turn ends. Each chip
+has **Send now** and **×** (remove). Hover a
 chip for the whole message. Click the drawer's handle to collapse it to a
 summary (**2 Queued messages**) and the summary to open it again, as with
 the attachments and review comments drawers.
 
 The queue belongs to the thread and is kept by the backend, not the
 thread on screen. Switching to another thread, the board or Settings keeps it,
-and when the thread's turn ends its next message goes out even if you
+and when the thread's turn ends what's queued goes out even if you
 are looking at something else. This works the same for plain threads, task
 threads and the project thread, on native and external agents. Each message
-goes with the agent, model, effort and mode that were picked when you queued
-it, and carries its attachments.
+goes with the agent, model and effort that were picked when you queued
+it, and carries its attachments. The agent's mode, like AI Leash's permission level,
+is the one the thread has when the message goes: a stricter one you picked since
+holds for it too, and an approved plan doesn't put it back in plan mode.
 
-- **Stop** keeps the queue but doesn't send the next message when that turn
+- **What's queued goes as one message**, in one turn, as in Claude Code's own
+  terminal app: the texts in order, a blank line between them, with all their
+  attachments. The thread shows it as one message of yours.
+- **Another pick waits.** A message queued with another agent, model, effort or
+  mode than the one before it ends that message: it and what follows it go when
+  the next turn ends.
+- **A slash command goes by itself**, since the agent would take any text after
+  it as part of the command.
+- **Stop** keeps the queue but doesn't send it when that turn
   ends. What's queued waits for **Send now** or the next turn end.
-- **Send now** on an idle thread sends the message at once. While a turn is
-  running, it stops that turn and sends the message as soon as it has
-  stopped, ahead of the rest of the queue. It doesn't wait for the turn to
-  finish: you asked for it now, and waiting would make it the same as
-  moving it to the front.
+- **A failed turn** holds the queue too: one that ends in an error, a
+  [usage limit](#usage-limits) included, or a message that couldn't be sent.
+  What's queued would mostly only fail the same way. It goes on when you press
+  **Send now** or send another message, or when a later turn of the thread ends
+  without failing, such as the one a usage limit's automatic resume starts. A
+  command or `/compact` that finishes meanwhile doesn't send it.
+- **Send now** on an idle thread sends at once. While a turn is running, it
+  stops that turn and sends as soon as it has stopped, however it ends. It
+  doesn't wait for the turn to finish: you asked for it now, and waiting would
+  make it the same as moving it to the front. On the first chip it sends what
+  would go together anyway; on a later one, that message goes first and by
+  itself.
+- **Sending a message while the queue is held** (after **Stop**, a failure or a
+  restart) sends it together with what's held, in the order you wrote them. If
+  they can't all go as one message, the new one goes first, by itself. While a
+  stopped turn is still ending, it goes as soon as that turn has ended.
 - **After a restart** the queue is still there. Nothing is sent on launch
   (the turn it was waiting on ended when the app quit); it goes after that
   thread's next turn ends, or with **Send now**.
+- **A message that's refused** right away, as when no model is picked, goes back
+  into the message box it was sent from, before anything typed there since, with
+  its attachments. If you've gone to another thread by then, it's there when
+  you're back. A new thread that couldn't
+  start is a new thread again.
 - **A failed send** (the agent was turned off or deleted, an attachment is
   gone, the agent process died) puts the message back at the head of the
-  queue. Its chip shows an alert icon and its tooltip says why. A turn that
+  queue. Its chip shows an alert icon and its tooltip says why; messages that
+  were going together all go back, as they were. A turn that
   fails once it's running already saved the message, so that error shows in
-  the thread as usual and the message isn't queued again.
+  the thread as usual and the message isn't queued again. The same goes for an
+  agent that can't be started once it has the message. Each holds the rest of the
+  queue, as above.
 - **Attachments** on a queued message are kept by the startup cleanup of
   unused attachments, however long they wait.
 
 How it works (`crates/core/src/thread/queue.rs`): queued messages are rows in
 the `queued_messages` table (`db/queued_messages.rs`), ordered by
-`position`. Commands queue, edit, remove, reorder, list and send one now.
-After every change the backend emits `thread://queue` with that thread's
-whole queue; the frontend (`data/queuedMessages.ts`) only renders it and
-calls the commands. Every turn end, native (`agent_loop`) or ACP
+`position`. Every message goes this way (`threads.send`), also in an idle thread,
+where it's sent at once: a client doesn't have to know whether a turn is running,
+which could have changed meanwhile. `queue.edit`, `queue.remove`, `queue.move` and
+`queue.send_now` change what waits, and the topic `composer` has the thread's whole
+queue, told again after every change. Every turn end, native (`agent_loop`) or ACP
 (`acp::process`), goes through `board::messaging::on_turn_end`, which first
-asks the queue to send its head. The user's queued message goes before board
+asks the queue to send what's next. The user's queued messages go before board
 messages waiting for that thread; those wait for the next turn end.
-`/compact` and `!commands` run no turn, so their commands drain the queue
-when they finish. A message is sent through the same `Backend::send` as a
-typed one, and the backend emits `thread://{id}/user_message` so an open
-transcript shows it straight away.
+`/compact`, `/clear`, **Retry** and `!commands` don't go through the queue. They
+claim the thread while they run, so nothing is sent meanwhile, and the queue goes on
+when they're done.
 
-No message is sent twice: the head is taken off the table in one step under
-the DB lock, and `QueueGate` lets only one message per thread be on
+No message is sent twice: what goes is taken off the table in one step under
+the DB lock, and `QueueGate` lets only one send per thread be on
 its way at a time, from when it's taken until its turn starts
-(`thread::set_generating`). Any other trigger in between does nothing.
-`cancel_prompt` marks the thread held, so the stopped turn's end
-sends nothing. Send now on a busy thread moves the message to the head and
-cancels without that mark. Queueing a message into an empty queue on a thread
-that's already idle sends it straight away, in case the turn ended while it
-was on its way.
+(`thread::turn_started`). Any other trigger in between does nothing. The client
+makes each message's id (`clientId`), so one that's sent again, because the answer
+got lost, is the same message. A message that went with others is saved with all
+their ids (`messages.joined_client_ids`; the item in the thread has the last
+one's). `threads.stop` marks the thread held, so the stopped
+turn's end sends nothing. A failure marks it too (`thread::turn_ended` for a turn,
+native and ACP alike), and that mark stays until one of the above clears it. Send
+now on a busy thread moves the message to the head and stops the turn without
+Stop's mark. These marks are kept while the app runs: after a restart nothing is
+held, and nothing is sent either until a turn ends or you send something.
+
+**Starting a thread** is one call too (`threads.start`, `thread/start.rs`): the
+project, the checkout (the main one, a worktree there is, or a new one), what's
+picked, and the first message. If anything is wrong with it, there's no thread, and
+no worktree either. The client makes the thread's id, so asking twice starts one
+thread.
 
 Background follow-up turns caused by a completed sub-agent do not block you
 from sending another request. Your message waits its turn and is processed
@@ -1748,14 +2037,18 @@ start of a folder or word come first, then shorter paths. Each word you type
 case-sensitive. The list skips what `.gitignore` ignores,
 and lists folders with a trailing `/`. Use the arrow keys and **Tab** or
 **Enter** to pick, or **Escape** to close the list. The pick is written into
-the message as `@path` (quoted, `@"my file.md"`, when the name has spaces);
-**Backspace** right after a picked mention removes it whole. You can point at
+the message as `@path` (quoted, `@"my file.md"`, when the name has spaces),
+which the box shows as a chip (see [Mentions in the message
+box](#mentions-in-the-message-box)). You can point at
 lines too, by adding them after the path, `@path:12` or `@path:12-18`, as a
 review does (see [Send a code review](#send-a-code-review)). The whole file
 is still attached, once, however many times it's mentioned.
 
 You can also right-click a file or folder in the Files tab and choose
-**Mention in thread**, or drag it from the tree onto the message box.
+**Mention in thread**, or drag it from the tree onto the message box. An open
+file's tab works the same way: drag it onto a message box, or choose **Mention
+in thread** in its right-click menu. That's for a file in the thread's working
+directory; the tab of a file outside it only moves.
 
 When you send, every `@path` in the message that names something inside the
 working directory goes to the agent with it:
@@ -1779,10 +2072,18 @@ to them and selects them. An `@` that doesn't name an attached file stays as
 you typed it. A mention that only appears inside code, where it can't be a
 badge, shows as a chip under the message instead.
 
+A just-sent message shows its chips before the host's copy is back. The app
+looks up what each token names as it sends (`useMentionLookup`, over
+`mentionResolver` and `mentionedIn` in
+`packages/core/src/text/mentionChips.ts`): in the threads, shells, Actions,
+background terminals, tabs and folders it has at that moment. Nothing is
+remembered from the pick or drop that wrote the token, so this holds for a
+draft written before AI Leash was reopened, or on the phone.
+
 Under the hood, the stored message ends in an `<ai-leash-mentions>` trailer
 naming the paths (and, for the native agent, holding the contents). The
-transcript hides it and the thread title ignores it. The picker uses the
-`search_mentions` command; `crates/core/src/mentions.rs` finds the `@path`s and
+transcript hides it and the thread title ignores it. The picker uses
+`composer.mentionable_files`; `crates/core/src/mentions.rs` finds the `@path`s and
 writes the trailer. Reading the files and handing them to an agent is the
 shared `crates/core/src/file_context.rs` (size caps, `native_block` for the
 native agent, `acp_blocks` for ACP), which any feature that attaches files
@@ -1795,7 +2096,125 @@ popover above the input, so their rows, highlight and footer match the
 palette's. A file row shows the file's tab icon (`features/tabs/fileIcon.ts`:
 code or text; a folder for a directory), its name, then its folder muted and
 truncating. The same menu lists threads after the files (see [Mention a
-thread](#mention-a-thread)).
+thread](#mention-a-thread)), then [terminals and Browser
+tabs](#mention-a-terminal-or-a-browser-tab).
+
+## Mentions in the message box
+
+The message box draws each mention it recognises as a chip in the line of text:
+the kind's icon and the thing's name (a file's name and lines, a folder's name,
+a thread's title, a terminal's name such as **Terminal 2**, a Browser tab's page
+title). Hovering shows the kind and the full name: a file's path, a tab's
+address. The text underneath is still the token (`@terminal:3f9a2c1b`), so
+drafts, the host API and what's sent are the same with or without chips.
+
+A chip is one character to the caret: **←** and **→** step over it,
+**Backspace** and **Delete** take it whole, copying it copies its token, and a
+pasted token becomes a chip. **Ctrl+Z** undoes all of that. A token you type
+yourself stays text until you go on past it, so it doesn't turn into a chip
+half-written. A pick or a drop writes a space after the token; if deleting a
+chip would leave only spaces in the box, they go with it, so the box is empty
+again.
+
+- A thread, terminal or Browser tab that's gone (a closed shell or tab, a
+  deleted thread) is a dashed, muted chip with the handle: **Terminal 3f9a2c1b
+  (closed)**, **Thread 8d21e0aa (deleted)**.
+- A token the app can't place stays text: an `@` naming no file in the working
+  directory, or an ordinary `@word`. So do paths the file tree hides, such as
+  `node_modules`.
+
+Names are looked up as the box draws, in what the app has now (its threads,
+shells, Actions, background terminals, open tabs and folder listings), not in
+anything remembered from the pick or drop that wrote the token. A draft written
+before AI Leash was reopened has its chips too. The phone's box draws the same
+chips; it has none of the computer's Browser tabs, so those show as **Browser
+tab** and the handle.
+
+While something you can mention is dragged over a message box (a thread, or a
+file, terminal or Browser tab, from a tab, the nav panel, the board or the file
+tree), the box shows the chip it would add, dashed, at the caret, or at the end if you never put the caret anywhere else. It isn't in
+the message until you drop it, which writes it right there. Move away and it
+goes. Over its own box a dragged thread shows no chip: the box says **A thread
+can't mention itself**, in the placeholder's place or under what you wrote, and
+dropping does nothing. A screen reader hears **Drop to mention** and the name,
+once.
+
+The box is a CodeMirror field whose document is the plain message
+(`packages/ui/src/composer/messageField/`), with each token from
+`mentionTokens` replaced by an atomic widget. What a token names comes from the
+app as `resolveMention`: `mentionResolver`
+(`packages/core/src/text/mentionChips.ts`) over the desktop's
+`useMentionLookup` or the phone's (`apps/mobile/src/useMentionLookup.ts`).
+`MentionPill` (`@ai-leash/ui/primitives`) is the chip, in the box and in sent
+messages.
+
+## Mention a terminal or a Browser tab
+
+To show the agent what a terminal says, or point it at a page you have open,
+drag that tab onto any thread's message box. It's written in at the caret as
+`@terminal:<handle> ` or `@browser:<handle> `, shown as a
+[chip](#mentions-in-the-message-box). The terminal can be one of your shells, an Action's output
+tab or a background terminal's tab. **Mention in thread** in the tab's
+right-click menu does the same, into the message box you used last. While the
+tab is over a message box, the box [shows the chip to
+be](#mentions-in-the-message-box), and dropping leaves the tab where it was.
+
+Or pick it from the `@` menu, which writes the same. After the files and threads
+it lists, each with its tab's icon and name:
+
+- **Terminals**: the shells of the thread's working directory, the Actions there
+  that have output (run since AI Leash was started), and the thread's background
+  terminals. A side thread's are its main thread's. A tab needn't be open.
+- **Browser tabs**: those open on this thread, in the middle or the side panel.
+
+What you type after the `@` is matched against the names. `@terminal:` lists
+only terminals and `@browser:` only Browser tabs (`@term` and `@brow` list all
+of that kind too), filtered by what follows. The phone's menu has the
+terminals, but no Browser tabs, since it has none of the computer's.
+
+When you send:
+
+- **A terminal**: the agent gets what it shows at that moment. For a shell,
+  that's its screen and recent scrollback as plain text (and, under a
+  full-screen program, both the program's screen and what was there before);
+  for an Action or a background terminal, its status and output. The limit is
+  the one of a tool's output (20 KB), for each terminal, keeping the newest
+  part. The agent can read it again later with `read_terminal`, and can't type
+  into it or stop it. An Action stands for its latest run in the thread's
+  working directory.
+- **A Browser tab**: the agent is told its title and address, and that it can
+  use exactly that tab: it selects it with `browser_tabs` (`tab`), then the
+  other browser tools act on it (see [Agents in the
+  browser](./browser.md#agents-in-the-browser)). This works for a tab of
+  another project too.
+
+Both kinds of agent get the same: the native agent in the message itself,
+which the history and a retry keep, and an external ACP agent as a text block
+each in the prompt. What a mention opens to the agent lasts as long as the
+message that has it: retrying from an earlier message or clearing the thread
+takes it away. Only your own messages give it, so a token that another thread
+sends, or that an agent writes to its sub-agent, opens nothing.
+
+In the sent message the token shows as a chip with the tab's title; the chip
+only names it. A token that names nothing, such as a tab closed before you
+sent, stays as text.
+
+A draft's mentions still resolve after AI Leash is reopened. A shell that
+hasn't been started since is read from what was saved of it, and a Browser tab
+is one the window kept: it tells the backend of every saved tab at startup,
+shown or not, and the agent's first use of it opens its page again. What ends
+with the app stays text: a background terminal, and the shells and tabs of a
+new thread that was never sent.
+
+Under the hood, the stored message gets an `<ai-leash-terminal-mentions>` and
+an `<ai-leash-browser-mentions>` trailer, after the thread mentions' and before
+the file mentions'. Each names what was mentioned
+(`items='[{"handle", "title", "kind", "id"}]'`) and, for the native agent,
+holds what the agent got. The transcript and thread titles hide them
+(`mentions::strip_trailer`, `splitMentions`), and a user entry carries the
+chips' handles and titles (`terminals`, `browsers`). The code is
+`crates/core/src/tab_mentions.rs`; a handle is the first 8 characters of the
+terminal's or tab's id.
 
 ## Insert an emoji with :
 
@@ -1821,8 +2240,8 @@ To point the agent at another thread, drag the thread onto any thread's message
 box: the main thread, a task thread, a project thread or a side thread, with or
 without a project. It's written in at the caret as `@thread:<handle> `, the
 thread's handle being the first 8 characters of its id (the one `list_threads`
-shows and `read_thread` and `send_message` take). **Backspace** right after it
-removes the whole token, like a picked file. You can drag:
+shows and `read_thread` and `send_message` take), shown as a
+[chip](#mentions-in-the-message-box) with the thread's name. You can drag:
 
 - **A nav panel row**: any thread, task thread or projectless thread, from any
   project, and a project's own row (its project thread).
@@ -1830,9 +2249,9 @@ removes the whole token, like a picked file. You can drag:
   sub-agent's transcript tab.
 - **A board task card** that has a thread.
 
-While a thread is over a message box, the box shows a **Drop to mention this
-thread** target in its drawer. Over the dragged thread's own box it says **A thread
-can't mention itself** instead, and dropping there does nothing. The same is
+While a thread is over a message box, the box [shows the chip to
+be](#mentions-in-the-message-box). Over the dragged thread's own box it says **A
+thread can't mention itself** instead, and dropping there does nothing. The same is
 on each source's menu as **Mention in thread** (a nav panel row's ⋯,
 right-click or Shift+F10 menu, a project's row included; a thread tab's
 right-click menu; a task card's ⋯): it goes into the message box you used last that isn't
@@ -1842,21 +2261,19 @@ panel's row for the thread (or project board) you have open doesn't offer it.
 Or pick it from the `@` menu: after the files, the menu lists the threads
 whose title matches what you typed after the `@`, under a **Threads** heading
 (the files then get a **Files** one). A thread's row has the thread icon and its
-name (**Task 12 · *title***, **Project thread** or its title); a side thread's
+name (**Project thread** or its title); a side thread's
 says **Side thread**, muted. It lists only the threads of the project you're
 typing in (the nav panel's threads there, done ones too, and its project
 thread; for a thread without a project, the other threads without one; a new
 thread gets the same list for the project it's for) and
 the side threads of the thread you're typing in, never that thread itself.
 A side thread's box lists its project's threads the same way. The list
-comes from `list_mention_threads` (`db::list_mention_threads`; for a new
-thread, which has no id yet, from the nav panel's list) and refreshes
-on `thread://changed` with the nav panel's. Type `@thread:` to list only threads,
+comes from `composer.mentionable_threads` (`db::list_mention_threads`; for a new
+thread, which has no id yet, by its project), asked each time the menu opens. Type `@thread:` to list only threads,
 filtered by what follows. The threads are matched with the command palette's
 fuzzy matcher (`packages/core/src/text/fuzzyMatch.ts`) on their name, most recent first among
 equals, and capped at 50 like the files (`MAX_SEARCH_RESULTS` in
-`mentions.rs`). Picking one writes its `@thread:<handle> `, which **Backspace**
-then removes whole too.
+`mentions.rs`). Picking one writes its `@thread:<handle> `.
 
 You can also type the token yourself, `@thread:` and a thread's handle:
 `compare this with @thread:1a2b3c4d`. The thread can be in any project, or in
@@ -1907,7 +2324,7 @@ stays plain text and nothing is attached.
 
 In the sent message, each `@thread:<handle>` token naming one of the threads it
 mentioned shows in place as a small chip instead of the token text: the
-thread's icon and its name, **Task 12 · *title***, **Project thread** or the
+thread's icon and its name, **Project thread** or the
 thread's title, then its project (**Project thread · *project***) when it isn't
 this thread's (a projectless thread's says **No project**). The tooltip has the
 full name, and a long one truncates. Selecting the chip opens that thread: a
@@ -1917,11 +2334,10 @@ title), and its tooltip says **Sub-agent of** the thread that spawned it.
 Selecting it switches to that thread, unless it's the one on screen, and opens
 the sub-agent's transcript tab there, as the **Sub-agents** tab does (or
 brings it forward if it's already open). A thread deleted since shows as a
-muted, disabled **deleted thread** chip. A
+dashed, muted **deleted thread** chip. A
 token the backend didn't resolve (this thread itself, an unknown thread) stays as
 typed, and one that only appears inside code shows as a chip under the
-message, like a file mentioned there. The message box itself is a plain text
-field with no chips, for files or threads, so there the token stays as text.
+message, like a file mentioned there.
 
 Under the hood, the stored message gets an `<ai-leash-thread-mentions>` trailer
 right after the text, before any `<ai-leash-mentions>` one:
@@ -1935,7 +2351,9 @@ reply quoting a trailer can't be taken for one. The code is
 `crates/core/src/board/thread_mentions.rs`, which shares
 `read_thread`'s header (`board/read_thread.rs`).
 
-Dragging works like this: every mounted composer registers its dock as a drop target in
+Dragging works like this, for threads and for the other tabs a message box takes
+([files](#mention-files-with-), [terminals and Browser
+tabs](#mention-a-terminal-or-a-browser-tab)): every mounted composer registers its dock as a drop target in
 `apps/desktop/src/lib/threadDrop.ts` (`useThreadDropTarget`), and each drag reports
 its pointer there:
 
@@ -1943,19 +2361,28 @@ its pointer there:
   (`application/x-ai-leash-thread`, the full thread id) and the token as
   `text/plain` (`threadDragSource`). Window `dragover`/`drop` listeners, added
   for that drag only, find the composer under the pointer, so the drop lands
-  there rather than as the textarea's own text drop.
+  there rather than as the message box's own text drop.
+- A file-tree row is an HTML5 drag too, handled the same way: `FilesPanel` says
+  which path is dragged (`onDragMention`, `dragFileMention`), as a drag's data
+  can't be read until it's dropped.
 - Tabs and task cards drag with dnd-kit, and the board has a `DndContext` of
   its own that the composers aren't in, so the composer is not a dnd-kit
-  droppable. `TabDndProvider` and `BoardView` call `moveThreadDrag`/`endThreadDrag`
+  droppable. `TabDndProvider` and `BoardView` call `moveMentionDrag`/`endMentionDrag`
   from `onDragMove`/`onDragEnd` with the pointer; a drop on a composer skips the
-  tab's or card's own move. A thread tab dragged into the other area moves
-  there on drop instead of as soon as it crosses over, as other tabs do:
-  moving it at once would make it that area's selected tab and put its own
-  composer under the pointer.
+  tab's or card's own move. A tab that a message box takes (`tabMention`) moves
+  into the other area on drop instead of as soon as it crosses over, as other
+  tabs do: moving it at once would make it that area's selected tab and change
+  what's under the pointer. A placeholder in that area's strip shows where it
+  will land (see [Moving
+  tabs](./ui-shell.md#moving-tabs-between-the-thread-area-and-the-tool-panel)).
 
-The token comes from `threadMentionToken` in `packages/core/src/text/mentions.ts`
-(its length matches `messaging::HANDLE_LEN`), and `useMentionPicker`'s
-`insertThread` writes it in.
+A composer under the pointer is told the token a drop would write
+(`dropMentionText`), and `ComposerView` passes it to the message box as `drop`:
+the ghost is a CodeMirror decoration, not part of the document, drawn with
+`MentionPill`. A thread's token is `threadMentionText`
+(`packages/core/src/text/mentions.ts`; its length matches
+`messaging::HANDLE_LEN`), and `useMentionPicker`'s `insertMention` writes it in
+(`insertMentionAt`).
 
 The chips: `splitInlineMentions` (`packages/core/src/text/mentions.ts`) takes the message's
 `threads` ids besides its file `mentions` and cuts out each `@thread:<handle>`
@@ -1966,24 +2393,20 @@ those into `threadmention` elements, drawn through `ThreadMentionBadgeContext`
 (`packages/ui/src/primitives/markdownContexts.ts`) by `ThreadMentionChip`
 (`packages/ui/src/thread/`). The desktop app looks up the name for it
 (`containers/ResolveThread.tsx`) with `useThreadSource` (`features/thread/hooks/useThreadSource.ts`, over the
-pure `threadSourceLabel`/`projectName` in `packages/core/src/text/threadSource.ts`), the same hook
-the **Message from** line's sender (`FromThread`) uses. It looks the thread up
-in the thread list, or among the open side thread tabs, whose rows are hidden.
-Sub-agents are hidden too, so an id that's in neither, once the list has
-loaded, is looked up as a sub-agent with `get_sub_agent` (`useSubAgent` in
-`data/subAgents.ts`, `db::get_sub_agent`), which gives its description and
+pure `threadSourceLabel` in `packages/core/src/text/threadSource.ts`), the same hook
+the **Message from** line's sender (`FromThread`) uses. It takes the thread's row
+if the window has it, a side thread's too, and otherwise asks the host
+(`useFoundThread` in `data/threads.ts`, `threads.find`): it may be a thread that
+was done long ago, or a sub-agent, which comes with its description and
 its owner; the owner's project is the sub-agent's. It calls the thread
-deleted only once the list has loaded (`useThreadsLoaded`) and that
-lookup found nothing. The lookup is refreshed when a sub-agent starts or
-finishes, is deleted, or its owner is cleared or deleted. "This thread's project" is the transcript's
+deleted only once the host has found nothing. The lookup is refreshed when a
+sub-agent starts or finishes, or it or its owner is deleted. "This thread's project" is the transcript's
 (`TranscriptProjectContext`, provided by `ThreadView`), else the open thread's.
-Opening goes through `openThread` (`features/thread/openThread.ts`), which for a
-sub-agent waits for `openThread` on its owner and then calls
-`openThreadTab`, the Sub-agents tab's own call. The chip and
-`openThread` are meant to be reused by Markdown thread links (Task 147). A
-just-sent message shows its chips at once for the threads you dropped or
-picked (`pickedThreadsIn`), before the stored copy with the backend's own list
-is read back.
+Opening goes through `showThread` (`features/thread/showThread.ts`), which for a
+side thread or a sub-agent waits for `openThread` on the thread it belongs to and
+then opens its tab there. The chip and
+`showThread` are meant to be reused by Markdown thread links (Task 147). A
+just-sent message gets its chips as a file's mention does (above).
 
 ### Threads an agent names
 
@@ -1998,10 +2421,9 @@ backticks, so an inline code span that holds exactly the token
 with anything else in it, and link text are never touched.
 
 Nothing lists the threads a reply names, so the app resolves each handle itself
-(`useThreadHandle`), the way the backend does: a thread in the thread list
-(any project's) or a side thread open in a tab whose id starts with the handle,
-or else a sub-agent, looked up by its id's start (`find_sub_agent`,
-`db::find_sub_agent_by_handle`). That lookup is cached per handle with React
+(`useThreadHandle`), the way the backend does: a thread the window has
+(any project's, or a side thread) whose id starts with the handle,
+or else what the host finds by its id's start (`threads.find`). That lookup is cached per handle with React
 Query, so a streamed reply re-rendering its chips asks once. A handle that
 matches no thread, or more than one, stays exactly as written, as text or as
 code. Only agent-written text gets this: your own message's chips are still
@@ -2044,7 +2466,8 @@ original path and size.
 Each attachment is one of three kinds, decided from its bytes:
 
 - **Image** (PNG, JPEG, WebP, GIF): an image over 2048 px on its long edge or
-  over 5 MB is downscaled and re-encoded until it fits 5 MB. A GIF is never
+  over 5 MB is downscaled and re-encoded until it fits 5 MB, and a photo its
+  camera stored sideways is turned upright then. A GIF is never
   re-encoded, so one over 5 MB is refused.
 - **Text**: anything that decodes as UTF-8, such as source, logs, Markdown,
   JSON or CSV. Only the first 1 MB is kept, and the chip turns yellow with a
@@ -2112,21 +2535,26 @@ message as an image chip.
 
 Under the hood, `crates/core/src/attachments.rs` stages each file as
 `<attachments>/<id>/` (the copy plus a `meta.json` holding its `Attachment`).
-It does this through `stage_attachment_path` or `stage_attachment_bytes`; the
+It does this through `stage_attachment_path` or `stage_attachment_bytes`, two
+commands of the window's own; the
 latter takes the raw file as the request body, with the name in an
-`x-attachment-name` header. `send_prompt` takes the staged ids, loads them
-and passes them to `Backend::send`. They're stored with the user message as
+`x-attachment-name` header. A client elsewhere sends a file in pieces instead
+(`uploads.start`, `piece` and `finish`, `crates/core/src/uploads.rs`), and gets the
+same attachment. `uploads.discard` drops one that won't be sent, and what a phone
+hasn't sent whole goes once it has no connection any more. An attachment says
+if it was changed on the way in (`isDownscaled`, `isTruncated`). `threads.send` takes
+the ids, loads the files and passes them to `Backend::send`. They're stored with the user message as
 `ThreadMessage::attachments`, in the `messages.attachments` JSON column, and
-returned on `PersistedMessage`. That field isn't serialized into a provider
+told with its item (`Attachment` in `crates/protocol`). That field isn't serialized into a provider
 request: `provider/wire.rs` builds each provider's message list from it,
 and also holds the per-model vision cache. `ModelClient::supports_vision`
-answers from that cache (asking Ollama when it has no answer yet), and the
-`model_supports_vision` command passes it to the composer
-(`useModelVision`, `NoVisionBanner`). At startup,
-`attachments::sweep` removes staged attachments that no message references
-and that are more than a day old (removed chips, deleted threads).
+answers from that cache (asking Ollama when it has no answer yet), and
+`agents.sees_images` passes it to the message box
+(`useSeesImages`, `NoVisionBanner`). At startup,
+`attachments::sweep` removes staged attachments that no message or draft
+references and that are more than a day old (removed chips, deleted threads).
 Thumbnails and the viewer load an image's stored copy over Tauri's asset
-protocol (`convertFileSrc(storedPath)`), so the webview loads, decodes and
+protocol (`convertFileSrc(path)`), so the webview loads, decodes and
 caches it natively and both share one URL. The protocol is on in
 `tauri.conf.json` with an empty scope; `lib.rs`'s setup allows only
 `attachments::root()`, so nothing else on disk is reachable through it. The
@@ -2143,9 +2571,9 @@ places. Queued messages carry their attachments too.
 For ACP agents, `acp/attachments.rs` builds the blocks (`prompt_blocks`, with
 `PromptCaps` read from `initialize` in `process.rs`) and stages the agent's
 images (`stage_agent_image`). `AcpCommand::Prompt` carries the attachments
-next to the `@path` files. The agent's `image` capability is published as
-`images` on `AcpSessionOptions`, which `useThread` turns into
-`imagesUnsupportedReason` for the composer. In `events.rs`, an image goes on
+next to the `@path` files. An agent without the `image` capability has
+`refusesImages` in the topic `composer`, which `useThread` turns into
+`imagesUnsupportedReason` for the message box. In `events.rs`, an image goes on
 the open assistant run's `attachments` (`db::set_message_attachments` on its
 row) and is emitted on `thread://{id}/attachment`, where `appendAttachment`
 adds it to the streaming message. A tool call's image output is summarized
@@ -2159,7 +2587,8 @@ line numbers and select the **+** beside a line to comment on it, or drag the
 [Comment on lines](./editor.md#comment-on-lines)). The same works on the lines
 in the [Diff tab](./ui-shell.md#diff). Comments are drafts: they
 belong to the thread the file is open in and are kept until you send
-them, even across restarts.
+them, even across restarts. [Your phone](./mobile.md#what-changed) shows the same ones,
+and can add to them.
 
 Draft comments show as chips at the top of the message box, one per comment,
 labelled with the file and lines. Select a chip to open its file, or its
@@ -2186,6 +2615,18 @@ the code as it was when you commented.
 
 Send review waits for the agent's current turn to finish, like Send.
 
+Under the hood, AI Leash keeps the comments in its database
+(`db/review_comments.rs`), so every window or device that shows the thread has
+the same ones (the topic `review_comments`). `review.rs` works out where their
+lines are now, and says so again when a commented file changes. Sending a review
+is `threads.send` with the comments' `commentIds` and the overall note: the host
+writes the message from the comments it has, all of each, as a phone may only
+have been shown the beginning of a long one (`isCut`, which it can't edit
+either). They're gone in the same step that queues the message. If one of them
+was sent or deleted elsewhere in the meantime, nothing is sent, so no comment
+goes out twice; nor does one that's gone come back when a client says again that
+it was left.
+
 ## Retry or regenerate
 
 Use **Retry** on the last message when a response was incomplete, incorrect,
@@ -2197,6 +2638,8 @@ Retry is available only for the latest message, because retrying an older
 turn would make the later conversation ambiguous. It is available for the
 native agent. External ACP agents keep their own conversation state, so
 AI Leash does not offer truncate-and-regenerate for those sessions.
+The topic `composer` says whether a thread's agent has it (`canRetry`, and
+`canCompact` for `/compact`).
 
 ## Context and token usage
 
@@ -2223,13 +2666,12 @@ field it leaves out keeps its last value). An ACP v2 agent's
 `usage_update.cost`, the session's cumulative cost as the agent estimates
 it, rides along on the same record as `cost` (`{ amount, currency }`), and
 feeds the usage ledger (below). Each record
-also goes out live as `thread://{id}/usage`. Because the figure lives in Rust,
+also goes out live with the thread's `info`. Because the figure lives in Rust,
 a thread that reported usage while it was off screen (a background task thread,
-a queued send) shows it as soon as it's opened. The composer reads it with
-`get_context_usage` on mount, then follows the live event.
+a queued send) shows it as soon as it's opened.
 
 Clearing or deleting a thread drops its figure, and its sub-agents'
-figures too. The event then carries `null` and the indicator hides until the
+figures too. The `info` then has none and the indicator hides until the
 next turn reports. The built-in `/compact` drops the figure as well, since it
 measured the transcript the summary replaced. Picking a different ACP model
 keeps the used-token count but drops the agent's reported window size, which
@@ -2305,10 +2747,8 @@ command the agent doesn't offer stays plain text. In the bubble it's
 Astryx's `ThreadTokenizedText` with the command as its token, drawn inline by
 `Markdown`'s `command` prop (`remarkLeadingCommand`); `ThreadView` hands the
 transcript the thread's commands (`ThreadTranscript`'s `commands`). In the box,
-which is a plain textarea that can't style part of its text,
-`CommandHighlight` (`ComposerInput.tsx`) lays the same neutral fill under
-the command's glyphs, following the textarea's font, text origin and
-scroll.
+the same neutral fill is a mark on the command's text in the [message
+field](#mentions-in-the-message-box).
 
 A built-in command is never sent to the agent as a prompt. Typed while a
 turn is running, it isn't queued either (**Queue** and **Ctrl+Enter**
@@ -2317,7 +2757,9 @@ once the agent has finished the turn. (On an external agent `/compact` is
 the agent's own command, if it offers one, and goes to it as a prompt.)
 
 The available list can change when an external agent connects or updates its
-session. Built-in commands take precedence when they have the same name.
+session. Built-in commands take precedence when they have the same name. An agent
+only says what commands it has once it runs. Until then the list isn't known, which
+isn't the same as having none (`commands` is left out of the topic `composer`).
 
 ## Usage reporting
 
@@ -2354,8 +2796,8 @@ does) and put the turn's permission denials on the idle state's
 `_meta["sh.pgd.ai-leash"].permissionDenials`. Every ledger notification
 also shows in the ACP Events panel.
 
-When a turn ends, its figures go out as `thread://{id}/turn_report`, and
-`usage://changed` tells the views that add threads up to read again. The
+When a turn ends, its figures go out with the message that opened it (its
+item's `report`, next to how long it took), and the topic `usage` says that the thread `spent` something, so the views that add threads up read again. The
 report shows in the footer of the turn's last reply,
 before **Worked for**; a turn with no reply (stopped, or ended on a
 refused or failed tool call) is folded whole into its **Worked for** row,
@@ -2373,12 +2815,12 @@ A thread's own figures — its turn reports and its hover card's spend — count
 only its rows that aren't detached, so a cleared thread starts from nothing,
 and a row of a turn in flight when the thread was cleared never joins the
 next turn. Settings > Usage counts every row, detached or not
-(`get_usage_report`), so a period's or a project's spend doesn't drop when
+(`usage.report`), so a period's or a project's spend doesn't drop when
 its threads go. A turn total also names the model the agent's records gave
 for its own calls (a sub-agent's model counts toward it), which the
 breakdown groups by; an agent without our ledger records leaves it empty.
 
-`get_owner_usage` adds up a thread with its side threads and sub-agents
+`usage.of_thread` adds up a thread with its side threads and sub-agents
 (`db::owner_usage`), in parts that don't overlap: the thread's own totals
 (`own`), its side threads' (`sideThreads`: rows recorded with the thread as their
 owner by a `role = 'side'` thread, and those of the side threads' own
@@ -2395,8 +2837,8 @@ counts only rows that aren't detached. The Sub-agents tab shows each sub-agent's
 nav panel's thread hover card, under **Cost**, the thread's own, its sub-agents'
 total and its side threads' total ([ui-shell.md](ui-shell.md)). A turn's end
 (a side thread's or sub-agent's too), clearing or deleting a thread and deleting
-a sub-agent send `usage://changed`. One listener for the whole app
-(`useUsageListener`) marks those views (and Settings > Usage) out of date,
+a sub-agent tell `spent` on the topic `usage`. One follower for the whole app
+(`followUsage`) marks those views (and Settings > Usage) out of date,
 so they read again now if showing, else the next time they open: the
 hover card isn't mounted while it's closed, and would otherwise show what
 it read before the side thread's turn.
@@ -2416,8 +2858,9 @@ the account up: the nav panel shows those as bars, in the agent's order.
 
 Each agent's last snapshot is kept with the time it came in, one row per
 agent by registry id (`quota_snapshots`, `db/quota.rs`, migration 18), so
-it shows after a restart before any session runs; `get_quota_snapshots`
-reads them and `usage://quota` sends each new one. An empty snapshot means
+it shows after a restart before any session runs. The topic `usage` starts with
+them all and tells each new one, with the reset times in epoch seconds whatever
+the agent wrote. An empty snapshot means
 the agent has no quota data right now (Claude Code before its first event
 or read), so it keeps the last one rather than clearing it. Several threads on
 one agent share the snapshot: the limits are the login's.
@@ -2451,6 +2894,15 @@ limit already pending keeps its state. The backend arms it in
 `acp/rate_limit.rs`'s `on_prompt_error`, so a limit hit in a thread that
 isn't open (a background task thread, a sub-agent) is armed too.
 
+If the limit is lifted before its time (you had it reset, say), **Already
+reset** on the banner resumes the turn right away
+(`usage.resume_now`), whether or not a resume was armed. The limit
+belongs to the agent's login, so every other thread waiting on a limit of the
+same agent then does what it would have done at its reset time: one set to
+resume does so now, one that still asks offers **Yes, continue**, and one you
+declined stays as it is. All get the usual resume message. If the limit still
+holds, the turns fail on it again and their banners come back.
+
 The resume message tells the agent the limit has reset for this thread and for
 every other thread that uses the same agent, task threads and sub-agents
 included, so it doesn't go on believing (from its history before the limit)
@@ -2473,8 +2925,17 @@ has already passed when you open it, the banner offers **Yes, continue**
 instead. The limit ends when a message goes out — your own, a wake from the
 project thread, or the automatic resume — or when a turn completes.
 
+What's [queued](#send-stop-and-queue-messages) waits out the limit: the failed
+turn holds it, so it neither runs into the limit nor ends the armed resume.
+The resume goes straight to the agent, ahead of the queue, and the queue goes
+on once its turn has ended well. A resume needs the thread's agent running;
+after a restart it goes once the thread is opened.
+
 The banner shows in every thread but a sub-agent: normal threads, the project
-thread and board task threads, each with its own timer.
+thread and board task threads, each with its own timer. A
+[phone](./mobile.md#usage-limits) shows it too, and with **Read & write** has the same
+buttons. Resuming starts the thread's agent if it doesn't run (`go_on` in
+`acp/rate_limit.rs`), as nobody may have the thread open here.
 
 ## Connection status and errors
 
@@ -2502,8 +2963,9 @@ ordered by severity, top to bottom:
 
 1. **Errors** — something broke: a provider or agent error (including a lost
    connection or an agent process that exited mid-turn), and a session that
-   couldn't be restored (**Start new session**). An error banner can be
-   dismissed; the next, different error shows again.
+   couldn't be restored (**Start new session**). Each has a banner of its
+   own, which can be dismissed; the same error shows again the next time it
+   happens.
 2. **Warnings** — something needs a decision or your attention: earlier
    history not shared with the agent, and an agent's usage limit.
 3. **Info** — the `/help` command list.
@@ -2533,14 +2995,20 @@ for one complete, self-contained document in a fenced block tagged `html`.
   height to the app), up to half the window; taller content gets an
   **Expand** button (up to 85% of the window) and scrolls inside the frame
   past that.
-- **Open, Save, Copy.** **Open in a tab** shows it full-size in a centre tab
-  of its own; **Save as file** writes it wherever you pick in a Save dialog;
+- **Open, Save, Copy.** **Open in a tab** shows it in a tab of its own in
+  the side panel, beside the thread; **Save as file** writes it wherever you pick in a Save dialog;
   **Copy** copies the HTML.
-- **Files.** A tool call that wrote (or read) an `.html` / `.htm` file has a
-  **Preview** button on its row, which opens that file from the
-  thread's checkout in a preview tab, with **Reload** to pick up later
-  edits. Only the file itself is loaded — relative links to its CSS, scripts
-  or images aren't, so a previewed file should inline them too.
+- **Files.** The agent can open an `.html` / `.htm` file it wrote in a
+  [browser tab](./browser.md#html-files) in the side panel with [`open_file`](./tools.md#show-you-a-file)
+  (in the editor, if you've set HTML files to open as source). A tool
+  call that wrote (or read) one has a **Preview** button on its row, as does
+  [the file's own tab](./editor.md#preview-html), which opens that file from the
+  thread's checkout in a browser tab there too, with **Reload** to pick up
+  later edits and **View source** to open the file in the editor. One that's already open comes forward where it is, even if
+  you dragged it to the centre. Its links, CSS, scripts and images
+  from the project work there, and so does what it loads from the web: it doesn't
+  run in the sandbox below, but as [a page like any
+  other](./browser.md#how-html-files-are-kept-apart).
 
 ### The sandbox
 
@@ -2565,10 +3033,9 @@ deliberate — a preview is a snapshot of what the agent wrote, it never
 reaches out (a `<meta>` CSP in the agent's own HTML can only tighten this,
 not loosen it). Link clicks that would leave the page are ignored; a page
 that navigates itself by script (`location = …`) or a meta refresh is
-caught when the next page loads without the preview's own bootstrap
-script, and stopped, with a **Reload preview** button. That
-navigation does still make its one request before it's caught, which can
-only carry what the page itself contains. The app's own IPC also needs an
+stopped, with a **Reload preview** button: the app's own policy
+(`frame-src` in `apps/desktop/index.html`) keeps frames off the network, and a
+load without the preview's bootstrap script is caught. The app's own IPC also needs an
 invoke key only the top frame holds, so a frame couldn't call a command
 even if it reached the webview's message handler.
 

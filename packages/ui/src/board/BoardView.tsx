@@ -1,9 +1,23 @@
 import {
+  type BoardColumn,
   columnTasks,
+  epicProgress,
+  isActiveEpic,
+  progressText,
   STATUS_LABELS,
+  shownTasks,
+  sortTasks,
+  TASK_SORTS,
   TASK_STATUSES,
+  type TaskMove,
+  type TaskSort,
 } from "@ai-leash/core/board";
-import type { Board, Epic, Task, TaskStatus } from "@ai-leash/core/types";
+import type {
+  Board,
+  BoardEpic,
+  BoardTask,
+  TaskStatus,
+} from "@ai-leash/core/types";
 import { Badge } from "@astryxdesign/core/Badge";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -15,7 +29,6 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { InfoTip } from "@astryxdesign/core/InfoTip";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Selector } from "@astryxdesign/core/Selector";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
 import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Heading, Text } from "@astryxdesign/core/Text";
@@ -43,22 +56,19 @@ import {
 } from "@dnd-kit/core";
 import {
   SortableContext,
+  type SortingStrategy,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import * as stylex from "@stylexjs/stylex";
 import {
-  Archive,
+  ArrowDownUp,
   Check,
   ChevronDown,
   ChevronRight,
-  CircleCheck,
-  ClipboardCheck,
   FoldHorizontal,
-  Inbox,
   Layers,
-  type LucideIcon,
+  ListChecks,
   Plus,
-  RefreshCw,
   Rows3,
   Settings2,
 } from "lucide-react";
@@ -83,8 +93,22 @@ import {
   dragAnnouncements,
   dropBefore,
   dropData,
+  nextInColumn,
 } from "./boardDrag";
-import { scrollForColumn, useBoardFit } from "./boardFit";
+import {
+  ALL_EPICS,
+  type EpicLane,
+  epicFilterOf,
+  epicLanes,
+  filterByEpic,
+  filteredEpicId,
+} from "./boardEpics";
+import { scrollForColumn, useBoardFit, wideMinFor } from "./boardFit";
+import { workingSince } from "./cards";
+import { COLUMN_META } from "./columnMeta";
+import { EpicFilter } from "./EpicFilter";
+import { EpicProgressBar } from "./EpicProgressBar";
+import { SortMenu } from "./SortMenu";
 import TaskCard, { FloatingTaskCard, type TaskCardHandlers } from "./TaskCard";
 import { EpicToken } from "./TaskMeta";
 import { STATUS_DOT } from "./taskColors";
@@ -95,6 +119,10 @@ import { STATUS_DOT } from "./taskColors";
 // sideways; a wider one shares the extra space between its columns.
 const COLUMN_MIN_WIDTH = 300;
 
+// The swimlane grid's tracks: an open column's and a folded one's.
+const COLUMN_TRACK = `minmax(${COLUMN_MIN_WIDTH}px, 1fr)`;
+const STRIP_TRACK = spacingVars["--spacing-12"];
+
 const styles = stylex.create({
   boardColumns: {
     flexDirection: "row",
@@ -103,7 +131,7 @@ const styles = stylex.create({
     height: "100%",
     padding: spacingVars["--spacing-4"],
   },
-  // Every column, lane cell and the Done strip: halfway between the board's
+  // Every column, lane cell and folded column's strip: halfway between the board's
   // surface and the muted fill. The template's muted column is the side
   // panel's colour, so a column scrolled against the side panel's edge
   // ran into it; this keeps columns apart from both the board and the
@@ -124,22 +152,22 @@ const styles = stylex.create({
     outlineStyle: "solid",
     outlineColor: colorVars["--color-border-emphasized"],
   },
-  // The Done column collapsed: a narrow, full-height strip that opens it.
-  doneStrip: {
+  // A folded column: a narrow, full-height strip that opens it.
+  strip: {
     flexShrink: 0,
     width: spacingVars["--spacing-12"],
     minWidth: spacingVars["--spacing-12"],
     height: "100%",
   },
   // Its one button fills the strip, its count and label at the top.
-  doneStripButton: {
+  stripButton: {
     height: "100%",
     alignItems: "flex-start",
     paddingInline: 0,
     paddingBlock: spacingVars["--spacing-3"],
   },
   // In the swimlanes' header row, the strip is only as tall as the row.
-  doneStripHeader: { height: "auto", minHeight: "100%" },
+  stripHeader: { height: "auto", minHeight: "100%" },
   verticalLabel: { writingMode: "vertical-rl" },
   columnBody: { minHeight: "100%" },
   // Every column header as tall as one with its + (a sm IconButton), so
@@ -158,24 +186,15 @@ const styles = stylex.create({
   // and carries the spacing-4 gutter inside it.
   swimScroll: { overflow: "auto", height: "100%" },
   // Same columns as the ungrouped board: at least COLUMN_MIN_WIDTH, sharing
-  // any extra width. The grid's own minimum (columns + gaps + its gutters)
-  // is what makes the scroller scroll sideways once it's narrower.
-  swimGrid: (columns: number) => ({
+  // any extra width, and a narrow track for each folded one. The grid's own
+  // minimum (columns + gaps + its gutters) is what makes the scroller scroll
+  // sideways once it's narrower.
+  swimGrid: (tracks: string, open: number, folded: number) => ({
     display: "grid",
-    gridTemplateColumns: `repeat(${columns}, minmax(${COLUMN_MIN_WIDTH}px, 1fr))`,
+    gridTemplateColumns: tracks,
     columnGap: spacingVars["--spacing-4"],
     width: "100%",
-    minWidth: `calc(${columns} * ${COLUMN_MIN_WIDTH}px + ${columns + 1} * ${spacingVars["--spacing-4"]})`,
-    paddingInline: spacingVars["--spacing-4"],
-    paddingBlockEnd: spacingVars["--spacing-4"],
-  }),
-  // The same, with Done collapsed: `open` columns, then Done's narrow track.
-  swimGridDoneCollapsed: (open: number) => ({
-    display: "grid",
-    gridTemplateColumns: `repeat(${open}, minmax(${COLUMN_MIN_WIDTH}px, 1fr)) ${spacingVars["--spacing-12"]}`,
-    columnGap: spacingVars["--spacing-4"],
-    width: "100%",
-    minWidth: `calc(${open} * ${COLUMN_MIN_WIDTH}px + ${spacingVars["--spacing-12"]} + ${open + 2} * ${spacingVars["--spacing-4"]})`,
+    minWidth: `calc(${open} * ${COLUMN_MIN_WIDTH}px + ${folded} * ${spacingVars["--spacing-12"]} + ${open + folded + 1} * ${spacingVars["--spacing-4"]})`,
     paddingInline: spacingVars["--spacing-4"],
     paddingBlockEnd: spacingVars["--spacing-4"],
   }),
@@ -209,59 +228,17 @@ const styles = stylex.create({
   },
 });
 
-const COLUMN_META: Record<
-  TaskStatus,
-  { tooltip: string; emptyTitle: string; emptyIcon: LucideIcon }
-> = {
-  backlog: {
-    tooltip: "Ideas and tasks not planned yet.",
-    emptyTitle: "Backlog is empty",
-    emptyIcon: Archive,
-  },
-  todo: {
-    tooltip: "Planned tasks, ready to start.",
-    emptyTitle: "Nothing to do",
-    emptyIcon: Inbox,
-  },
-  in_progress: {
-    tooltip: "Tasks whose thread is working or waiting on you.",
-    emptyTitle: "Nothing in progress",
-    emptyIcon: RefreshCw,
-  },
-  review: {
-    tooltip: "Finished by the agent, waiting for your review.",
-    emptyTitle: "Nothing in review",
-    emptyIcon: ClipboardCheck,
-  },
-  done: {
-    tooltip: "Finished tasks. Ones older than 30 days load on demand.",
-    emptyTitle: "Nothing done yet",
-    emptyIcon: CircleCheck,
-  },
-};
-
-// Epic filter values besides an epic's own id.
-const ALL_EPICS = "all";
-const NO_EPIC = "none";
-
 // How a board is filtered and laid out: what the app remembers per project.
 export interface BoardViewPrefs {
   // "all", "none" (tasks with no epic) or an epic id.
   epicFilter: string;
   groupByEpic: boolean;
-  // Whether the Done column is expanded (collapsed to a strip otherwise).
+  sort: TaskSort;
+  // Whether these columns are open (folded to a strip otherwise).
+  showBacklog: boolean;
   showDone: boolean;
   // Whether done tasks older than 30 days are loaded.
   includeOlderDone: boolean;
-}
-
-// Where a card was moved to.
-export interface TaskMove {
-  status: TaskStatus;
-  // The card it lands before; null for the column's end.
-  beforeId: string | null;
-  // Its new epic (null: none), only when it was dropped in another swimlane.
-  epicId?: string | null;
 }
 
 // A dragged card's thread, offered to a drop target outside the board (a
@@ -279,6 +256,8 @@ export interface BoardViewProps {
   board: Board | undefined;
   prefs: BoardViewPrefs;
   onPrefsChange: (patch: Partial<BoardViewPrefs>) => void;
+  // The names of the toolbar's tools beside their icons. On by default.
+  hasToolNames?: boolean;
   // The folded swimlanes: epic ids, or "none".
   collapsedLanes: ReadonlySet<string>;
   onToggleLane: (lane: string) => void;
@@ -288,29 +267,31 @@ export interface BoardViewProps {
   // A failed move or start, above the columns.
   error?: { title: string; message: string } | null;
   onDismissError?: () => void;
-  onOpenTask: (task: Task) => void;
-  onStartTask: (task: Task) => void;
+  onOpenTask: (task: BoardTask) => void;
+  onStartTask: (task: BoardTask) => void;
   onOpenThread: (threadId: string) => void;
   onMentionThread: (threadId: string) => void;
-  onMoveTask: (task: Task, move: TaskMove) => void;
-  onNewTask: (at: { status: TaskStatus; epicId: string | null }) => void;
+  onMoveTask: (task: BoardTask, move: TaskMove) => void;
+  onNewTask: (at: { status: BoardColumn; epicId: string | null }) => void;
+  // Finishes several, those in Review that show. Left out: no button for it.
+  // Resolves once what can be picked is up.
+  onFinishTasks?: (tasks: BoardTask[]) => Promise<void>;
   onOpenEpics: () => void;
+  // Left out: no button to go through what waits.
+  onTidyUp?: () => void;
   // Left out: no board settings button.
   onOpenSettings?: () => void;
   threadDrag?: BoardThreadDrag;
   // Scrolls the board sideways, by whole columns, to show this one, whenever
   // it changes (the web demo, where a card is about to move there). Not with
   // swimlanes.
-  visibleStatus?: TaskStatus;
+  visibleStatus?: BoardColumn;
 }
 
 // A swimlane: every task (`epicId` undefined, the ungrouped board), one
 // epic's, or the tasks with no epic (`epicId` null).
-interface Lane {
-  key: string;
+interface Lane extends Omit<EpicLane, "epicId"> {
   epicId: string | null | undefined;
-  epic?: Epic;
-  label: string;
 }
 
 // The ungrouped board's one lane.
@@ -320,12 +301,15 @@ function ColumnHeader({
   status,
   count,
   onAdd,
+  onFinishAll,
   onCollapse,
 }: {
-  status: TaskStatus;
+  status: BoardColumn;
   count: number;
   onAdd: () => void;
-  // Done only: folds the column back into its strip.
+  // Review, while it has tasks: finishes several of them.
+  onFinishAll?: () => Promise<void>;
+  // Backlog and Done: folds the column back into its strip.
   onCollapse?: () => void;
 }) {
   const title = STATUS_LABELS[status];
@@ -345,6 +329,15 @@ function ColumnHeader({
         <Text type="supporting" color="secondary" hasTabularNumbers>
           {count}
         </Text>
+        {onFinishAll && (
+          <Button
+            variant="ghost"
+            size="sm"
+            label="Finish…"
+            tooltip="Finish several at once"
+            clickAction={onFinishAll}
+          />
+        )}
         {/* Review and Done are where work ends up, not where it starts:
             tasks reach them from a thread or a drag, so no + there. */}
         {status !== "review" && status !== "done" && (
@@ -362,8 +355,8 @@ function ColumnHeader({
             variant="ghost"
             size="sm"
             // Arrows folding inward: the column collapses back to its strip.
-            label="Collapse Done column"
-            tooltip="Collapse Done column"
+            label={`Collapse ${title} column`}
+            tooltip={`Collapse ${title} column`}
             aria-expanded
             icon={<Icon icon={FoldHorizontal} size="sm" />}
             onClick={onCollapse}
@@ -374,25 +367,28 @@ function ColumnHeader({
   );
 }
 
-// The Done column collapsed: one button that opens it, showing the count
-// (and, outside the swimlanes' header row, a vertical "Done"). It's also a
-// drop target: a card dropped on it is finished, like one dropped into Done.
-function DoneStrip({
+// A folded column: one button that opens it, showing the count (and, outside
+// the swimlanes' header row, its name upright). It's also a drop target: a card
+// dropped on it goes to the column, which for Done finishes it.
+function ColumnStrip({
   lane,
+  status,
   count,
   onExpand,
   isHeader,
 }: {
   lane: string;
+  status: BoardColumn;
   count: number;
   onExpand: () => void;
   // In the swimlanes' header row: just the count, as tall as the row.
   isHeader: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({
-    id: columnDropId(lane, "done"),
-    data: { type: "column", lane, status: "done" } satisfies DropData,
+    id: columnDropId(lane, status),
+    data: { type: "column", lane, status } satisfies DropData,
   });
+  const label = `Show ${STATUS_LABELS[status]}`;
   return (
     <Card
       ref={setNodeRef}
@@ -400,18 +396,18 @@ function DoneStrip({
       padding={0}
       xstyle={[
         styles.columnFill,
-        styles.doneStrip,
-        isHeader && styles.doneStripHeader,
+        styles.strip,
+        isHeader && styles.stripHeader,
         isOver && styles.dropTarget,
       ]}
     >
       <Button
         variant="ghost"
-        label="Show done"
-        tooltip="Show done"
+        label={label}
+        tooltip={label}
         aria-expanded={false}
         width="100%"
-        xstyle={styles.doneStripButton}
+        xstyle={styles.stripButton}
         onClick={onExpand}
       >
         <VStack gap={2} hAlign="center">
@@ -424,7 +420,7 @@ function DoneStrip({
               color="secondary"
               xstyle={styles.verticalLabel}
             >
-              {STATUS_LABELS.done}
+              {STATUS_LABELS[status]}
             </Text>
           )}
         </VStack>
@@ -433,11 +429,15 @@ function DoneStrip({
   );
 }
 
+// Sorted cards stay where they are under a dragged one.
+const keepInPlace: SortingStrategy = () => null;
+
 // The cards of one column (or one lane's cell of it), as a drop target.
 function CardList({
   lane,
   status,
   tasks,
+  isSorted,
   epicsById,
   showEpic,
   workingThreads,
@@ -448,9 +448,11 @@ function CardList({
   footer,
 }: {
   lane: string;
-  status: TaskStatus;
-  tasks: Task[];
-  epicsById: Map<string, Epic>;
+  status: BoardColumn;
+  tasks: BoardTask[];
+  // Not in the board's own order, so no card can be dropped between others.
+  isSorted: boolean;
+  epicsById: Map<string, BoardEpic>;
   showEpic: boolean;
   workingThreads: BoardViewProps["workingThreads"];
   columnProps: BoardColumnProps;
@@ -478,15 +480,13 @@ function CardList({
     >
       <SortableContext
         items={tasks.map((t) => t.id)}
-        strategy={verticalListSortingStrategy}
+        strategy={isSorted ? keepInPlace : verticalListSortingStrategy}
       >
         {/* The listbox holds the cards only, not the column's footer. */}
         {tasks.length > 0 && (
           <VStack gap={2} {...columnProps}>
             {tasks.map((task) => {
-              const since = task.threadId
-                ? workingThreads[task.threadId]
-                : undefined;
+              const since = workingSince(task, workingThreads);
               return (
                 <TaskCard
                   key={task.id}
@@ -520,13 +520,13 @@ function CardList({
   );
 }
 
-// One lane's Done cell while Done is collapsed: the narrow, empty track
-// under the header's strip. Dropping a card on it finishes the card (and
-// moves it to this lane's epic).
-function CollapsedDoneCell({ lane }: { lane: string }) {
+// One lane's cell of a folded column: the narrow, empty track under the
+// header's strip. A card dropped on it goes to the column, and to this lane's
+// epic.
+function FoldedCell({ lane, status }: { lane: string; status: BoardColumn }) {
   const { setNodeRef, isOver } = useDroppable({
-    id: columnDropId(lane, "done"),
-    data: { type: "column", lane, status: "done" } satisfies DropData,
+    id: columnDropId(lane, status),
+    data: { type: "column", lane, status } satisfies DropData,
   });
   return (
     <VStack
@@ -552,13 +552,14 @@ function dragPoint(e: DragMoveEvent): { x: number; y: number } | null {
 }
 
 // One project's Kanban board, on the kanban-board template: Backlog → Todo →
-// In progress → Review → Done, the last collapsed to a narrow strip until
-// opened. Cards drag between columns, and between epic swimlanes when grouped,
+// In progress → Review → Done, the first and the last folded to a
+// narrow strip until opened. Cards drag between columns, and between epic swimlanes when grouped,
 // by pointer or keyboard. The cards are one tab stop (`useBoardGridFocus`).
 export default function BoardView({
   board,
   prefs,
   onPrefsChange,
+  hasToolNames = true,
   collapsedLanes,
   onToggleLane,
   workingThreads,
@@ -570,15 +571,17 @@ export default function BoardView({
   onMentionThread,
   onMoveTask,
   onNewTask,
+  onFinishTasks,
   onOpenEpics,
+  onTidyUp,
   onOpenSettings,
   threadDrag,
   visibleStatus,
 }: BoardViewProps) {
-  // `showDone` is whether the Done column is expanded.
-  const { showDone: isDoneExpanded, groupByEpic, includeOlderDone } = prefs;
-  const [pickedEpic, setPickedEpic] = useState<string | null>(null);
-  const [dragging, setDragging] = useState<Task | null>(null);
+  const { showBacklog, showDone, groupByEpic, sort, includeOlderDone } = prefs;
+  const isSorted = sort !== "manual";
+  const epicFilter = epicFilterOf(board, prefs.epicFilter);
+  const [dragging, setDragging] = useState<BoardTask | null>(null);
   const [keyboardDrag] = useState(createKeyboardDrag);
   const sensors = useSensors(
     // A small threshold, so a click still opens the card.
@@ -594,61 +597,40 @@ export default function BoardView({
     }),
   );
 
-  const tasks = board?.tasks ?? [];
+  const tasks = shownTasks(board);
   const epics = board?.epics ?? [];
   const epicsById = useMemo(
     () => new Map(epics.map((e) => [e.id, e])),
     [epics],
   );
-  // A remembered epic that's since been deleted or archived falls back to
-  // All epics (only once the board has loaded, so it isn't judged early).
-  // An archived epic picked in the menu this session still applies.
-  const filterEpic = epicsById.get(prefs.epicFilter);
-  const epicFilter =
-    !board ||
-    prefs.epicFilter === ALL_EPICS ||
-    prefs.epicFilter === NO_EPIC ||
-    (filterEpic && (!filterEpic.archived || pickedEpic === filterEpic.id))
-      ? prefs.epicFilter
-      : ALL_EPICS;
-  // Every column renders (Done collapsed or not); these are the ones whose
-  // cards show.
+  // Every column renders, folded or not; these are the ones whose cards show.
   const statuses = TASK_STATUSES;
-  const shownStatuses = isDoneExpanded
-    ? TASK_STATUSES
-    : TASK_STATUSES.filter((s) => s !== "done");
-
-  const filtered = tasks.filter((t) =>
-    epicFilter === ALL_EPICS
-      ? true
-      : epicFilter === NO_EPIC
-        ? t.epicId === null
-        : t.epicId === epicFilter,
+  const isFolded = (status: BoardColumn) =>
+    (status === "backlog" && !showBacklog) || (status === "done" && !showDone);
+  const shownStatuses: readonly TaskStatus[] = statuses.filter(
+    (status) => !isFolded(status),
   );
-  const filterEpicId =
-    epicFilter === ALL_EPICS || epicFilter === NO_EPIC ? null : epicFilter;
+
+  const filtered = sortTasks(filterByEpic(tasks, epicFilter), sort);
+  const filterEpicId = filteredEpicId(epicFilter);
+  const inReview = columnTasks(filtered, "review");
 
   const allLanes: Lane[] = groupByEpic
-    ? [
-        ...epics
-          .filter(
-            (e) =>
-              (!e.archived || filtered.some((t) => t.epicId === e.id)) &&
-              (epicFilter === ALL_EPICS || epicFilter === e.id),
-          )
-          .map((e) => ({ key: e.id, epicId: e.id, epic: e, label: e.title })),
-        ...(epicFilter === ALL_EPICS || epicFilter === NO_EPIC
-          ? [{ key: NO_EPIC, epicId: null, label: "No epic" }]
-          : []),
-      ]
+    ? epicLanes(
+        epics,
+        // A folded column's cards don't move their epic.
+        filtered.filter((t) => shownStatuses.includes(t.status)),
+        epicFilter,
+        sort,
+      )
     : [WHOLE_BOARD];
 
   const laneTasks = (lane: Lane) =>
     lane.epicId === undefined
       ? filtered
-      : filtered.filter((t) => t.epicId === lane.epicId);
-  // Grouped, a lane with no visible cards (after the epic filter; collapsed
-  // Done shows none) is hidden; a Done cell offering only "Load older"
+      : filtered.filter((t) => (t.epicId ?? null) === lane.epicId);
+  // Grouped, a lane with no visible cards (after the epic filter; a folded
+  // column shows none) is hidden; a Done cell offering only "Load older"
   // doesn't count.
   // If that hides every lane, the plain columns show instead.
   const lanes = allLanes.filter(
@@ -658,7 +640,7 @@ export default function BoardView({
   );
 
   // The board as cells, lane by lane: what the arrows move through, and
-  // where a card lifted by keyboard can go (the collapsed Done included).
+  // where a card lifted by keyboard can go (the folded ones included).
   const isGrouped = groupByEpic && lanes.length > 0;
   const openLanes = isGrouped
     ? lanes.filter((lane) => !collapsedLanes.has(lane.key))
@@ -676,7 +658,7 @@ export default function BoardView({
         : [],
     })),
   ) satisfies DropCell[];
-  useEffect(() => keyboardDrag.setCells(cells));
+  useEffect(() => keyboardDrag.setCells(cells, isSorted));
   const { boardProps, getColumnProps, getCardProps } = useBoardGridFocus({
     columns: cells,
     onActivate: (id) => {
@@ -692,17 +674,39 @@ export default function BoardView({
   // when a board loads with Done already open.
   const { ref: scrollerRef, ...scrollerProps } = boardProps;
   const scrollToDone = useRef(false);
-  const setDoneExpanded = (showDone: boolean) => onPrefsChange({ showDone });
-  const expandDone = () => {
-    scrollToDone.current = true;
-    setDoneExpanded(true);
+  const setOpen = (status: BoardColumn, isOpen: boolean) =>
+    onPrefsChange(
+      status === "done" ? { showDone: isOpen } : { showBacklog: isOpen },
+    );
+  const expand = (status: BoardColumn) => {
+    scrollToDone.current = status === "done";
+    setOpen(status, true);
   };
+  const headerProps = (status: BoardColumn) => ({
+    status,
+    count: columnTasks(filtered, status).length,
+    onAdd: () => onNewTask({ status, epicId: filterEpicId }),
+    onFinishAll:
+      onFinishTasks && status === "review" && inReview.length > 0
+        ? () => onFinishTasks(inReview)
+        : undefined,
+    onCollapse:
+      status === "backlog" || status === "done"
+        ? () => setOpen(status, false)
+        : undefined,
+  });
+  const stripProps = (status: BoardColumn) => ({
+    lane: ALL_EPICS,
+    status,
+    count: status === "done" ? doneCount : columnTasks(filtered, status).length,
+    onExpand: () => expand(status),
+  });
   useEffect(() => {
-    if (!isDoneExpanded || !scrollToDone.current) return;
+    if (!showDone || !scrollToDone.current) return;
     scrollToDone.current = false;
     const el = scrollerRef.current;
     el?.scrollTo({ left: el.scrollWidth, behavior: "smooth" });
-  }, [isDoneExpanded, scrollerRef]);
+  }, [showDone, scrollerRef]);
 
   const visibleColumn =
     visibleStatus && !isGrouped ? statuses.indexOf(visibleStatus) : -1;
@@ -786,24 +790,32 @@ export default function BoardView({
     const task = tasks.find((t) => t.id === active.id);
     const data = dropData(over);
     if (!task || !over || !data || over.id === active.id) return;
-    // The swimlanes' header-row Done strip drops into Done without
+    const { status } = data;
+    if (status === "unknown") return;
+    // The swimlanes' header-row strips drop into their column without
     // changing the card's epic, like the ungrouped board.
     const lane =
       lanes.find((l) => l.key === data.lane) ??
       (data.lane === ALL_EPICS ? WHOLE_BOARD : undefined);
     if (!lane) return;
-    const beforeId = dropBefore(
-      columnTasks(laneTasks(lane), data.status),
-      task.id,
-      data.type === "task" ? String(over.id) : null,
-    );
+    const isOtherEpic =
+      lane.epicId !== undefined && lane.epicId !== (task.epicId ?? null);
+    const isOtherColumn = status !== task.status;
+    if (isSorted && !isOtherColumn && !isOtherEpic) return;
+    const beforeId =
+      isSorted && !isOtherColumn
+        ? // Where it is in the board's own order.
+          nextInColumn(tasks, task)
+        : dropBefore(
+            columnTasks(laneTasks(lane), status),
+            task.id,
+            data.type === "task" ? String(over.id) : null,
+          );
     if (beforeId === undefined) return;
     onMoveTask(task, {
-      status: data.status,
+      status,
       beforeId,
-      ...(lane.epicId !== undefined && lane.epicId !== task.epicId
-        ? { epicId: lane.epicId }
-        : {}),
+      ...(isOtherEpic ? { epicId: lane.epicId } : {}),
     });
   }
 
@@ -825,18 +837,17 @@ export default function BoardView({
     () => ({
       onOpen: (task) => callbacks.current.onOpenTask(task),
       onStart: (task) => callbacks.current.onStartTask(task),
-      onOpenThread: (task) => {
-        if (task.threadId) {
-          callbacks.current.onOpenThread(task.threadId);
-        }
-      },
-      onMentionThread: (task) => {
-        if (task.threadId) {
-          callbacks.current.onMentionThread(task.threadId);
-        }
-      },
+      onOpenThread: (threadId) => callbacks.current.onOpenThread(threadId),
+      onMentionThread: (threadId) =>
+        callbacks.current.onMentionThread(threadId),
       onMove: (task, status) =>
         callbacks.current.onMoveTask(task, { status, beforeId: null }),
+      onDrop: (task) =>
+        callbacks.current.onMoveTask(task, {
+          status: "done",
+          beforeId: null,
+          isDropped: true,
+        }),
     }),
     [],
   );
@@ -845,10 +856,16 @@ export default function BoardView({
   // The board's controls, in its own toolbar under the tab strip (the
   // kanban template's header): the count and epic filter at its start; the
   // tools and New task at its end. Short of room (the board's width, which
-  // is narrow in the side panel), the tools fold into one ⋯ menu and New
-  // task keeps only its icon.
+  // is narrow in the side panel), the tools fold into one ⋯ menu, where they
+  // always have their names, and New task keeps only its icon.
   const rootRef = useRef<HTMLDivElement>(null);
-  const fit = useBoardFit(rootRef);
+  const fit = useBoardFit(
+    rootRef,
+    wideMinFor({
+      hasNames: hasToolNames,
+      hasSettings: onOpenSettings !== undefined,
+    }),
+  );
   const toolbarStart = (
     <>
       <Badge
@@ -868,27 +885,13 @@ export default function BoardView({
         orientation="vertical"
         xstyle={styles.toolbarDivider}
       />
-      <Selector
-        label="Filter by epic"
-        isLabelHidden
+      <EpicFilter
         size="sm"
         variant="secondary"
         width={fit === "tight" ? 144 : 200}
         value={epicFilter}
-        onChange={(epicFilter) => {
-          setPickedEpic(epicFilter);
-          onPrefsChange({ epicFilter });
-        }}
-        options={[
-          { value: ALL_EPICS, label: "All epics" },
-          { value: NO_EPIC, label: "No epic" },
-          ...(epics.length > 0 ? [{ type: "divider" as const }] : []),
-          ...epics.map((e) => ({ value: e.id, label: e.title })),
-        ]}
-        renderOption={(o) => {
-          const epic = epicsById.get(o.value);
-          return epic ? <EpicToken epic={epic} /> : o.label;
-        }}
+        onChange={(epicFilter) => onPrefsChange({ epicFilter })}
+        epics={epics.filter(isActiveEpic)}
       />
     </>
   );
@@ -900,25 +903,43 @@ export default function BoardView({
             label="Group by epic"
             tooltip="Group the board into one row per epic"
             size="sm"
-            isIconOnly
+            isIconOnly={!hasToolNames}
             isPressed={groupByEpic}
             onPressedChange={(groupByEpic) => onPrefsChange({ groupByEpic })}
             icon={<Icon icon={Rows3} size="sm" />}
           />
-          <IconButton
+          <SortMenu
+            value={sort}
+            onChange={(sort) => onPrefsChange({ sort })}
+            isIconOnly={!hasToolNames}
+          />
+          {onTidyUp && (
+            <Button
+              variant="ghost"
+              size="sm"
+              isIconOnly={!hasToolNames}
+              label="Tidy up"
+              tooltip="Tidy up what waits in Todo and Backlog"
+              icon={<Icon icon={ListChecks} size="sm" />}
+              onClick={onTidyUp}
+            />
+          )}
+          <Button
             variant="ghost"
             size="sm"
+            isIconOnly={!hasToolNames}
             label="Epics"
-            tooltip="Epics"
+            tooltip={hasToolNames ? undefined : "Epics"}
             icon={<Icon icon={Layers} size="sm" />}
             onClick={onOpenEpics}
           />
           {onOpenSettings && (
-            <IconButton
+            <Button
               variant="ghost"
               size="sm"
+              isIconOnly={!hasToolNames}
               label="Board settings"
-              tooltip="Board settings"
+              tooltip={hasToolNames ? undefined : "Board settings"}
               icon={<Icon icon={Settings2} size="sm" />}
               onClick={onOpenSettings}
             />
@@ -938,7 +959,26 @@ export default function BoardView({
               ) : undefined,
               onClick: () => onPrefsChange({ groupByEpic: !groupByEpic }),
             },
+            {
+              label: "Sort",
+              icon: <Icon icon={ArrowDownUp} size="sm" />,
+              items: TASK_SORTS.map(({ value, label }) => ({
+                label,
+                endContent:
+                  value === sort ? <Icon icon={Check} size="sm" /> : undefined,
+                onClick: () => onPrefsChange({ sort: value }),
+              })),
+            },
             { type: "divider" },
+            ...(onTidyUp
+              ? [
+                  {
+                    label: "Tidy up",
+                    icon: <Icon icon={ListChecks} size="sm" />,
+                    onClick: onTidyUp,
+                  },
+                ]
+              : []),
             {
               label: "Epics",
               icon: <Icon icon={Layers} size="sm" />,
@@ -987,13 +1027,11 @@ export default function BoardView({
     >
       {statuses.map((status) => {
         const cards = columnTasks(filtered, status);
-        if (status === "done" && !isDoneExpanded) {
+        if (isFolded(status)) {
           return (
-            <DoneStrip
+            <ColumnStrip
               key={status}
-              lane={ALL_EPICS}
-              count={doneCount}
-              onExpand={expandDone}
+              {...stripProps(status)}
               isHeader={false}
             />
           );
@@ -1009,16 +1047,7 @@ export default function BoardView({
               height="fill"
               header={
                 <LayoutHeader hasDivider padding={3}>
-                  <ColumnHeader
-                    status={status}
-                    count={cards.length}
-                    onAdd={() => onNewTask({ status, epicId: filterEpicId })}
-                    onCollapse={
-                      status === "done"
-                        ? () => setDoneExpanded(false)
-                        : undefined
-                    }
-                  />
+                  <ColumnHeader {...headerProps(status)} />
                 </LayoutHeader>
               }
               content={
@@ -1027,6 +1056,7 @@ export default function BoardView({
                     lane={ALL_EPICS}
                     status={status}
                     tasks={cards}
+                    isSorted={isSorted}
                     epicsById={epicsById}
                     showEpic
                     workingThreads={workingThreads}
@@ -1055,31 +1085,21 @@ export default function BoardView({
       xstyle={styles.swimScroll}
     >
       <VStack
-        xstyle={
-          isDoneExpanded
-            ? styles.swimGrid(statuses.length)
-            : styles.swimGridDoneCollapsed(statuses.length - 1)
-        }
+        xstyle={styles.swimGrid(
+          statuses
+            .map((status) => (isFolded(status) ? STRIP_TRACK : COLUMN_TRACK))
+            .join(" "),
+          shownStatuses.length,
+          statuses.length - shownStatuses.length,
+        )}
       >
         {statuses.map((status) => (
           <VStack key={status} xstyle={styles.stickyTop}>
-            {status === "done" && !isDoneExpanded ? (
-              <DoneStrip
-                lane={ALL_EPICS}
-                count={doneCount}
-                onExpand={expandDone}
-                isHeader
-              />
+            {isFolded(status) ? (
+              <ColumnStrip {...stripProps(status)} isHeader />
             ) : (
               <VStack padding={3} xstyle={[styles.columnFill, styles.cell]}>
-                <ColumnHeader
-                  status={status}
-                  count={columnTasks(filtered, status).length}
-                  onAdd={() => onNewTask({ status, epicId: filterEpicId })}
-                  onCollapse={
-                    status === "done" ? () => setDoneExpanded(false) : undefined
-                  }
-                />
+                <ColumnHeader {...headerProps(status)} />
               </VStack>
             )}
           </VStack>
@@ -1091,6 +1111,7 @@ export default function BoardView({
           const count = inLane.filter((t) =>
             shownStatuses.includes(t.status),
           ).length;
+          const progress = lane.epic && epicProgress(lane.epic, tasks);
           return (
             <Fragment key={lane.key}>
               <VStack gap={3} xstyle={styles.laneHeader}>
@@ -1114,15 +1135,18 @@ export default function BoardView({
                   ) : (
                     <Text>{lane.label}</Text>
                   )}
+                  {progress && <EpicProgressBar progress={progress} />}
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {count} {count === 1 ? "task" : "tasks"}
+                    {progress
+                      ? progressText(progress)
+                      : `${count} ${count === 1 ? "task" : "tasks"}`}
                   </Text>
                 </HStack>
               </VStack>
               {!isCollapsed &&
                 statuses.map((status) =>
-                  status === "done" && !isDoneExpanded ? (
-                    <CollapsedDoneCell key={status} lane={lane.key} />
+                  isFolded(status) ? (
+                    <FoldedCell key={status} lane={lane.key} status={status} />
                   ) : (
                     <VStack
                       key={status}
@@ -1132,6 +1156,7 @@ export default function BoardView({
                         lane={lane.key}
                         status={status}
                         tasks={columnTasks(inLane, status)}
+                        isSorted={isSorted}
                         epicsById={epicsById}
                         showEpic={false}
                         workingThreads={workingThreads}
@@ -1153,8 +1178,8 @@ export default function BoardView({
     </VStack>
   );
 
-  const draggingSince = dragging?.threadId
-    ? workingThreads[dragging.threadId]
+  const draggingSince = dragging
+    ? workingSince(dragging, workingThreads)
     : undefined;
 
   return (

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "title": "Code review",
   "scenes": [
     {
@@ -28,13 +28,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "name": "Read src/search/suggest.ts",
               "arguments": {
                 "file_path": "src/search/suggest.ts"
               },
-              "kind": "read",
-              "locations": []
+              "kind": "read"
             }
           }
         },
@@ -44,7 +43,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c1",
+              "callId": "c1",
               "result": "import type { Project } from \"../projects\";\n\nexport function suggest(projects: Project[], query: string) {\n  return projects.filter((p) => p.name.includes(query));\n}\n"
             }
           }
@@ -55,15 +54,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "name": "Edit src/search/suggest.ts",
               "arguments": {
                 "file_path": "src/search/suggest.ts",
                 "old_string": "export function suggest(projects: Project[], query: string) {\n  return projects.filter((p) => p.name.includes(query));\n",
                 "new_string": "const LIMIT = 5;\n\nexport function suggest(projects: Project[], query: string) {\n  const q = query.toLowerCase();\n\n  return projects\n    .filter((p) => p.name.toLowerCase().includes(q))\n    .sort((a, b) => b.openedAt - a.openedAt)\n    .slice(0, LIMIT);\n"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -73,7 +71,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c2",
+              "callId": "c2",
               "result": "Edited src/search/suggest.ts"
             }
           }
@@ -84,14 +82,13 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c3",
+              "callId": "c3",
               "name": "Write src/search/suggest.test.ts",
               "arguments": {
                 "file_path": "src/search/suggest.test.ts",
                 "content": "import { expect, it } from \"vitest\";\nimport { suggest } from \"./suggest\";\n\nconst projects = [\n  { name: \"Field notes\", openedAt: 1 },\n  { name: \"Reading list\", openedAt: 2 },\n  { name: \"Notebook\", openedAt: 3 },\n];\nconst names = (query: string) => suggest(projects, query).map((p) => p.name);\n\nit(\"ignores case\", () => {\n  expect(names(\"READ\")).toEqual([\"Reading list\"]);\n});\n\nit(\"puts the project opened last first\", () => {\n  expect(names(\"note\")).toEqual([\"Notebook\", \"Field notes\"]);\n});\n"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -101,7 +98,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c3",
+              "callId": "c3",
               "result": "Created src/search/suggest.test.ts"
             }
           }
@@ -112,13 +109,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c4",
+              "callId": "c4",
               "name": "pnpm test suggest",
               "arguments": {
                 "command": "pnpm test suggest"
               },
-              "kind": "execute",
-              "locations": []
+              "kind": "execute"
             }
           }
         },
@@ -128,7 +124,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c4",
+              "callId": "c4",
               "result": " ✓ src/search/suggest.test.ts (2 tests) 9ms\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n"
             }
           }
@@ -259,15 +255,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c5",
+              "callId": "c5",
               "name": "Edit src/search/suggest.ts",
               "arguments": {
                 "file_path": "src/search/suggest.ts",
                 "old_string": "const LIMIT = 5;",
                 "new_string": "const LIMIT = 8;"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -277,7 +272,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c5",
+              "callId": "c5",
               "result": "Edited src/search/suggest.ts"
             }
           }
@@ -288,15 +283,14 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c6",
+              "callId": "c6",
               "name": "Edit src/search/suggest.ts",
               "arguments": {
                 "file_path": "src/search/suggest.ts",
                 "old_string": "  const q = query.toLowerCase();\n\n  return projects\n    .filter((p) => p.name.toLowerCase().includes(q))\n    .sort((a, b) => b.openedAt - a.openedAt)\n",
                 "new_string": "  const q = query.toLowerCase();\n  const at = (p: Project) => p.name.toLowerCase().indexOf(q);\n  const rank = (p: Project) => Math.sign(at(p));\n\n  return projects\n    .filter((p) => at(p) >= 0)\n    .sort((a, b) => rank(a) - rank(b) || b.openedAt - a.openedAt)\n"
               },
-              "kind": "edit",
-              "locations": []
+              "kind": "edit"
             }
           }
         },
@@ -306,7 +300,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c6",
+              "callId": "c6",
               "result": "Edited src/search/suggest.ts"
             }
           }
@@ -317,13 +311,12 @@
           "event": {
             "type": "tool_call",
             "payload": {
-              "id": "c7",
+              "callId": "c7",
               "name": "pnpm test suggest",
               "arguments": {
                 "command": "pnpm test suggest"
               },
-              "kind": "execute",
-              "locations": []
+              "kind": "execute"
             }
           }
         },
@@ -333,7 +326,7 @@
           "event": {
             "type": "tool_result",
             "payload": {
-              "id": "c7",
+              "callId": "c7",
               "result": " ✓ src/search/suggest.test.ts (2 tests) 8ms\n\n Test Files  1 passed (1)\n      Tests  2 passed (2)\n"
             }
           }

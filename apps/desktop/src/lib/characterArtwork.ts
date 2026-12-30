@@ -4,8 +4,18 @@
 import { CHARACTERS } from "@ai-leash/core/workspace";
 import { CHARACTER_ARTWORK } from "@ai-leash/ui/primitives";
 import { useSyncExternalStore } from "react";
-import { notifyCharacterChanged, subscribeCharacter } from "./character";
 import { LS_KEYS } from "./localStorageKeys";
+
+const listeners = new Set<() => void>();
+export function subscribeArtwork(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+function artworkChanged() {
+  for (const fn of listeners) fn();
+}
 
 export const MAX_CHARACTER_ARTWORK_SIZE = 1024 * 1024;
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
@@ -24,7 +34,7 @@ export function getCharacterArtwork(characterId: string) {
 }
 
 export function useCharacterArtwork(characterId: string) {
-  return useSyncExternalStore(subscribeCharacter, () =>
+  return useSyncExternalStore(subscribeArtwork, () =>
     getCharacterArtwork(characterId),
   );
 }
@@ -43,14 +53,14 @@ export function getCharacterImage(characterId: string) {
 }
 
 export function useCharacterImage(characterId: string) {
-  return useSyncExternalStore(subscribeCharacter, () =>
+  return useSyncExternalStore(subscribeArtwork, () =>
     getCharacterImage(characterId),
   );
 }
 
 export function removeCharacterArtwork(characterId: string) {
   localStorage.removeItem(artworkKey(characterId));
-  notifyCharacterChanged();
+  artworkChanged();
 }
 
 export async function saveCharacterArtwork(characterId: string, file: File) {
@@ -83,5 +93,5 @@ export async function saveCharacterArtwork(characterId: string, file: File) {
   } catch {
     throw new Error("Could not save the image. Check available local storage.");
   }
-  notifyCharacterChanged();
+  artworkChanged();
 }

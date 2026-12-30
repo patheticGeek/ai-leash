@@ -27,8 +27,10 @@ export interface UiHost {
   /** Puts `text` on the clipboard. */
   copyText: (text: string) => Promise<void>;
   /** A URL the page can load a local file from (an attachment's stored
-   * copy): the desktop app's asset protocol, a static URL in the demo. */
-  assetUrl: (path: string) => string;
+   * copy): the desktop app's asset protocol, a static URL in the demo. Null
+   * where the threads' files are on another computer (the phone): their
+   * images are only named. */
+  assetUrl: ((path: string) => string) | null;
   /** Reports a crash a view caught (`ErrorBoundary`) to the app's log. */
   reportError: (error: Error, info: ErrorInfo) => void;
   /** The current time in ms since the epoch: the clock every "x ago" /

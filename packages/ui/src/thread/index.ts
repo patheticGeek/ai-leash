@@ -23,7 +23,6 @@ export type { PromptQueue } from "./PromptCard";
 export { ButtonKbd, default as PromptCard } from "./PromptCard";
 export type { QuoteActions, QuoteSelectionProps } from "./QuoteSelection";
 export { default as QuoteSelection } from "./QuoteSelection";
-export type { RateLimit } from "./RateLimitBanner";
 export type { RunningBannerProps } from "./RunningBanner";
 export { default as RunningBanner } from "./RunningBanner";
 export {
@@ -41,7 +40,7 @@ export { default as ThreadPanel } from "./ThreadPanel";
 export type { ThreadTranscriptProps } from "./ThreadTranscript";
 export { default as ThreadTranscript } from "./ThreadTranscript";
 export { PlanDetail, PlanItemIcon } from "./ToolDetail";
-export type { TranscriptNoticesProps } from "./TranscriptNotices";
+export type { ErrorNotice, TranscriptNoticesProps } from "./TranscriptNotices";
 export { default as TranscriptState } from "./TranscriptState";
 export type {
   ResolvedThread,
@@ -56,4 +55,4 @@ export { transcriptWidthStyles } from "./transcriptWidth.stylex";
 export type { ComposerInset } from "./useComposerInset";
 export { useComposerInset } from "./useComposerInset";
 export { useHostClock } from "./useHostClock";
-export { useTurnDurations } from "./useTurnDurations";
+export type { OlderMessages } from "./useOlderMessages";

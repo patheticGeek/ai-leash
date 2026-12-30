@@ -2,33 +2,26 @@ use crate::acp::AcpCommand;
 use crate::backend::NativeBackend;
 use crate::db::Db;
 use crate::mcp_bridge::McpBridgeInfo;
-use crate::preferences::Preferences;
+use crate::preferences;
 use crate::pty::PtyHandle;
 use crate::run::RunRegistry;
 use crate::thread::ChatMessage;
-use agent_client_protocol::v1::schema::ElicitationAction;
+use ai_leash_protocol::preferences::{DevicePreferences, HostPreferences};
+use ai_leash_protocol::transcript::ContextUsage;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use tokio::sync::mpsc;
-use tokio::sync::oneshot;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::sync::Notify;
-
-/// One open elicitation form: who asked (`thread_id`) and where the user's
-/// answer goes.
-pub struct PendingElicitation {
-    pub thread_id: String,
-    pub tx: oneshot::Sender<ElicitationAction>,
-}
 
 #[derive(Clone)]
 pub struct AcpSession {
     pub launch_command: String,
     pub sender: mpsc::UnboundedSender<AcpCommand>,
     /// Set only while a `Prompt` is actually in flight on this connection —
-    /// lets `cancel_prompt` interrupt it immediately instead of queuing a
+    /// lets `threads.stop` interrupt it immediately instead of queuing a
     /// `Cancel` behind it in `sender`'s channel, which the connection
     /// (`acp/connection_v1.rs`, `connection_v2.rs`) can't drain until the in-flight prompt resolves on
     /// its own (an ACP `PromptRequest` typically spans the agent's *entire*
@@ -45,19 +38,14 @@ pub struct AcpSession {
     /// through `mcp_bridge` (arriving from the ACP subprocess on its own,
     /// with no frontend command to carry it) has something to run on.
     pub native: NativeBackend,
-    /// Identifies this connection among every one the app has opened, so
-    /// the frontend can tell a fresh connection (which needs the remembered
-    /// model/effort choice applied again) from the same one re-reported.
-    pub connection: u64,
     /// The agent has answered `session/new` (or `session/load` on ACP v1,
     /// `session/resume` on v2) and its options
     /// below are what it offers; `false` while it's still starting up.
     pub ready: bool,
     /// What this connection offers: its model, effort and mode config options
     /// and its slash commands, each `None` if the agent doesn't advertise one.
-    /// Published as a whole on `acp://session-options` whenever any of them
-    /// changes and readable any time via `get_acp_session_options` — see
-    /// `process::publish_session_options`.
+    /// Whoever has the thread's message box open hears when any of them changes
+    /// (`process::publish_session_options`).
     pub model_options: Option<serde_json::Value>,
     pub effort_options: Option<serde_json::Value>,
     pub mode_options: Option<serde_json::Value>,
@@ -98,13 +86,12 @@ pub struct AcpAgentCatalogEntry {
     pub discovering: bool,
 }
 
-/// A thread's own effective checkout — set via
-/// `commands::set_thread_root` when its first message is sent (with
-/// whichever checkout the new thread had picked) and whenever it's reopened. `cwd` is
+/// A thread's own effective checkout, which it keeps from when it's made
+/// (`threads.start`). `cwd` is
 /// what the agent's tools/shell/ACP subprocess actually run in; `project_root`
 /// stays the primary repo root regardless, so a worktree thread is
 /// still grouped under the same project rather than fragmenting into its own
-/// entry in `projects`/`recentProjects`.
+/// entry in `projects`.
 #[derive(Clone)]
 pub struct ThreadRoot {
     pub project_root: PathBuf,
@@ -132,17 +119,6 @@ impl ThreadRoot {
     }
 }
 
-/// The Files tab's checkout watcher — see `commands::build_fs_watcher`
-/// (why it runs without a file-id cache).
-pub type FsWatcher =
-    notify_debouncer_full::Debouncer<notify::RecommendedWatcher, notify_debouncer_full::NoCache>;
-
-/// A `HEAD` watcher for one checkout's git dir — see `git::watch_git_branch`.
-pub type GitWatcher = notify_debouncer_full::Debouncer<
-    notify::RecommendedWatcher,
-    notify_debouncer_full::RecommendedCache,
->;
-
 /// The app's shared state: a handle to one `AppStateInner`, whose fields it
 /// derefs to. A clone is the same state.
 #[derive(Clone)]
@@ -156,14 +132,19 @@ impl std::ops::Deref for AppState {
     }
 }
 
+/// The same state, for what the state itself keeps: it doesn't keep it alive.
+pub(crate) struct WeakState(Weak<AppStateInner>);
+
+impl WeakState {
+    pub(crate) fn upgrade(&self) -> Option<AppState> {
+        self.0.upgrade().map(AppState)
+    }
+}
+
 pub struct AppStateInner {
-    pub project_root: Mutex<Option<PathBuf>>,
     /// Per-thread working directory, keyed by top-level thread_id —
-    /// see `commands::get_thread_root`/`set_thread_root`. Absent
-    /// for a thread that never called `set_thread_root` (any
-    /// thread from before this feature existed, until it's reopened),
-    /// in which case callers fall back to the single global `project_root`
-    /// above, same as before this map existed.
+    /// see `commands::get_thread_root`. Set when one is made or attached to a
+    /// project; for any other its saved row says it.
     pub thread_roots: Mutex<HashMap<String, ThreadRoot>>,
     /// Running sub-agent id → the top-level thread that spawned it.
     /// Registered when `spawn_sub_agent` starts one and dropped when it
@@ -184,23 +165,23 @@ pub struct AppStateInner {
     /// `notifications.rs`.
     pub notifications: crate::notifications::NotificationState,
     pub ptys: Mutex<HashMap<String, PtyHandle>>,
-    /// Interactive terminal tabs' scrollback and status — see `terminals.rs`.
-    pub terminals: crate::terminals::LiveTerminals,
+    /// The user's shells — see `terminals.rs`.
+    pub terminals: crate::terminals::Shells,
     pub thread_messages: Mutex<HashMap<String, Vec<ChatMessage>>>,
-    /// Open permission prompts by request id, each with the thread that asks.
-    pub pending_permissions:
-        Mutex<HashMap<String, (String, oneshot::Sender<crate::tools::PermissionAnswer>)>>,
-    /// Open ACP `elicitation/create` forms, keyed by request id — see
-    /// `acp::elicitation`. Carries the owning thread so a cancelled turn or
-    /// a closed connection can dismiss just its own forms.
-    pub pending_elicitations: Mutex<HashMap<String, PendingElicitation>>,
+    /// What waits for the user — see `prompts.rs`.
+    pub prompts: crate::prompts::Prompts,
     pub cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
     /// Threads with a turn in flight right now, either backend — kept by
-    /// `thread::set_generating`, the one place `thread://generating` is sent.
+    /// `thread::turn_started`.
     pub generating: Mutex<HashSet<String>>,
     /// Threads whose live connection is dropped when their turn in flight
     /// ends, so the next turn reconnects — see `thread::reconnect_after_turn`.
     pub reconnect_after_turn: Mutex<HashSet<String>>,
+    /// Where a thread's agent last was, once the user moved the thread from
+    /// there — see `thread::switch_worktree::moved_note`.
+    pub moved_from: Mutex<HashMap<String, PathBuf>>,
+    /// How each thread is doing, of what isn't saved — see `thread/live.rs`.
+    pub live_threads: crate::thread::live::LiveThreads,
     /// Board messages waiting to be delivered — see `board::messaging`.
     pub mailroom: crate::board::messaging::Mailroom,
     /// Which queued message is on its way, and which threads were
@@ -213,32 +194,22 @@ pub struct AppStateInner {
     pub touched_dirs: Mutex<HashMap<String, HashSet<PathBuf>>>,
     /// Each thread's latest context usage, in memory only (gone on
     /// restart) — see `thread::usage`.
-    pub context_usage: Mutex<HashMap<String, crate::thread::usage::ContextUsage>>,
+    pub context_usage: Mutex<HashMap<String, ContextUsage>>,
     /// One async lock per thread, held for the duration of any turn (user-
     /// initiated or a background sub-agent job's autonomous resume) so the two can
     /// never run concurrently and interleave writes to the same history.
     pub thread_locks: Mutex<HashMap<String, Arc<AsyncMutex<()>>>>,
-    /// The active filesystem watcher for the current project root, if any.
-    /// Replacing it (opening a different folder) drops the old one, which
-    /// stops it automatically.
-    pub fs_watcher: Mutex<Option<FsWatcher>>,
-    /// The checkout `fs_watcher` is (or is about to be) watching — set
-    /// synchronously by `commands::start_fs_watcher` before the watcher
-    /// itself is built on a background thread, so a switch back to the same
-    /// checkout is a no-op and a slow build for an abandoned switch can tell
-    /// it lost and discard itself.
-    pub fs_watch_target: Mutex<Option<PathBuf>>,
-    /// The checkout currently shown — the open thread's cwd, or the
-    /// one a still-unsent new thread is set to (which has no thread id
-    /// yet). Set by `commands::set_view_root`/`set_thread_root`; what
-    /// thread-less file and terminal commands resolve against (see
-    /// `commands::get_view_root`).
-    pub view_root: Mutex<Option<PathBuf>>,
-    /// One `HEAD`-file watcher per worktree path currently being observed by
-    /// a `BranchBar` — see `git::watch_git_branch`. Unlike `fs_watcher`,
-    /// several of these can be live at once (one per open thread's
-    /// worktree), so this is a map rather than a single slot.
-    pub git_watchers: Mutex<HashMap<PathBuf, GitWatcher>>,
+    /// The checkouts somebody shows — see `watch.rs`.
+    pub watches: crate::watch::Watches,
+    /// Which branches are checked out — see `git_heads.rs`.
+    pub heads: crate::git_heads::Heads,
+    /// Held while a thread's review comments are read and told, so that older
+    /// ones can't follow newer ones.
+    pub comments_told: Mutex<()>,
+    /// The same for the agents' quotas — see `acp/quota.rs`.
+    pub quotas_told: Mutex<()>,
+    /// The same for a message box's draft — see `drafts.rs`.
+    pub drafts_told: Mutex<()>,
     /// SQLite-backed thread history — see `db.rs`.
     pub db: Db,
     /// One entry per thread_id (a project's path) that currently has a live
@@ -251,15 +222,14 @@ pub struct AppStateInner {
     /// One pending auto-resume timer per thread with an armed Claude
     /// session-limit resume — see `acp::rate_limit`.
     pub rate_limit_timers: Mutex<HashMap<String, tokio::task::AbortHandle>>,
-    /// Settings > Preferences — see `preferences.rs`.
-    pub preferences: Mutex<Preferences>,
-    /// Settings > Sanrio — see `character.rs`.
-    pub character: Mutex<crate::character::CharacterState>,
+    /// The computer's and the window's — see `preferences.rs`.
+    pub preferences: Mutex<HostPreferences>,
+    pub device_preferences: Mutex<DevicePreferences>,
     /// See `AcpAgentCatalogEntry`'s doc comment.
     pub acp_agent_catalog: Mutex<Vec<AcpAgentCatalogEntry>>,
     /// Guards `acp::refresh_acp_catalog_in_background` so it only ever runs
     /// once per process — claimed via `swap(true, ...)` the first time
-    /// `commands::set_project_root` is called (the earliest point a project
+    /// `projects.open` is called (the earliest point a project
     /// root, and therefore a valid ACP discovery target, exists). A later
     /// project switch shouldn't re-trigger it: an agent's models are a
     /// property of its binary, not of whichever project happens to be open.
@@ -276,10 +246,9 @@ pub struct AppStateInner {
     pub key_storage_error: Mutex<Option<String>>,
     /// Each thread's permission level (`tools::permissions::PermissionLevel`;
     /// missing is Ask first), which `request_permission` checks before
-    /// prompting. Set by the `set_permission_mode` command from the level
-    /// picker next to the model picker (`ComposerToolbar.tsx`), by a task thread's
-    /// start, and for a sub-agent by `spawn_sub_agent`, mapped from its
-    /// parent's level.
+    /// prompting. What's picked for the thread, as of when its turn started or
+    /// it was picked (`thread::composer::enforce_level`); a sub-agent's is set
+    /// by `spawn_sub_agent`, mapped from its parent's level.
     pub permission_levels: Mutex<HashMap<String, crate::tools::PermissionLevel>>,
     /// Latest run per Action, keyed by (checkout, action id) — see
     /// `run.rs`, and `actions.rs::run_key` on why the checkout is part of
@@ -290,15 +259,41 @@ pub struct AppStateInner {
     pub remote: crate::remote::Remote,
     /// Agents' background terminals — see `bg_terminals.rs`.
     pub bg_terminals: crate::bg_terminals::BgTerminals,
+    /// Who follows which topic of the host API — see `host/topics.rs`.
+    pub topics: crate::host::Topics,
+    /// What phones asked for lately.
+    pub asked: crate::host::Asked,
+    /// The project list as its followers know it — see `projects.rs`.
+    pub projects: crate::projects::Told,
+    /// What the thread list's followers know — see `thread/list.rs`.
+    pub threads_told: crate::thread::list::Told,
+    /// What the boards' followers know — see `board/mod.rs`.
+    pub boards_told: crate::board::Told,
+    /// What the app's own agents offer — see `backend/offers.rs`.
+    pub offers: crate::backend::offers::Offers,
+    /// Held while the agents are read and told, so that older ones can't follow
+    /// newer ones.
+    pub agents_told: Mutex<()>,
+    /// The same for what a message box offers — see `thread/composer.rs`.
+    pub composers_told: Mutex<()>,
+    /// Held while a thread is started — see `thread/start.rs`.
+    pub starting_thread: AsyncMutex<()>,
+    /// Files that are on their way here — see `uploads.rs`.
+    pub uploads: crate::uploads::Uploads,
+    /// The browser websites open in, once the host has made it.
+    pub browser: std::sync::OnceLock<crate::browser::Browser>,
 }
 
 impl AppState {
+    pub(crate) fn downgrade(&self) -> WeakState {
+        WeakState(Arc::downgrade(&self.0))
+    }
+
     /// Fresh state on `db`: nothing open or running, default settings.
     /// `lib.rs` fills in what the app keeps on disk.
     pub fn new(db: Db) -> Self {
         AppState(Arc::new(AppStateInner {
             db,
-            project_root: Default::default(),
             thread_roots: Default::default(),
             sub_agent_parents: Default::default(),
             sub_agent_backends: Default::default(),
@@ -307,25 +302,27 @@ impl AppState {
             ptys: Default::default(),
             terminals: Default::default(),
             thread_messages: Default::default(),
-            pending_permissions: Default::default(),
-            pending_elicitations: Default::default(),
+            prompts: Default::default(),
             cancellations: Default::default(),
             generating: Default::default(),
+            live_threads: Default::default(),
             reconnect_after_turn: Default::default(),
+            moved_from: Default::default(),
             mailroom: Default::default(),
             message_queue: Default::default(),
             background_results: Default::default(),
             touched_dirs: Default::default(),
             context_usage: Default::default(),
             thread_locks: Default::default(),
-            fs_watcher: Default::default(),
-            fs_watch_target: Default::default(),
-            view_root: Default::default(),
-            git_watchers: Default::default(),
+            watches: Default::default(),
+            heads: Default::default(),
+            comments_told: Default::default(),
+            quotas_told: Default::default(),
+            drafts_told: Default::default(),
             acp_sessions: Default::default(),
             rate_limit_timers: Default::default(),
-            preferences: Default::default(),
-            character: Default::default(),
+            preferences: Mutex::new(preferences::defaults()),
+            device_preferences: Default::default(),
             acp_agent_catalog: Default::default(),
             acp_catalog_refresh_started: Default::default(),
             mcp_bridge: Default::default(),
@@ -334,6 +331,17 @@ impl AppState {
             permission_levels: Default::default(),
             runs: Default::default(),
             bg_terminals: Default::default(),
+            topics: Default::default(),
+            asked: Default::default(),
+            projects: Default::default(),
+            threads_told: Default::default(),
+            boards_told: Default::default(),
+            offers: Default::default(),
+            agents_told: Default::default(),
+            composers_told: Default::default(),
+            starting_thread: Default::default(),
+            uploads: Default::default(),
+            browser: Default::default(),
         }))
     }
 }

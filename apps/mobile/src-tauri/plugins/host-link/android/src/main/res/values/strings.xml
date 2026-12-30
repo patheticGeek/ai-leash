@@ -17,6 +17,7 @@
     <string name="hostlink_disconnected_until">Disconnected · next try %1$s</string>
     <string name="hostlink_unreachable">Can\'t reach %1$s. %2$s</string>
     <string name="hostlink_pairing_lost">Lost the connection to %1$s before it answered. Try again.</string>
+    <string name="hostlink_wrong_certificate">This isn\'t the %1$s your phone knows, so nothing was sent to it. If AI Leash was set up anew there, remove the computer in the settings and add it again.</string>
     <string name="hostlink_update_phone">Update AI Leash on your phone to connect to %1$s.</string>
     <string name="hostlink_update_computer">Update AI Leash on %1$s to connect to it.</string>
     <string name="hostlink_demo">the demo</string>
@@ -37,4 +38,9 @@
     <string name="hostlink_usage_limit_until">Usage limit reached, resets %1$s</string>
     <string name="hostlink_task_title">Task %1$d: %2$s</string>
     <string name="hostlink_new_thread">New thread</string>
+    <string name="hostlink_reply">Reply</string>
+    <!-- Who wrote what the user sent from a notification. -->
+    <string name="hostlink_you">You</string>
+    <string name="hostlink_reply_failed">Couldn\'t send: %1$s</string>
+    <string name="hostlink_reply_unreachable">Can\'t reach %1$s.</string>
 </resources>

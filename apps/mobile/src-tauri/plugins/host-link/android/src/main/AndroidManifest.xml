@@ -26,5 +26,14 @@
             android:name=".LinkService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- Only for the camera app, and only the photo it's taking. That needs
+             no CAMERA permission, unless it's listed here: then Android wants
+             it allowed first. -->
+        <provider
+            android:name=".PhotoProvider"
+            android:authorities="${applicationId}.photos"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

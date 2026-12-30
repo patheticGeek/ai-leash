@@ -1,5 +1,5 @@
 import { COMPACT_COMMAND, LOCAL_COMMANDS } from "@ai-leash/core/text";
-import type { AcpCommandInfo } from "@ai-leash/core/types";
+import type { SlashCommand } from "@ai-leash/core/types";
 import {
   Bot,
   CircleHelp,
@@ -18,11 +18,11 @@ const LOCAL_ICONS: Record<string, LucideIcon> = {
 };
 
 /** Whether `c` is one of the app's own commands rather than the agent's. */
-export function isLocalCommand(c: AcpCommandInfo): boolean {
+export function isLocalCommand(c: SlashCommand): boolean {
   return LOCAL_COMMANDS.includes(c) || c === COMPACT_COMMAND;
 }
 
 /** A command's row icon, here and in the "/help" banner. */
-export function commandIcon(c: AcpCommandInfo): LucideIcon {
+export function commandIcon(c: SlashCommand): LucideIcon {
   return (isLocalCommand(c) && LOCAL_ICONS[c.name]) || SquareSlash;
 }

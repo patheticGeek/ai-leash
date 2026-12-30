@@ -33,7 +33,7 @@ use super::discovery::{
     apply_config_options, available_commands_payload_v2, format_acp_error, mcp_servers_for,
     mcp_servers_v2, reconcile_picks, ConfigKind, ConfigOption,
 };
-use super::elicitation::{bridge_acp_elicitation_v2, cancel_pending_elicitations};
+use super::elicitation::bridge_acp_elicitation_v2;
 use super::events::{
     debug_json, emit_acp_debug, handle_session_update_v2, push_turn_start, CurrentSegment,
     SharedMapper, SuppressReplay,
@@ -45,15 +45,18 @@ use super::process::{
     apply_configs, begin_turn, cache_acp_config, end_turn, join_prompt_context, mcp_servers_debug,
     open_background_turn, prompt_blocks, publish_ready, retry_as_v1, selected_character,
     set_prompt_cancel, AcpCommand, CharacterPromptContext, Commands, Connection,
-    FirstPromptContext, TurnEnd,
+    FirstPromptContext, PromptFor, TurnEnd,
 };
 use crate::app_context::AppContext;
 use crate::db;
+use crate::prompts::cancel_questions;
+use crate::thread::live;
 use crate::thread_context::{BackendKind, ThreadContext};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v2::schema as v2;
 use agent_client_protocol::v2::{ConnectionTo, InitializeOutcome};
 use agent_client_protocol::{AcpAgent, Agent, Client};
+use ai_leash_protocol::window::MessageDirection;
 use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
@@ -190,7 +193,7 @@ pub(super) async fn drive(
                     emit_acp_debug(
                         &notif_ctx,
                         &notif_thread_id,
-                        "received",
+                        MessageDirection::Received,
                         "session/update (other session)",
                         debug_json(&notification),
                     );
@@ -200,7 +203,7 @@ pub(super) async fn drive(
                     emit_acp_debug(
                         &notif_ctx,
                         &notif_thread_id,
-                        "received",
+                        MessageDirection::Received,
                         "session/update",
                         debug_json(&notification.update),
                     );
@@ -227,7 +230,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &perm_ctx,
                     &perm_thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "session/request_permission",
                     debug_json(&request),
                 );
@@ -246,7 +249,7 @@ pub(super) async fn drive(
                     emit_acp_debug(
                         &ctx,
                         &thread_id,
-                        "sent",
+                        MessageDirection::Sent,
                         "session/request_permission_response",
                         debug_json(&outcome),
                     );
@@ -261,7 +264,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &elicit_ctx,
                     &elicit_thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "elicitation/create",
                     debug_json(&request),
                 );
@@ -271,7 +274,7 @@ pub(super) async fn drive(
                     emit_acp_debug(
                         &ctx,
                         &thread_id,
-                        "sent",
+                        MessageDirection::Sent,
                         "elicitation/create_response",
                         debug_json(&action),
                     );
@@ -290,7 +293,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &quota_ctx,
                     &quota_thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "quota/status_update",
                     debug_json(&notification),
                 );
@@ -332,18 +335,30 @@ pub(super) async fn drive(
                     )
                     .meta(super::ledger::client_meta()),
             );
-            emit_acp_debug(&ctx, &thread_id, "sent", "initialize", debug_json(&request));
+            emit_acp_debug(
+                &ctx,
+                &thread_id,
+                MessageDirection::Sent,
+                "initialize",
+                debug_json(&request),
+            );
             let init = match negotiate(&connection, request).await? {
                 Negotiated::V2(init) => init,
                 Negotiated::V1(why) => {
-                    emit_acp_debug(&ctx, &thread_id, "received", "initialize/response", why);
+                    emit_acp_debug(
+                        &ctx,
+                        &thread_id,
+                        MessageDirection::Received,
+                        "initialize/response",
+                        why,
+                    );
                     return Ok(Ended::LowerVersion);
                 }
             };
             emit_acp_debug(
                 &ctx,
                 &thread_id,
-                "received",
+                MessageDirection::Received,
                 "initialize/response",
                 debug_json(&init),
             );
@@ -478,7 +493,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &ctx,
                     &thread_id,
-                    "sent",
+                    MessageDirection::Sent,
                     "session/resume",
                     json!({
                         "sessionId": stored_id.as_str(),
@@ -498,7 +513,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "received",
+                            MessageDirection::Received,
                             "session/resume/error",
                             json!({ "message": format_acp_error(&e) }),
                         );
@@ -512,7 +527,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "received",
+                            MessageDirection::Received,
                             "session/resume/response",
                             debug_json(&resp),
                         );
@@ -526,7 +541,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "received",
+                            MessageDirection::Received,
                             "session/resume/error",
                             json!({ "message": format_acp_error(&e) }),
                         );
@@ -536,10 +551,7 @@ pub(super) async fn drive(
                         // context.
                         let state = &ctx.state;
                         db::delete_acp_agent_session_id(&state.db, &thread_id, &launch_command);
-                        let _ = ctx.emit(
-                            &format!("thread://{thread_id}/acp_session_restore_failed"),
-                            format_acp_error(&e),
-                        );
+                        live::session_lost(state, &thread_id, Some(format_acp_error(&e)));
                         return Ok(Ended::Closed);
                     }
                 }
@@ -554,7 +566,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &ctx,
                     &thread_id,
-                    "sent",
+                    MessageDirection::Sent,
                     "session/new",
                     json!({
                         "mcpServers": mcp_debug,
@@ -577,7 +589,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "received",
+                            MessageDirection::Received,
                             "session/new/error",
                             json!({ "message": format_acp_error(&e) }),
                         );
@@ -591,7 +603,7 @@ pub(super) async fn drive(
                 emit_acp_debug(
                     &ctx,
                     &thread_id,
-                    "received",
+                    MessageDirection::Received,
                     "session/new/response",
                     debug_json(&response),
                 );
@@ -615,7 +627,7 @@ pub(super) async fn drive(
                 crate::thread::agent_switch::set_handoff(
                     &ctx,
                     &thread_id,
-                    crate::thread::events::Handoff::Seeded,
+                    ai_leash_protocol::transcript::Handoff::Seeded,
                     conn.history_end,
                 );
             }
@@ -647,7 +659,13 @@ pub(super) async fn drive(
                     (connection.clone(), ctx.clone(), thread_id.clone());
                 let agent = agent.clone();
                 ctx.spawn(async move {
-                    emit_acp_debug(&task_ctx, &thread_id, "sent", "quota/status", json!({}));
+                    emit_acp_debug(
+                        &task_ctx,
+                        &thread_id,
+                        MessageDirection::Sent,
+                        "quota/status",
+                        json!({}),
+                    );
                     match connection
                         .send_request(v2::QuotaStatusRequest::new())
                         .block_task()
@@ -657,7 +675,7 @@ pub(super) async fn drive(
                             emit_acp_debug(
                                 &task_ctx,
                                 &thread_id,
-                                "received",
+                                MessageDirection::Received,
                                 "quota/status_response",
                                 debug_json(&status),
                             );
@@ -666,7 +684,7 @@ pub(super) async fn drive(
                         Err(e) => emit_acp_debug(
                             &task_ctx,
                             &thread_id,
-                            "received",
+                            MessageDirection::Received,
                             "quota/status_error",
                             debug_json(&e),
                         ),
@@ -700,17 +718,18 @@ pub(super) async fn drive(
                     signal = state_rx.recv() => match signal {
                         Some(StateSignal::Active) => {
                             push_turn_start(&ctx, &thread_id, &current_segment);
-                            begin_turn(&ctx, &thread_id, &current_segment, &mapper);
+                            let own = PromptFor::Other;
+                            begin_turn(&ctx, &thread_id, &current_segment, &mapper, own);
                             tally.lock().unwrap().begin_turn();
                             let cancel_notify = Arc::new(Notify::new());
                             set_prompt_cancel(&ctx, &thread_id, Some(cancel_notify.clone()));
                             let result =
                                 wait_for_own_turn(&mut state_rx, &cancel_notify, || {
-                                    cancel_pending_elicitations(&ctx, &thread_id);
+                                    cancel_questions(&ctx, &thread_id);
                                     emit_acp_debug(
                                         &ctx,
                                         &thread_id,
-                                        "sent",
+                                        MessageDirection::Sent,
                                         "session/cancel",
                                         json!({}),
                                     );
@@ -737,7 +756,14 @@ pub(super) async fn drive(
                     },
                 };
                 let configs: Vec<(ConfigKind, String, bool)> = match cmd {
-                    AcpCommand::Prompt(text, files, thread_mentions, attachments, done_tx) => {
+                    AcpCommand::Prompt(
+                        text,
+                        files,
+                        thread_mentions,
+                        attachments,
+                        done_tx,
+                        prompt_for,
+                    ) => {
                         // The first prompt after a switch to an agent that
                         // couldn't take the thread as history carries the
                         // previous agent's handoff note.
@@ -759,7 +785,7 @@ pub(super) async fn drive(
                         emit_acp_debug(
                             &ctx,
                             &thread_id,
-                            "sent",
+                            MessageDirection::Sent,
                             "session/prompt",
                             json!({ "context": context, "text": text }),
                         );
@@ -772,7 +798,7 @@ pub(super) async fn drive(
                                 &id,
                             );
                         }
-                        begin_turn(&ctx, &thread_id, &current_segment, &mapper);
+                        begin_turn(&ctx, &thread_id, &current_segment, &mapper, prompt_for);
                         tally.lock().unwrap().begin_turn();
                         // Only states from here on belong to this turn.
                         while state_rx.try_recv().is_ok() {}
@@ -801,7 +827,7 @@ pub(super) async fn drive(
                                 emit_acp_debug(
                                     &ctx,
                                     &thread_id,
-                                    "received",
+                                    MessageDirection::Received,
                                     "session/prompt/response",
                                     debug_json(response),
                                 )
@@ -809,11 +835,11 @@ pub(super) async fn drive(
                             || {
                                 // An open form question would keep the
                                 // agent from reaching idle.
-                                cancel_pending_elicitations(&ctx, &thread_id);
+                                cancel_questions(&ctx, &thread_id);
                                 emit_acp_debug(
                                     &ctx,
                                     &thread_id,
-                                    "sent",
+                                    MessageDirection::Sent,
                                     "session/cancel",
                                     json!({}),
                                 );
@@ -841,8 +867,14 @@ pub(super) async fn drive(
                         continue;
                     }
                     AcpCommand::Cancel => {
-                        emit_acp_debug(&ctx, &thread_id, "sent", "session/cancel", json!({}));
-                        cancel_pending_elicitations(&ctx, &thread_id);
+                        emit_acp_debug(
+                            &ctx,
+                            &thread_id,
+                            MessageDirection::Sent,
+                            "session/cancel",
+                            json!({}),
+                        );
+                        cancel_questions(&ctx, &thread_id);
                         let _ = connection.send_notification(v2::CancelSessionNotification::new(
                             acp_session_id.clone(),
                         ));
@@ -1010,7 +1042,13 @@ async fn pre_session_picks(
     cwd: &std::path::Path,
     picks: &[(ConfigKind, String)],
 ) -> Vec<(String, String)> {
-    emit_acp_debug(ctx, thread_id, "sent", "session/options", json!({}));
+    emit_acp_debug(
+        ctx,
+        thread_id,
+        MessageDirection::Sent,
+        "session/options",
+        json!({}),
+    );
     match connection
         .send_request(v2::SessionOptionsRequest::new(cwd.to_path_buf()))
         .block_task()
@@ -1020,7 +1058,7 @@ async fn pre_session_picks(
             emit_acp_debug(
                 ctx,
                 thread_id,
-                "received",
+                MessageDirection::Received,
                 "session/options/response",
                 debug_json(&resp),
             );
@@ -1034,7 +1072,7 @@ async fn pre_session_picks(
             emit_acp_debug(
                 ctx,
                 thread_id,
-                "received",
+                MessageDirection::Received,
                 "session/options/error",
                 json!({ "message": format_acp_error(&e) }),
             );

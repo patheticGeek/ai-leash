@@ -1,4 +1,6 @@
-import type { GitBranch, GitWorktree } from "@ai-leash/core/types";
+import type { GitBranch, GitWorktree, NewWorktree } from "@ai-leash/core/types";
+import type { FixedWorktree } from "@ai-leash/core/workspace";
+import { Banner } from "@astryxdesign/core/Banner";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack } from "@astryxdesign/core/Layout";
 import { Popover } from "@astryxdesign/core/Popover";
@@ -14,12 +16,12 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { FolderGit2, FolderPlus } from "lucide-react";
 import { useState } from "react";
+import { reasonOf, useAsyncAction } from "../../primitives/useAsyncAction";
 import { baseBranchOf } from "./baseBranch";
 import { CreatePanel, NewBranchFields } from "./CreatePanel";
-import PickerList from "./PickerList";
+import PickerList, { type PickerRow } from "./PickerList";
 import PickerTrigger from "./PickerTrigger";
 import { PICKER_WIDTH } from "./pickerWidth";
-import { useAsyncAction } from "./useAsyncAction";
 import { worktreeLabel } from "./worktreeLabel";
 
 const styles = stylex.create({
@@ -30,41 +32,50 @@ const styles = stylex.create({
   },
 });
 
-const LOCKED_TOOLTIP = "The worktree is fixed once the thread has started";
+const NEW = "\0new";
 
 export interface WorktreePickerProps {
   worktrees: GitWorktree[];
   // The thread's directory now, and the project's own (the primary checkout).
   activePath: string;
   projectRoot: string;
+  // The one that's chosen, to be made when the thread starts. Without `base`
+  // its branch is there already.
+  newWorktree?: NewWorktree | null;
   // The repo's branches, for the create form.
   branches: GitBranch[];
-  // Only a new thread's worktree can change; after that the trigger is
-  // disabled.
-  isEditable: boolean;
+  // Why it can't be changed, which the disabled trigger says. Null: it can.
+  fixed: FixedWorktree | null;
+  // The thread moves at once, and a new worktree is made at once. Otherwise
+  // it's only chosen, for a thread that starts later.
+  isStarted: boolean;
   // Worktrees and branches can be added or removed outside the app, so list
   // them again.
   onOpen: () => void;
-  onSelect: (path: string, isPrimary: boolean) => void;
-  // These reject with git's reason when it can't. `baseBranch` null: attach
-  // `branch`, which exists, rather than make it.
-  onCreate: (branch: string, baseBranch: string | null) => Promise<void>;
+  // Rejects with the reason when it can't, as the next one.
+  onSelect: (path: string, isPrimary: boolean) => void | Promise<void>;
+  // A new worktree. `baseBranch` null: it gets `branch`, which exists, rather
+  // than making it.
+  onCreate: (branch: string, baseBranch: string | null) => void | Promise<void>;
+  // Rejects with git's reason when it can't.
   onDelete: (path: string, isForced: boolean) => Promise<void>;
-  // A new worktree in one click, on a new branch with a generated name, off
-  // the checked-out one.
+  // A new worktree in one click, on a new branch with a generated
+  // name, off the checked-out one.
   onQuickCreate: () => Promise<void>;
   // A generated name for a new branch, so Create works straight away.
   suggestBranchName: () => string;
 }
 
-// Which worktree the thread runs in: pick one, create a new one on a new or
+// Which worktree the thread works in: pick one, have a new one on a new or
 // existing branch, or delete one.
 export default function WorktreePicker({
   worktrees,
   activePath,
   projectRoot,
+  newWorktree = null,
   branches,
-  isEditable,
+  fixed,
+  isStarted,
   onOpen,
   onSelect,
   onCreate,
@@ -78,54 +89,21 @@ export default function WorktreePicker({
   const [branchName, setBranchName] = useState("");
   const [pickedBase, setPickedBase] = useState<string | null>(null);
   const baseBranch = baseBranchOf(branches, pickedBase);
-  const create = useAsyncAction();
+  const action = useAsyncAction();
   const quick = useAsyncAction();
   const showToast = useToast();
 
   const pathOf = (w: GitWorktree) => (w.isPrimary ? projectRoot : w.path);
-  const active = worktrees.find((w) => pathOf(w) === activePath);
-  const label = active ? worktreeLabel(active) : "primary";
+  const active = newWorktree
+    ? undefined
+    : worktrees.find((w) => pathOf(w) === activePath);
+  // One that was made just now may not be listed yet.
+  const isPrimary = activePath === projectRoot;
+  const current = worktreeLabel(active ?? { path: activePath, isPrimary });
+  const label = newWorktree ? "New worktree" : current;
 
-  if (!isEditable) {
-    return (
-      <PickerTrigger
-        icon={FolderGit2}
-        label="Worktree"
-        name={label}
-        isDisabled
-        tooltip={LOCKED_TOOLTIP}
-      />
-    );
-  }
-
-  // A branch already checked out in another worktree can't be attached to
-  // a new one too — git refuses ("already checked out").
-  const usedBranches = new Set(
-    worktrees.map((w) => w.branch).filter((b): b is string => !!b),
-  );
-  const availableBranches = branches.filter((b) => !usedBranches.has(b.name));
-
-  function showList() {
-    setCreating(false);
-    create.clearError();
-    setBranchName("");
-  }
-
-  function showCreate() {
-    setMode("new");
-    setBranchName(suggestBranchName());
-    setCreating(true);
-  }
-
-  function closePopover(next: boolean) {
-    setOpen(next);
-    if (next) onOpen();
-    else showList();
-  }
-
-  const canCreate =
-    !create.pending &&
-    (mode === "new" ? !!branchName.trim() && !!baseBranch : !!branchName);
+  // A turn began while it was open.
+  if (fixed && open) setOpen(false);
 
   // The icon button beside the trigger.
   async function quickCreate() {
@@ -135,19 +113,88 @@ export default function WorktreePicker({
       } catch (e) {
         showToast({
           type: "error",
-          body: `Couldn't create the worktree: ${String(e)}`,
+          body: `Couldn't create the worktree: ${reasonOf(e)}`,
         });
         throw e;
       }
     });
   }
 
+  const quickNew = (
+    <IconButton
+      variant="ghost"
+      size="sm"
+      label="New worktree"
+      tooltip={fixed?.why ?? "New worktree on a new branch"}
+      icon={<FolderPlus size={14} />}
+      isLoading={quick.pending}
+      isDisabled={quick.pending || fixed !== null}
+      onClick={() => void quickCreate()}
+      xstyle={styles.quick}
+    />
+  );
+  if (fixed) {
+    return (
+      <HStack gap={1} align="center">
+        <PickerTrigger
+          icon={FolderGit2}
+          label="Worktree"
+          name={label}
+          isDisabled
+          tooltip={fixed.why}
+        />
+        {fixed.isForNow && quickNew}
+      </HStack>
+    );
+  }
+
+  // A branch already checked out in another worktree can't be attached to
+  // a new one too — git refuses ("already checked out").
+  const usedBranches = new Set(worktrees.flatMap((w) => w.branch ?? []));
+  const availableBranches = branches.filter((b) => !usedBranches.has(b.name));
+
+  function showList() {
+    setCreating(false);
+    action.clearError();
+    setBranchName("");
+  }
+
+  // With the one that's chosen, to change it.
+  function showCreate() {
+    action.clearError();
+    setMode(newWorktree && !newWorktree.base ? "existing" : "new");
+    setBranchName(newWorktree?.branch ?? suggestBranchName());
+    setPickedBase(newWorktree?.base ?? null);
+    setCreating(true);
+  }
+
+  function closePopover(next: boolean) {
+    setOpen(next);
+    showList();
+    if (next) onOpen();
+  }
+
+  // Git would only say so once the thread starts.
+  const isTaken =
+    mode === "new" && branches.some((b) => b.name === branchName.trim());
+  const canCreate =
+    !isTaken &&
+    !action.pending &&
+    (mode === "new" ? !!branchName.trim() && !!baseBranch : !!branchName);
+
+  async function pick(w: GitWorktree) {
+    const isPicked = await action.run(async () => {
+      await onSelect(pathOf(w), w.isPrimary ?? false);
+    });
+    if (isPicked) closePopover(false);
+  }
+
   async function submit() {
     if (!canCreate) return;
-    const ok = await create.run(() =>
-      onCreate(branchName.trim(), mode === "new" ? baseBranch : null),
-    );
-    if (ok) closePopover(false);
+    const isMade = await action.run(async () => {
+      await onCreate(branchName.trim(), mode === "new" ? baseBranch : null);
+    });
+    if (isMade) closePopover(false);
   }
 
   return (
@@ -168,29 +215,54 @@ export default function WorktreePicker({
               searchPlaceholder="Search worktrees..."
               createLabel="New worktree…"
               onCreate={showCreate}
-              rows={worktrees.map((w) => ({
-                id: w.path,
-                label: worktreeLabel(w),
-                description: w.branch ?? undefined,
-                searchText: `${worktreeLabel(w)} ${w.branch ?? ""}`,
-                isCurrent: w === active,
-                onSelect: () => {
-                  onSelect(pathOf(w), w.isPrimary);
-                  closePopover(false);
-                },
-                onDelete:
-                  w.isPrimary || w === active
-                    ? undefined
-                    : (isForced) => onDelete(w.path, isForced),
-              }))}
+              rows={worktrees
+                .map(
+                  (w): PickerRow => ({
+                    id: w.path,
+                    label: worktreeLabel(w),
+                    description: w.branch,
+                    searchText: `${worktreeLabel(w)} ${w.branch ?? ""}`,
+                    isCurrent: w === active,
+                    isDisabled: action.pending,
+                    onSelect: () => void pick(w),
+                    onDelete:
+                      w.isPrimary || w === active
+                        ? undefined
+                        : (isForced: boolean) => onDelete(w.path, isForced),
+                  }),
+                )
+                .concat(
+                  newWorktree
+                    ? {
+                        id: NEW,
+                        label: "New worktree",
+                        description: newWorktree.branch,
+                        searchText: `New worktree ${newWorktree.branch}`,
+                        isCurrent: true,
+                        onSelect: () => closePopover(false),
+                        onDelete: undefined,
+                      }
+                    : [],
+                )}
+              footer={
+                action.error && (
+                  <Banner
+                    status="error"
+                    collapsible={false}
+                    title="Couldn't switch worktree"
+                    description={action.error}
+                  />
+                )
+              }
             />
           ) : (
             <CreatePanel
               title="New worktree"
               canSubmit={canCreate}
-              submitting={create.pending}
+              submitting={action.pending}
+              submitLabel={isStarted ? "Create" : "Use this worktree"}
               onBack={showList}
-              onSubmit={submit}
+              onSubmit={() => void submit()}
             >
               <SegmentedControl
                 label="Branch"
@@ -201,7 +273,7 @@ export default function WorktreePicker({
                   const next = v as "new" | "existing";
                   setMode(next);
                   setBranchName(next === "new" ? suggestBranchName() : "");
-                  create.clearError();
+                  action.clearError();
                 }}
               >
                 <SegmentedControlItem label="New branch" value="new" />
@@ -215,13 +287,15 @@ export default function WorktreePicker({
                   name={branchName}
                   onNameChange={(name) => {
                     setBranchName(name);
-                    create.clearError();
+                    action.clearError();
                   }}
                   onEnter={() => void submit()}
                   baseBranch={baseBranch}
                   onBaseBranchChange={setPickedBase}
                   branches={branches}
-                  error={create.error}
+                  error={
+                    isTaken ? "There's a branch with that name." : action.error
+                  }
                 />
               ) : availableBranches.length === 0 ? (
                 <VStack gap={1} paddingBlock={2}>
@@ -237,36 +311,30 @@ export default function WorktreePicker({
                   size="sm"
                   width="100%"
                   value={branchName || undefined}
-                  onChange={(v) => {
-                    setBranchName(v ?? "");
-                    create.clearError();
-                  }}
+                  onChange={(v) => setBranchName(v ?? "")}
                   placeholder="Select a branch"
                   options={availableBranches.map((b) => b.name)}
-                  status={
-                    create.error
-                      ? { type: "error", message: create.error }
-                      : undefined
-                  }
+                />
+              )}
+              {mode === "existing" && action.error && (
+                <Banner
+                  status="error"
+                  collapsible={false}
+                  title="Couldn't create the worktree"
+                  description={action.error}
                 />
               )}
             </CreatePanel>
           )
         }
       >
-        <PickerTrigger icon={FolderGit2} label="Worktree" name={label} />
+        <PickerTrigger
+          icon={newWorktree ? FolderPlus : FolderGit2}
+          label="Worktree"
+          name={label}
+        />
       </Popover>
-      <IconButton
-        variant="ghost"
-        size="sm"
-        label="New worktree"
-        tooltip="New worktree on a new branch"
-        icon={<FolderPlus size={14} />}
-        isLoading={quick.pending}
-        isDisabled={quick.pending}
-        onClick={() => void quickCreate()}
-        xstyle={styles.quick}
-      />
+      {quickNew}
     </HStack>
   );
 }

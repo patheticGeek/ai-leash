@@ -23,7 +23,8 @@
       "icons/icon.png"
     ],
     "android": {
-      "minSdkVersion": 27
+      "minSdkVersion": 27,
+      "debugApplicationIdSuffix": ".dev"
     }
   }
 }

@@ -1,10 +1,8 @@
 // A thread's current plans, apart from its transcript: the to-do list pinned
 // above the message box (the desktop app's `TodoDrawer`) and the plan-mode
-// proposal its Plan tab shows (`PlanTab`). The transcript keeps a row per
-// plan per turn (`applyPlan` in `threadEntries.ts`), but a removal there only
-// takes away this turn's row; these are what the agent has now. Fed by
-// `thread://{id}/plan` (`applyPlanEvent`) and rebuilt from a saved transcript
-// (`plansFromMessages`), whose `plan` rows include the removals.
+// proposal its Plan tab shows (`PlanTab`). The transcript keeps an item per
+// plan per turn; these are what the agent has now, of the whole thread, also
+// of the items that aren't loaded (`ThreadSnapshot.plans`).
 //
 // One shape for every agent: a list of items is the to-do list, a written
 // plan (Markdown) the proposal. No vendor checks.
@@ -12,21 +10,20 @@
 import type {
   PermissionRequest,
   PlanApproval,
-  PlanEvent,
   PlanItem,
-} from "../types/generated/threadEvents.ts";
-import type { PersistedMessage } from "../types/threads.ts";
+  ThreadItem,
+} from "../types/generated/host.ts";
 
 export interface TodoList {
   planId: string;
-  entries: PlanItem[];
+  items: PlanItem[];
 }
 
 export interface PlanProposal {
   planId: string;
   text: string;
-  // `null`: a plan to read, not one waiting on the user.
-  approval: PlanApproval | null;
+  // Left out: a plan to read, not one waiting on the user.
+  approval?: PlanApproval;
 }
 
 export interface ThreadPlans {
@@ -36,15 +33,13 @@ export interface ThreadPlans {
 
 export const NO_PLANS: ThreadPlans = { todo: null, proposal: null };
 
-// The agent's plan changed. A list replaces the to-do list and a written
-// plan the proposal; `plan: null` removes whichever holds that plan id. An
-// empty list is no list.
-export function applyPlanEvent(
-  plans: ThreadPlans,
-  event: PlanEvent,
-): ThreadPlans {
-  const { planId, plan } = event;
-  if (plan === null) {
+// What `item`, the latest so far, makes of the plans. A list replaces the
+// to-do list and a written plan the proposal; a plan that's gone takes away
+// whichever holds its id. An empty list is no list.
+export function applyPlan(plans: ThreadPlans, item: ThreadItem): ThreadPlans {
+  if (item.type !== "plan" || item.plan?.kind === "unknown") return plans;
+  const { planId, plan } = item;
+  if (!plan) {
     const todo = plans.todo?.planId === planId ? null : plans.todo;
     const proposal = plans.proposal?.planId === planId ? null : plans.proposal;
     return todo === plans.todo && proposal === plans.proposal
@@ -54,29 +49,15 @@ export function applyPlanEvent(
   if (plan.kind === "items") {
     return {
       ...plans,
-      todo: plan.entries.length > 0 ? { planId, entries: plan.entries } : null,
+      todo: plan.items.length > 0 ? { planId, items: plan.items } : null,
     };
   }
   // The same plan id can't be both: a list that became text moves over.
+  const { text, approval } = plan;
   return {
     todo: plans.todo?.planId === planId ? null : plans.todo,
-    proposal: { planId, text: plan.text, approval: plan.approval },
+    proposal: { planId, text, ...(approval ? { approval } : {}) },
   };
-}
-
-// A saved transcript's plans: its `plan` rows (each a `PlanEvent` as JSON,
-// a removal's `plan` null) replayed in order.
-export function plansFromMessages(messages: PersistedMessage[]): ThreadPlans {
-  let plans = NO_PLANS;
-  for (const message of messages) {
-    if (message.role !== "plan") continue;
-    try {
-      plans = applyPlanEvent(plans, JSON.parse(message.content) as PlanEvent);
-    } catch {
-      // A row that isn't a plan event changes nothing.
-    }
-  }
-  return plans;
 }
 
 export interface TodoProgress {
@@ -89,13 +70,13 @@ export interface TodoProgress {
 
 const FINISHED = new Set<PlanItem["status"]>(["completed", "cancelled"]);
 
-export function todoProgress(entries: PlanItem[]): TodoProgress {
-  const done = entries.filter((e) => e.status === "completed").length;
+export function todoProgress(items: PlanItem[]): TodoProgress {
+  const done = items.filter((e) => e.status === "completed").length;
   const current =
-    entries.find((e) => e.status === "in_progress") ??
-    entries.find((e) => !FINISHED.has(e.status)) ??
+    items.find((e) => e.status === "in_progress") ??
+    items.find((e) => !FINISHED.has(e.status)) ??
     null;
-  return { done, total: entries.length, current };
+  return { done, total: items.length, current };
 }
 
 // The compact bar's one line: "2 of 5 done".
@@ -110,9 +91,9 @@ export function showsTodoList(
   todo: TodoList | null,
   isTurnRunning: boolean,
 ): todo is TodoList {
-  if (!todo || todo.entries.length === 0) return false;
+  if (!todo || todo.items.length === 0) return false;
   if (isTurnRunning) return true;
-  return todo.entries.some((e) => !FINISHED.has(e.status));
+  return todo.items.some((e) => !FINISHED.has(e.status));
 }
 
 // Whether a pending permission is a plan approval the thread's Plan tab

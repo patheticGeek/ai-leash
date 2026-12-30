@@ -8,11 +8,10 @@ const RELEASES_URL: &str = "https://api.github.com/repos/patheticGeek/ai-leash/r
 /// How many pages of them to look through for a desktop release.
 const MAX_PAGES: u32 = 10;
 
-/// Where the update button sends the user: the desktop releases, rather than
-/// the one that was newest when the check ran (a newer one may have shipped
-/// since).
-const RELEASES_PAGE: &str =
-    "https://github.com/patheticGeek/ai-leash/releases?q=desktop&expanded=true";
+/// Where the update button sends the user: the website's download page, which
+/// has the newest release, rather than the one that was newest when the check
+/// ran (a newer one may have shipped since).
+const DOWNLOAD_PAGE: &str = "https://ai-leash.pgd.sh/download/";
 
 #[derive(Debug, Deserialize)]
 struct GithubRelease {
@@ -94,7 +93,7 @@ pub async fn check_for_update() -> Option<UpdateInfo> {
         if let Some((number, version)) = newest_desktop_release(releases) {
             return (number > installed).then(|| UpdateInfo {
                 version,
-                url: RELEASES_PAGE.to_string(),
+                url: DOWNLOAD_PAGE.to_string(),
             });
         }
     }

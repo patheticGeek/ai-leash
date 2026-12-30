@@ -31,8 +31,9 @@ ordering/labels, which isn't derivable from the content itself); it'll
 just get overwritten on the next build. The generated files are
 gitignored for the same reason.
 
-The hand-written landing page lives at `src/app/page.jsx`; the Nextra
-documentation is served separately under `/docs`.
+The hand-written landing page lives at `src/app/page.jsx` and the download page
+at `src/app/download/`; the Nextra documentation is served separately under
+`/docs`.
 
 `dev` and `build` also build the web demo (`apps/demo`), and
 `scripts/sync-demo.mjs` copies it to `public/demo/` (gitignored). The landing

@@ -1,3 +1,4 @@
+import { messageText } from "@ai-leash/ui/testing";
 import { act } from "react";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,7 +112,7 @@ it("starts a task on the board", async () => {
       ?.getAttribute("aria-label");
   expect(card()).toBe("Task 4: Add keyboard shortcuts");
   await advance(6500);
-  expect(card()).toBe("Task 4: Add keyboard shortcuts, its thread is working");
+  expect(card()).toBe("Task 4: Add keyboard shortcuts, a thread is working");
 });
 
 it("types into the command palette", async () => {
@@ -142,19 +143,100 @@ it.each([
 
 it("mentions a thread dragged onto the message box", async () => {
   const advance = await show("connected-threads");
-  const draft = () => document.querySelector("textarea")?.value;
+  const draft = () => {
+    const box = document.querySelector(
+      '[role="textbox"][aria-label="Message"]',
+    );
+    return box ? messageText(box) : undefined;
+  };
+  // The chip a drop would add, while the row is over the box.
+  const ghost = () => document.querySelector(".al-drop-ghost")?.textContent;
   await advance(2500);
-  expect(text()).not.toContain("Drop to mention this thread");
+  expect(ghost()).toBeUndefined();
   await advance(1500);
-  expect(text()).toContain("Drop to mention this thread");
+  expect(ghost()).toContain("How drafts should save");
   await advance(1000);
-  expect(text()).not.toContain("Drop to mention this thread");
+  expect(ghost()).toBeUndefined();
   expect(draft()).toContain("@thread:3f9c2a71 ");
 
   await advance(2000);
   // Sent, the token is a chip with the thread's name.
   expect(draft()).toBe("");
   expect(text()).not.toContain("@thread:");
+});
+
+it("moves a thread to other agents, with its history or a note", async () => {
+  const advance = await show("switch-agents");
+  const model = () => button(/^(Claude Code|GitHub Copilot|Antigravity)$/);
+  expect(model()?.textContent).toContain("Claude Code");
+  await advance(3000);
+  expect(
+    document.querySelector<HTMLInputElement>(
+      'input[placeholder="Search models..."]',
+    )?.value,
+  ).toBe("cop");
+  await advance(4000);
+  expect(model()?.getAttribute("aria-expanded")).not.toBe("true");
+  // Copilot takes the history itself, so there's no note.
+  expect(text()).toContain("Claude Code → GitHub Copilot");
+  expect(text()).not.toContain("handoff");
+  await advance(11_000);
+  expect(text()).toContain(
+    "GitHub Copilot → Antigravity · Generating handoff…",
+  );
+  await advance(4000);
+  expect(text()).toContain("GitHub Copilot → Antigravity · Handoff note");
+  expect(text()).toContain("nothing covers this order with a test yet");
+});
+
+it("takes the phone over when the agent needs an answer", async () => {
+  const advance = await show("distraction-killer");
+  const phone = () => document.querySelector('[aria-label="Phone"]');
+  const isTakenOver = () =>
+    phone()?.textContent?.includes("An agent needs you") ?? false;
+  const press = (label: string) =>
+    act(async () => {
+      const pressed = [...(phone()?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent === label,
+      );
+      expect(pressed, label).toBeDefined();
+      pressed?.click();
+    });
+  // What covered the phone stays until it has left, which happy-dom doesn't
+  // animate.
+  const leave = () =>
+    act(async () => {
+      const cover = phone()?.querySelector("[inert]");
+      expect(cover).not.toBeNull();
+      cover?.dispatchEvent(new Event("animationend", { bubbles: true }));
+    });
+
+  expect(phone()).toBeNull();
+  await advance(5000);
+  expect(phone()).not.toBeNull();
+  expect(isTakenOver()).toBe(false);
+  await advance(4000);
+  expect(isTakenOver()).toBe(true);
+
+  // Put off, it still waits in the thread, and the next one takes over again.
+  await press("Not now");
+  await leave();
+  expect(isTakenOver()).toBe(false);
+  expect(button(/Allow once/)).toBeDefined();
+  await advance(8000);
+  expect(isTakenOver()).toBe(true);
+  expect(phone()?.textContent).toContain(
+    "Which version should this release be",
+  );
+
+  // Its buttons take no tap until it has been up for a moment.
+  await act(() => new Promise((resolve) => setTimeout(resolve, 450)));
+  await press("Submit");
+  await leave();
+  expect(isTakenOver()).toBe(false);
+  expect(text()).not.toContain("goes on with its own answer");
+  await advance(5000);
+  expect(phone()?.textContent).toContain("Finished");
 });
 
 it("renders the mockups live, and takes either choice", async () => {

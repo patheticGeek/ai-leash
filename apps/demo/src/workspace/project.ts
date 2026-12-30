@@ -2,12 +2,13 @@
 // branches and the models it could run. A scenario holds what happens in a
 // thread; this is what's around it. All of it is public: never real data.
 
+import { type ResolveMention, threadChip } from "@ai-leash/core/text";
 import type {
-  ActionSummary,
-  Epic,
+  Action,
+  BoardEpic,
   GitBranch,
   GitWorktree,
-  ThreadSummary,
+  Thread,
 } from "@ai-leash/core/types";
 import type { PickerOption } from "@ai-leash/ui/composer";
 import { type StaticThread, staticThreads } from "@ai-leash/ui/thread";
@@ -23,26 +24,16 @@ function thread(
   id: string,
   title: string,
   repliedMinutesAgo: number,
-  more: Partial<ThreadSummary> = {},
-): ThreadSummary {
+  more: Partial<Thread> = {},
+): Thread {
   const at = EPOCH_SECONDS - repliedMinutesAgo * 60;
   return {
     id,
     projectId: PROJECT,
-    projectRoot: ROOT,
     title,
+    state: "idle",
     updatedAt: at,
     lastReplyAt: at,
-    done: false,
-    worktreePath: null,
-    backend: null,
-    model: null,
-    effort: null,
-    agentMode: null,
-    permissionMode: null,
-    role: null,
-    taskId: null,
-    taskNumber: null,
     ...more,
   };
 }
@@ -52,7 +43,7 @@ function taskThread(
   title: string,
   repliedMinutesAgo: number,
   branch: string,
-  more: Partial<ThreadSummary> = {},
+  more: Partial<Thread> = {},
 ) {
   return thread(`task-${number}`, title, repliedMinutesAgo, {
     taskId: `t${number}`,
@@ -63,47 +54,48 @@ function taskThread(
 }
 
 // The nav panel's rows, in its order.
-export const THREADS: readonly ThreadSummary[] = [
+export const THREADS: readonly Thread[] = [
   thread("b71e04d8-5c2a-4f1e-9d36-0a8c7e52f914", "Autosave in the editor", 2, {
-    backend: "copilot",
+    pick: { agent: "copilot" },
   }),
   taskThread(1, "Polish the welcome flow", 2, "welcome-flow"),
   taskThread(2, "Review onboarding accessibility", 9, "onboarding-a11y"),
   thread("3f9c2a71-8d04-4b6e-a1f5-6e2b90c7d483", "How drafts should save", 14, {
-    backend: "claude",
+    pick: { agent: "claude" },
   }),
-  thread("suggest", "Better project search", 1, { backend: "claude" }),
+  thread("suggest", "Better project search", 1, { pick: { agent: "claude" } }),
   thread("release", "Prepare the release checklist", 26),
   thread(
     "e05d83b6-27f1-4a9c-8b40-d91c3f6a2e75",
     "Design the empty Projects page",
     48,
-    { backend: "claude" },
+    { pick: { agent: "claude" } },
   ),
+  thread("recent", "Sort projects by last opened", 55, {
+    pick: { agent: "claude" },
+  }),
   thread("explore", "Explore the codebase", 190),
 ];
 // Threads a scene starts: listed there from their first message on.
-export const STARTED_THREADS: readonly ThreadSummary[] = [
+export const STARTED_THREADS: readonly Thread[] = [
   taskThread(4, "Add keyboard shortcuts", 0, "keyboard-shortcuts"),
 ];
-export const LOOSE_THREADS: readonly ThreadSummary[] = [
+export const LOOSE_THREADS: readonly Thread[] = [
   thread("compare", "Compare agent workflows", 60 * 22, {
-    projectId: null,
-    projectRoot: null,
+    projectId: undefined,
   }),
   thread("weekend", "Ideas for a weekend project", 60 * 49, {
-    projectId: null,
-    projectRoot: null,
+    projectId: undefined,
   }),
 ];
-export const DONE_THREADS: readonly ThreadSummary[] = [
+export const DONE_THREADS: readonly Thread[] = [
   taskThread(7, "Choose the type scale", 60 * 27, "type-scale", {
-    done: true,
-    worktreePath: null,
+    isDone: true,
+    worktreePath: undefined,
   }),
 ];
 
-export function threadById(id: string): ThreadSummary | undefined {
+export function threadById(id: string): Thread | undefined {
   return [
     ...THREADS,
     ...STARTED_THREADS,
@@ -129,7 +121,6 @@ export const WORKTREES: GitWorktree[] = [
           {
             path: t.worktreePath,
             branch: checkoutOf(t.id).branch,
-            isPrimary: false,
           },
         ]
       : [],
@@ -148,12 +139,12 @@ const NAMED_THREADS: readonly StaticThread[] = [
   { id: PROJECT_THREAD, label: "Project thread", recipient: "project" },
   {
     id: "task-1",
-    label: "Task 1 · Polish the welcome flow",
+    label: "Polish the welcome flow",
     recipient: "task 1",
   },
   {
     id: "task-2",
-    label: "Task 2 · Review onboarding accessibility",
+    label: "Review onboarding accessibility",
     recipient: "task 2",
   },
   {
@@ -168,52 +159,28 @@ const NAMED_THREADS: readonly StaticThread[] = [
   },
   {
     id: "task-4",
-    label: "Task 4 · Add keyboard shortcuts",
+    label: "Add keyboard shortcuts",
     recipient: "task 4",
   },
   { id: "sub-a11y", label: "Accessibility review", subAgentOf: "Task 1" },
 ];
 export const ResolveThread = staticThreads(NAMED_THREADS);
+// The same threads, for the chips of the message box.
+export const resolveMention: ResolveMention = (ref) => {
+  if (ref.kind !== "thread") return null;
+  const thread = NAMED_THREADS.find((t) => t.id.startsWith(ref.handle));
+  return thread ? threadChip(ref.handle, thread) : null;
+};
 
-function epic(id: string, title: string, color: string, position: number) {
-  return {
-    id,
-    projectId: PROJECT,
-    title,
-    description: "",
-    color,
-    position,
-    archived: false,
-    createdAt: EPOCH_SECONDS,
-    updatedAt: EPOCH_SECONDS,
-  } satisfies Epic;
-}
-
-export const EPICS: Epic[] = [
-  epic("onboarding", "Onboarding", "#14b8a6", 1024),
-  epic("release", "First release", "#a855f7", 2048),
+export const EPICS: BoardEpic[] = [
+  { id: "onboarding", title: "Onboarding", color: "#14b8a6" },
+  { id: "release", title: "First release", color: "#a855f7" },
 ];
 
-function action(id: string, name: string, command: string): ActionSummary {
-  return {
-    id,
-    name,
-    command,
-    running: false,
-    startedAt: null,
-    ptyId: null,
-    runId: null,
-    status: null,
-    exitCode: null,
-    endedAt: null,
-    lastRun: false,
-  };
-}
-
-export const ACTIONS: readonly ActionSummary[] = [
-  action("dev", "Dev server", "pnpm dev"),
-  action("test", "Tests", "pnpm test"),
-  action("build", "Build", "pnpm build"),
+export const ACTIONS: readonly Action[] = [
+  { id: "dev", name: "Dev server", command: "pnpm dev" },
+  { id: "test", name: "Tests", command: "pnpm test" },
+  { id: "build", name: "Build", command: "pnpm build" },
 ];
 
 const model = (label: string, section: string): PickerOption => ({
@@ -228,4 +195,5 @@ export const MODELS: PickerOption[] = [
   model("gpt-oss:20b", "Ollama"),
   model("Claude Code", "Claude Code"),
   model("GitHub Copilot", "GitHub Copilot"),
+  model("Antigravity", "Antigravity"),
 ];

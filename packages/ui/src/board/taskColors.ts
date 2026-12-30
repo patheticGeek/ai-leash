@@ -1,4 +1,4 @@
-import type { Epic, TaskStatus } from "@ai-leash/core/types";
+import type { BoardEpic, TaskStatus } from "@ai-leash/core/types";
 import type { StatusDot } from "@astryxdesign/core/StatusDot";
 import type { Token } from "@astryxdesign/core/Token";
 import type { ComponentProps } from "react";
@@ -13,6 +13,7 @@ export const STATUS_DOT: Record<
   in_progress: "accent",
   review: "warning",
   done: "success",
+  unknown: "neutral",
 };
 
 type TokenColor = NonNullable<ComponentProps<typeof Token>["color"]>;
@@ -36,6 +37,6 @@ export function hexTokenColor(hex: string): TokenColor {
   return EPIC_COLORS.find((c) => c.hex === lower)?.token ?? "gray";
 }
 
-export function epicTokenColor(epic: Epic): TokenColor {
+export function epicTokenColor(epic: BoardEpic): TokenColor {
   return hexTokenColor(epic.color);
 }

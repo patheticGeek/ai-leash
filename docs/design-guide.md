@@ -207,6 +207,17 @@ Ordered: when two conflict, the earlier one wins.
   left. Relative ages tick on the one shared minute clock
   (`useMinuteNow`), never a timer per row; the hover card gives the exact
   time.
+- A row's hover card (a thread's or a project's, both built from
+  `hoverCardParts.tsx`) is always the same width (`rowHoverCard`, less only
+  where the window has no room), never as wide as what's in it, so a title
+  breaks at the same place from row to row. It has one thing at the
+  interface size, the title, in two lines at most. Under it, a step smaller:
+  a line each for what it waits on, what runs and what's left to clean up;
+  label | value rows, secondary against primary, whose values share one edge
+  down the card (`HoverCardFact`, not a `MetadataList`, whose rows are as
+  tall as a control); then titled parts (**Cost**, **Tasks**), with no
+  dividers. A linked task is one line: its ID whole, its title cut. Nothing
+  cut in the card has a tooltip: that would be a popover over a popover.
 - A Done row is the same `ThreadRow` as an open one: same title
   (`threadTitle`), hover card and status; only its tone and menu
   differ.
@@ -260,6 +271,11 @@ Use the stock variants only, by role:
   above it.
 - Both tab areas use the same `TabStrip`; a tab's decorations follow its
   kind, not the area it's in.
+- A thread tab that waits for the user while another tab is in front swaps
+  its kind icon for the nav panel's amber attention icon (`ATTENTION_LOOK`)
+  and takes an amber title. It wins over the running shine, and the selected
+  tab never has it: its content shows the prompt. In a closed side panel, the
+  panel's toggle carries the icon instead.
 - A view the thread can't do without is a pinned tab (`isPinnedTab`), never
   a separate layout switch: the Agent tab, and on a board the Board tab
   and the Project thread tab. Pinned tabs don't close; only a thread's Agent
@@ -270,7 +286,9 @@ Use the stock variants only, by role:
 - A thread in a side-panel tab (a side thread) is the whole `ThreadView`,
   compact, never a cut-down copy; only the main thread's box takes `/`.
 - A tab's title is at most 32 characters; a longer one is cut with … and
-  shown in full in a tooltip below the tab.
+  shown in full in a tooltip below the tab. A file's tab always has one, with
+  the file's path in the project (in full when it's outside). Over the × the same tooltip says "Close …", so two
+  never show at once.
 - A tab you can rename (terminals) opens a small rename `Dialog` on
   double-click and from its right-click `ContextMenu` ("Rename terminal…",
   "Use automatic title" once named, "Close"). No inline editing in the
@@ -307,7 +325,7 @@ Use the stock variants only, by role:
 - Anything you can navigate to belongs in the command palette
   (`AppCommandPalette.tsx`); its matching is fuzzy (`packages/core/src/text/fuzzyMatch.ts`),
   so search by any word of a title or project.
-- Composer menus (`/` commands, `@` files and threads) and the `/help` list share the
+- Composer menus (`/` commands, `@` files, threads, terminals and Browser tabs) and the `/help` list share the
   palette's row style: icon, label in primary text, muted secondary text,
   hint or `Kbd` at the end, palette group headings and footer. Build them
   on `ComposerMenu`/`MenuRow` (`@ai-leash/ui`), not a new list.
@@ -390,7 +408,8 @@ and grid patterns, the way VS Code's lists and Linear behave.
     rows, cards). `RowFrame` draws the menu, the ⋯ and the inline buttons;
     `useRowList` gives the list's and each row's props. A row that isn't an
     Astryx control takes `rowFocusStyles.ring`, Astryx's own focus ring.
-    A card that shows its ⋯ at rest passes `isMoreAlwaysShown`. In a sortable
+    A card that shows its ⋯ at rest passes `isMoreAlwaysShown`; a row whose
+    only actions are inline has no use for a ⋯ and passes `isMoreHidden`. In a sortable
     list, dnd-kit's transform goes on an element around the `RowFrame`
     (`TaskCard`), not on the row in it.
 
@@ -405,27 +424,40 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - No heading. One small header line: the amber status icon (`ShieldAlert`
   for approval, `QuestionMark` for a question, `xsm`, the same marks the
   nav panel row shows), a short amber label in `sm` ("Wants to run a
-  command", "Asked you a question"), a muted detail (who asks, "question 2
-  of 3"), then at the end "1 of N" stepping, the muted `xsm` waiting time
+  command", "Claude Code asks"), a muted detail ("from a sub-agent",
+  "Question 2 of 3", the question's topic), then at the end "1 of N" stepping, the muted `xsm` waiting time
   and any dismiss button.
 - Content in `sm`: what the agent wants — the command, path or tool and its
   arguments — in monospace (`Text type="code" size="sm"`, `CodeBlock
   size="sm"`), cut to a few lines with a **Show all**, never hidden; one
-  muted line of why or context. A question itself (the agent's message)
-  is `lg`, the one big line in the card. A one-of choice is a compact
-  `List` of selectable rows led by their number `Kbd` — no radio circles;
-  the picked row takes the selected fill (several-of keeps checkboxes).
-  A choice's "Other" answer is just the input, its hint in the
-  placeholder, no label. Form inputs are `size="sm"`.
+  muted line of why or context. Form inputs are `size="sm"`.
+- **A question card has exactly one large line, and it's the question.**
+  `elicitationQuestion` (`elicitationForm.ts`) says which of a form's texts
+  that is; who asks and the topic go in the header line, anything else the
+  agent wrote is `sm` secondary under the question, and no text shows twice.
+- Its options are one list, `QuestionOptions`: `Item` rows on `useRowList`,
+  one tab stop, each led by its number `Kbd`. No radio circles: the picked
+  row takes the selected fill. Where several can be picked, each row has a
+  checkbox icon instead of the fill. A choice's "Other" answer is just the
+  input under them ("Something else…"), no label.
+- **What an option looks like** (its preview) shows beside the options where
+  the card is wide enough (a container query, 600px), under them where it
+  isn't: `OptionPreview`. A muted line under the question, "Pick an option to
+  see its preview", says that it changes. It's the agent's text in the code font, never
+  rendered as Markdown or HTML; only a fenced block is highlighted. It
+  follows the pick, keeps the height of the question's longest preview (an
+  option without one says so), so nothing moves, and scrolls inside itself.
+  Text with box-drawing characters in it uses the system's monospace font:
+  ours doesn't have them, and columns only line up in one font.
 - Agent-written text in a prompt (the question, the form's title, each
   question's title and description, an option's label and description) is
   shown in full: wrapped, never truncated or line-clamped, with its `\n`
   kept as line breaks (`whiteSpace: pre-wrap`; it's plain text, not
   Markdown). An Astryx row cuts a plain-string `label`/`description` to one
-  line, so pass a `Text type="inherit"` node (`AgentText` in
-  `ElicitationPrompt.tsx`); form controls' labels take only strings, so
-  hide them (`isLabelHidden`) and show the title above. The form's title
-  goes in the body, not the one-line header. A long prompt scrolls inside
+  line, so pass a `Text type="inherit"` node (`RowText` in
+  `QuestionOptions.tsx`); form controls' labels take only strings, so
+  hide them (`isLabelHidden`) and show the question above. Only a short
+  topic goes in the one-line header. A long prompt scrolls inside
   its body (`maxHeight` 50vh) so the buttons stay in view.
 - Buttons: one row of `size="sm"`, start-aligned, primary first — one
   `primary` (allow once, or the recommended choice), `secondary` for the
@@ -439,8 +471,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - Keys, one scheme for every prompt (`promptKeys.ts` in
   `packages/ui/src/thread/`): `Enter` = the
   primary option, `Esc` = refuse (deny, decline), `1`–`9` = the options or
-  choices in the order shown, `↑`/`↓` = move the pick in a one-of question,
-  `[`/`]` = step through several pending prompts. Each option shows its key. No letter keys, so a text
+  choices in the order shown, `↑`/`↓` = move the pick in a one-of question
+  (in a several-of one, the focus, and `Space` ticks), `[`/`]` = step through several pending prompts. Each option shows its key. No letter keys, so a text
   field inside a prompt types normally; there only `Enter`/`Esc`/`Tab` act.
 - The keys a prompt shows work anywhere in its own thread (a click on a
   message takes focus out of the card), except while typing in a field, with a
@@ -453,14 +485,17 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   it ignores `Enter` and numbers for a moment after
   appearing (an `Enter` meant for the message box mustn't approve
   anything); answering sends focus back to the message box.
+- `Enter` never makes a choice for the user: on an optional question with
+  nothing picked or typed it says so in the card. Skipping is a button.
 - Several pending: show "1 of 3" with previous/next in the header; answer
   oldest first by default.
 - Announce the prompt through `useAnnounce` (what is asked, and which keys
   answer it); the card is a labelled `region`.
-- On the phone (`TouchPromptsContext`) the same prompts take `lg` buttons and
-  roomier choices, show no key hints, and their buttons wait the same moment
-  before they take a tap: the prompt can come up over another app, under a
-  finger already on its way down.
+- On the phone (`TouchPromptsContext`) the same prompts have `lg` buttons that share a
+  line equally, choices as radio or checkbox rows and no key hints. Their buttons wait the
+  same moment before they take a tap: the prompt can come up over another app, under a
+  finger already on its way down. In a thread they take the message box's place too, at
+  most 65% of the screen, so that some of the thread stays above them.
 - A prompt about something too big for the composer's place (a plan-mode
   proposal) shows the thing in a side-panel tab (the **Plan** tab) with the
   same `PromptCard` at the tab's bottom, and leaves the message box alone.
@@ -468,6 +503,126 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   while it waits. A refusal that the agent can act on takes the user's
   words: a third option opens a field for them, where `Enter` sends and
   `Esc` goes back.
+
+### On the phone
+
+A phone is used with a thumb and read from further away. Its screens
+(`packages/ui/src/mobile/`) are its own, not the desktop's made narrow: what's shared is
+what's inside, such as the transcript, a prompt or a diff's lines. The mockups they follow
+are in `docs/plans/mobile-mocks/v2/`.
+
+**Sizes** come from the phone's theme (`packages/theme/src/phone/`) and, for what a theme has no
+token for, `phone.stylex.ts`. Never write one of your own.
+
+| | |
+| --- | --- |
+| What a finger hits | 48 × 48px for a screen's own controls |
+| A row | 56px with one line, 64px with a second one, 40px when there's nothing to tap |
+| The top bar | 56px, with at most two buttons at its end |
+| Buttons | 48px and fully round. Two side by side are equally wide |
+| Small controls | 32px (`sm`) with a 16px icon, where they belong to a line of text |
+| An agent's steps | 28px |
+| Icons | 24px in rows and bars, 20px beside text |
+| Corners | 24px for sheets and the message box, 16px for cards, 12px for code |
+| Room at the sides | 16px for text and rows, 8px for the message box |
+| Room between things | 4, 8, 12, 16, 24 or 32px |
+
+**Type** (size/line, in px): 24/32 the one question or title of a screen (`Heading` 1),
+18/24 a screen's or sheet's title (`Text type="large"`), 16/24 all that's read and every
+row's name, 14/20 the chip and a section's name, 13/18 second lines, times and an agent's
+steps (`supporting`), 13/20 code, 13/24 a diff's lines.
+
+- **A control is as big as what it's for.** What a screen is there for (its rows, Send, a
+  prompt's buttons) is 48px or more. What belongs to a line of text (a reply's Copy and **⋮**,
+  a code block's Copy, **Show 3 more**, the line under the message box) is `sm`: Astryx grows what a
+  finger hits past what's drawn.
+- **Nothing wraps that isn't for reading.** A button, row, chip or title has one line and is
+  cut with "…". If words don't fit, use fewer, or put them on a second line that's meant as one.
+- **A list is `PhoneRows`**, or `RadioRows` to pick one, `SwitchRow` for on or off and
+  `PhoneSection` for a name over them. The whole row, from edge to edge, is what's tapped. A
+  setting's value is under its name.
+- **What a desktop has a menu, popover, dropdown or small dialog for is a `PhoneSheet`**: a handle,
+  a title and one thing per row. No dropdowns or segmented controls, and nothing opens
+  over a sheet: a row that leads on (`hasChevron`) has its page take the sheet's place,
+  with Back at the top. Only the question before something is removed does (`AlertDialog`). Search a long list at the top of a `tall` one. A sheet with
+  something typed in it (`isForm`) isn't closed by a slip. What takes much writing is a screen.
+- Android's Back closes a page, then the sheet, then the screen.
+- **What waits by the message box is one row** at the box's top (`MessageStrip`): the
+  queue, review comments, a usage limit, an error. Tapping it opens the sheet with the rest.
+  Two share the row.
+- **The message box** (`MessageBox`) is the text over one row: **+**, the chip with the model
+  and effort, right next to it how much the agent asks (a shield and its name, in amber for Full
+  access), and Send, or Stop in its place during a turn. Queue comes beside Stop once
+  there's something to queue; on a phone held upright only the shield is left of the permission
+  then. The model is cut first, then the permission, a button never. The chip keeps a button's
+  round ends however short its words are (**Auto**). The box grows from one line
+  to six, or 40% of the height over the keyboard. `Enter` is a new line. When it's empty it has the
+  desktop's hint without emoji and the keys to send, in full: two lines on a phone.
+- **The line under it** (`UnderMessageBox`) is the desktop's checkout bar: the checkout and
+  branch. The branch is cut first. Without a message box it's only told, not a button.
+  A worktree that can't change for now still opens its sheet, which says why over the
+  disabled rows, as a phone has no tooltips; one that never changes is plain text.
+- **A reply's footer** is its time, its model, and right after them Copy and **⋮** (`ReplySheet`),
+  28px each and side by side.
+- **A sub-agent's model** is on its lines in the transcript, in its row in Tools and first in the line
+  under its own name: there's no Sub-agents tab beside the thread to look it up in.
+- **A terminal is typed into straight**, with `TerminalKeys` over the keyboard for the keys a
+  phone lacks: flat buttons in one row that scrolls sideways. **Ctrl** and **Alt** are the
+  filled ones once on, and stay on for the next key.
+- **What this phone may not do isn't there**, and `AccessLine` says why in one line where its
+  buttons would be. What to do about it is in its sheet.
+- Hold a row for its menu. That menu is always reachable without holding too.
+
+Check a screen at 390 × 844: nothing scrolls sideways but code and a table, no label has
+two lines, and everything tapped is 48px high, or `sm` in a line of text. Check the message box at 360 × 800 too.
+
+### The phone's list
+
+- Grouped by project, a thread is one line of 56px: `ThreadStatusIcon`, its title, the time.
+  The icon is the state and has it as its label, so the row says it nowhere else.
+- In the flat list it has a second line (`ThreadRowDetail`), as on the desktop: the state, the
+  project, and how many sub-agents and background terminals run under it. A done one doesn't.
+- Threads that wait for an answer are in **Waiting for you**, over everything, whatever the
+  filter leaves out. They keep their place in the lists as well, so nothing jumps away.
+
+- The agents' limits are one row of 40px over Search and New thread (`LimitsRow`): two agents at
+  most, each its name, a figure and a thin bar. The name is cut, never the figure, which is when the
+  limit resets once it's reached.
+
+### The phone's board
+
+- One column at a time, under a `TabList` of all five with their dot and count. Tabs
+  and a sideways swipe change it; nothing else scrolls sideways.
+- Which epic's tasks show is a row under them, whose sheet also groups by epic.
+- Holding a card (250 ms) lifts it to reorder, so a finger can still scroll the
+  column. It never leaves its column: that's **Move to**, in the card's `⋯`.
+
+### The phone's diff
+
+- One list of files that open in place, each with a sideways scroller of its own. The line
+  numbers and the comments don't scroll with it; comments have the screen's width.
+- One number a line: the current file's, or a removed line's old one. The number is what takes
+  a comment, by a tap, or for a range held (250 ms) and dragged. Holding the code selects it.
+- A comment is written in a sheet without a scrim: the lines stay lit and in view over it, and
+  others can be tapped. It stays open until the computer has it, and says why if it doesn't.
+
+### The phone's files
+
+- A list and a screen for each file, not a split. **Back** finds the tree as it was left.
+- A file's own screen has its name as the title, with its folder and what git says of it
+  below. Its actions are icons in the bar; what turns the pages of a long one is the footer.
+- One this phone may not open stays in the list. Its screen has a lock and says what to
+  change on the computer, without **Try again**.
+- Code is the diff's: one number a line, which takes a comment, and a sideways scroller.
+
+### The phone's branches
+
+- Tapping a branch switches to it at once, as on the desktop: it loses nothing, and git's
+  refusal is a banner over the list. Tapping a worktree starts a thread there.
+- A row that can be deleted always shows its bin. It asks once, and offers **Force delete** only
+  after git refused.
+- What can't be tapped says why under its name ("Checked out in task-12").
+- On **Read**, the footer says why nothing can be changed, in the button's place.
 
 ### Transcript
 
@@ -506,6 +661,23 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
 - Every `ThreadToolCalls` row (tool steps, **Worked for**) spans the
   transcript's width (`turnInset.fullWidth`), not its content's, so hover
   fills and opened details line up down the turn.
+- The parts of a turn (its **Earlier steps** or **Worked for** row, each reply,
+  the tool rows, **Working for**) are all one gap apart, --spacing-2, set once on the
+  turn in `ThreadTranscript`. A part has no margin of its own (`turnInset.row`).
+  A reply's footer is closer, --spacing-1, as it belongs to that reply; turns
+  and incoming lines are further apart, --spacing-4, in compact threads too. A
+  turn the agent starts on its own is a turn like any other, and the status
+  that set it off ("Background task completed") goes with it.
+- Every one-line row is as tall as a tool row, --spacing-6 (`turnInset.line`):
+  message lines, follow events, notices, **Working for**. An incoming line ends
+  where the text of the user's bubbles does, not at their edge.
+- **Earlier steps** has a `History` icon in secondary, not a finished tool's
+  green tick, which it only gets as **Worked for**.
+- An answered question is a tool row too: "Asked you a question" and the
+  question as its target ("2 questions" for several), its detail each question
+  in `sm` secondary text with the answer under it in primary
+  (`QuestionDetail`). A call that can't be read as one keeps its raw input and
+  output (`ToolDetail`): never half of it.
 - A turn's figures (what it cost, permission denials, compactions) go in
   the footer of its closing reply (`MessageFooter`), each a muted
   supporting `Text` joined by the row's "·", before **Worked for**:
@@ -514,29 +686,36 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   activity summary: a finished turn always folds its work into that row,
   reply or not, so a turn that stopped at a refused or failed tool call
   shows that row (with its time), never its bare steps. The turn
-  still running shows its latest message and the steps running now, under one
+  still running shows the steps running now and under them its latest message,
+  which stays put at the end, all below one
   **Earlier steps** row for the rest (`groupRunning`), which becomes the
   **Worked for** row. Never a new row, badge or card for them. Only figures
   the agent reported, and never zero ones; amounts in different units
   (money, premium requests, AI credits) each stand on their own and are
   never added up or converted (`usageFigures.ts`).
-- A sent message's file mentions and thread mentions are small `sm`
-  Astryx `Token`s in its text (`MentionToken`, `ThreadMentionChip`), one chip per
-  thing mentioned, with its full name in a tooltip. A thread's chip names it
-  as the rest of the app does (`useThreadSource`: "Task 12 · title", "Project
-  thread", its title, then its project when it's another one) and opens it
+- A mention (a file, folder, thread, terminal or Browser tab) is one chip,
+  `MentionPill` (`@ai-leash/ui/primitives`): a small `sm` Astryx `Token` with
+  its kind's icon and its name, "Kind · full name" in a tooltip, the same in the
+  message box and in a sent message. What's gone is that chip dashed and muted,
+  never a removed one. In the box it stands for its token in the text and acts
+  as one character (the caret steps over it, Backspace takes it whole, copying
+  gives the token); don't invent another inline object that behaves otherwise.
+- A sent message's mentions are these chips in its text (`MentionToken`,
+  `ThreadMentionChip`, `TabMentionChip`), one per thing mentioned. A thread's chip names it
+  as the rest of the app does (`useThreadSource`: "Project
+  thread" or its title, then its project when it's another one) and opens it
   through `openThread`; a sub-agent's has the sub-agent tab's `Bot` icon and
   its description, and opens its transcript tab in the thread that spawned it;
-  one that's gone is the same chip disabled ("deleted thread"), never removed. Reuse them for anything else that points at a file
+  one that's gone is the same chip dashed ("deleted thread"), never removed. Reuse them for anything else that points at a file
   or thread in text. An agent's `@thread:<handle>` in its reply (bare, or a code
   span of just the token) is the same `ThreadMentionChip`, via `ThreadHandleChip`; a
   handle that names no one thread stays exactly as the agent wrote it, never a
-  disabled chip.
+  gone chip.
 - A message that starts with one of the thread's commands (built-in or the
   agent's, `leadingCommand`; never just any `/word`) shows the command as an
   Astryx `ThreadTokenizedText` token (a neutral Badge) once sent, through
   `Markdown`'s `command` prop, and on the same neutral fill in the message
-  box while typed (`CommandHighlight`); don't hand-roll another highlight.
+  box while typed (a mark in `MessageField`); don't hand-roll another highlight.
 
 ### Context meter
 
@@ -547,7 +726,7 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   figure: the context percentage, else the tokens in context. Its
   `HoverCard` has only the context numbers and bar. It never shows spend:
   a thread's spend is on its nav panel row's hover card (a small supporting
-  **Cost** title over its own `MetadataList` of **Thread**, **Sub-agents**
+  **Cost** title over its own rows of **Thread**, **Sub-agents**
   and **Side threads**, parts that don't overlap, every unit on its own).
   In the Sub-agents tab a row's time sits beside its title and its spend
   starts the second line, never both packed into the end content.
@@ -600,6 +779,8 @@ you" surface follows `PromptCard` (`@ai-leash/ui/thread`):
   drawer's component, which mounts only while it has items, so a new batch
   starts open; something that must be seen (the attachments' drop target
   during a drag) forces it open through `isCollapsed`.
+- A drop that writes into the text (a mention) has no drawer and doesn't
+  mark the box: it only shows the chip to be, dashed, where it will go (`MentionPill isGhost`), or says in muted text why there's none.
 - The agent's to-do list (`TodoDrawer`) is the one drawer that starts
   collapsed: it's there to glance at while the agent works, so its
   `collapsedSummary` is a live bar (a muted `ListChecks` icon, "2 of 5 done"
@@ -667,6 +848,18 @@ gives the file the whole tab and floats its few controls over it:
   `EmptyState` that says what went wrong and what to do (Try again, or Open
   in default app) on failure; a calm **Binary file** note for a file that
   can't be shown at all.
+
+### Pages in a tab
+
+The [Browser tab](features/browser.md)'s page is a picture on a canvas, so
+menus, dialogs and toasts go over it like over anything else.
+
+- Nothing of the app's floats over the page to stay: it would hide part of a
+  site the user came for. Messages about it, and what it asks, go in a row above
+  it, which makes the page smaller (the blocked bar, an address error, a page's
+  `confirm`).
+- What a page asks never opens a dialog of the app's: a page mustn't hold up
+  what's outside its tab.
 
 ### Motion
 

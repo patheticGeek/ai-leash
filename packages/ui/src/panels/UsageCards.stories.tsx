@@ -1,4 +1,4 @@
-import type { QuotaSnapshot } from "@ai-leash/core/types";
+import type { AgentQuota } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
@@ -9,29 +9,28 @@ import { UsageCards } from "./UsageCards";
 const styles = stylex.create({ panel: { width: "18rem" } });
 
 const NOW = Date.UTC(2026, 11, 21, 12);
-const SNAPSHOT: QuotaSnapshot = {
-  agentId: "claude",
-  agentLabel: "Claude Code",
-  receivedAt: NOW - 60_000,
+const QUOTA: AgentQuota = {
+  agent: { id: "claude", name: "Claude Code" },
+  asOf: NOW / 1000 - 60,
   pools: [
     {
-      poolId: "plan",
+      id: "plan",
       label: "Plan",
       meters: [
         {
-          meterId: "session",
+          id: "session",
           label: "Session",
           usedPercent: 42,
-          resetsAt: "2026-12-21T15:00:00Z",
-          primary: true,
+          resetsAt: NOW / 1000 + 3 * 3600,
+          isPrimary: true,
         },
         {
-          meterId: "week",
+          id: "week",
           label: "Week",
           usedPercent: 91,
           status: "warning",
-          resetsAt: "2026-12-24T12:00:00Z",
-          primary: true,
+          resetsAt: NOW / 1000 + 3 * 86_400,
+          isPrimary: true,
         },
       ],
     },
@@ -41,7 +40,7 @@ const SNAPSHOT: QuotaSnapshot = {
 const meta = {
   title: "Panels/UsageCards",
   component: UsageCards,
-  args: { agents: [{ name: "Claude Code", snapshot: SNAPSHOT }], now: NOW },
+  args: { agents: [{ name: "Claude Code", quota: QUOTA }], now: NOW },
   decorators: [
     (Story) => (
       <VStack xstyle={styles.panel}>
@@ -62,7 +61,7 @@ export const Cards: Story = {
 
 // What the card's hover shows, and Settings > Usage's Limits.
 export const Details: Story = {
-  render: ({ now }) => <QuotaDetails snapshot={SNAPSHOT} now={now} />,
+  render: ({ now }) => <QuotaDetails quota={QUOTA} now={now} />,
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Session")).toBeInTheDocument();
     await expect(canvas.getByText("42%")).toBeInTheDocument();

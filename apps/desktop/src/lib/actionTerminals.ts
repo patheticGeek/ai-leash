@@ -1,4 +1,4 @@
-import type { ActionSummary } from "@ai-leash/core/types";
+import { showRun, watchTerminalSize } from "@ai-leash/client/terminals";
 import { terminalColors } from "@ai-leash/ui/panels";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
@@ -8,10 +8,9 @@ import {
   fontStack,
   watchTerminalFonts,
 } from "./fontPreferences";
-import { attachRunOutput } from "./runOutput";
+import { host } from "./host";
 import { terminalKeyFilter } from "./shortcuts";
-import { api } from "./tauriApi";
-import { watchTerminalSize } from "./watchTerminalSize";
+import { enableTerminalLinks } from "./terminalLinks";
 import { hoistXtermStyles } from "./xtermStyles";
 
 // Each Action tab's xterm, by checkout + action, kept here rather than in
@@ -31,11 +30,10 @@ const MAX_KEPT = 8;
 
 interface ActionTerminal {
   term: Terminal;
-  // The action's current runs, read on each `sync` — the tab's latest copy.
-  actions: ActionSummary[];
   // Not attached to any tab right now: the only ones eviction may drop.
   attached: boolean;
-  sync: () => void;
+  /** Shows this run of it, or none. */
+  show: (terminalId: string | null) => void;
   refit: () => void;
   dispose: () => void;
 }
@@ -43,11 +41,7 @@ interface ActionTerminal {
 // Insertion order is recency: `attach` moves an entry to the end.
 const terminals = new Map<string, ActionTerminal>();
 
-function create(
-  actionId: string,
-  container: HTMLElement,
-  actions: ActionSummary[],
-): ActionTerminal {
+function create(container: HTMLElement): ActionTerminal {
   const term = new Terminal({
     convertEol: true,
     fontSize: getPreferences().codeFontSize,
@@ -60,14 +54,10 @@ function create(
   hoistXtermStyles(term);
   // Ctrl+K (the command palette) goes to the app, not the shell.
   term.attachCustomKeyEventHandler(terminalKeyFilter);
+  enableTerminalLinks(term);
 
-  // The live process to forward input/resizes to — null once it has ended.
-  let livePtyId: string | null = null;
-  let attachedRunId: string | null = null;
-  let detachRun: (() => void) | null = null;
-  // The size the process was last told, so a refit that didn't change it
-  // sends nothing; a new run is told again (`sync` clears it).
-  let ptySize = "";
+  let shownId: string | null = null;
+  let run: ReturnType<typeof showRun> | null = null;
 
   const refit = () => {
     // Hidden (a background tab is `display: none`, or detached): nothing to
@@ -77,11 +67,7 @@ function create(
     const dims = fit.proposeDimensions();
     if (!dims || !(dims.cols > 0) || !(dims.rows > 0)) return;
     if (dims.cols !== term.cols || dims.rows !== term.rows) fit.fit();
-    const size = `${term.cols}x${term.rows}`;
-    if (livePtyId && size !== ptySize) {
-      ptySize = size;
-      api.terminalResize(livePtyId, term.cols, term.rows);
-    }
+    run?.tellSize();
   };
   const unwatchFonts = watchTerminalFonts(term, () => {
     // A font change keeps cols/rows but changes what fits — refit for real.
@@ -89,70 +75,53 @@ function create(
     refit();
   });
 
-  const entry: ActionTerminal = {
+  return {
     term,
-    actions,
     attached: false,
     refit,
-    sync() {
-      const action = entry.actions.find((a) => a.id === actionId);
-      livePtyId = action?.running ? action.ptyId : null;
-      const runId = action?.runId ?? null;
-      if (runId === attachedRunId) return;
-      detachRun?.();
-      detachRun = null;
-      attachedRunId = runId;
+    show(terminalId) {
+      if (terminalId === shownId) return;
+      shownId = terminalId;
+      run?.stop();
+      run = null;
       term.reset();
-      ptySize = "";
-      if (runId) {
-        detachRun = attachRunOutput(runId, (bytes) => term.write(bytes));
-        refit();
+      if (terminalId !== null) {
+        run = showRun(host, term, terminalId, { onRunning: refit });
       }
     },
     dispose() {
       unwatchFonts();
-      detachRun?.();
-      onData.dispose();
+      run?.stop();
       term.dispose();
     },
   };
-  const onData = term.onData((data) => {
-    if (livePtyId) api.terminalWrite(livePtyId, data);
-  });
-  return entry;
 }
 
 /** Shows `actionId`'s terminal (for the checkout `checkoutPath`) in
- * `container`, creating it the first time. Returns `sync` (call it when the
- * actions list changes) and a `detach` that keeps the terminal for later. */
+ * `container`, creating it the first time. Returns `show`, for which of its
+ * runs that is, and a `detach` that keeps the terminal for later. */
 export function attachActionTerminal(
   checkoutPath: string,
   actionId: string,
   container: HTMLElement,
-  actions: ActionSummary[],
-): { sync: (actions: ActionSummary[]) => void; detach: () => void } {
+): { show: (terminalId: string | null) => void; detach: () => void } {
   const key = `${checkoutPath}\0${actionId}`;
   let entry = terminals.get(key);
   if (entry) {
     terminals.delete(key);
     if (entry.term.element) container.appendChild(entry.term.element);
   } else {
-    entry = create(actionId, container, actions);
+    entry = create(container);
   }
   terminals.set(key, entry);
   entry.attached = true;
-  entry.actions = actions;
-  entry.sync();
   entry.refit();
   const unwatchSize = watchTerminalSize(container, entry.refit);
   evict();
 
   const current = entry;
   return {
-    sync(next) {
-      current.actions = next;
-      current.sync();
-    },
+    show: current.show,
     detach() {
       unwatchSize();
       current.attached = false;

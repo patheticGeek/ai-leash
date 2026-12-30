@@ -5,6 +5,8 @@
 //! with an older or a newer other. `fixtures/` has the messages, and
 //! `tests/remote.rs` reads them.
 
+use crate::host::Access;
+use crate::registry;
 use serde::{Deserialize, Serialize};
 
 /// The newest version of the protocol this build speaks, and the oldest it
@@ -21,16 +23,12 @@ pub mod feature {
     pub const THREAD_COUNTS: &str = "thread_counts";
     /// `waitingFor`: the user can keep prompts from phones.
     pub const SEND_TO_PHONES: &str = "send_to_phones";
-    /// `HostMessage::CharacterTheme`: the phone takes the computer's Sanrio
-    /// theme.
-    pub const CHARACTER_THEME: &str = "character_theme";
 }
 
 pub const FEATURES: &[&str] = &[
     feature::PROJECTS,
     feature::THREAD_COUNTS,
     feature::SEND_TO_PHONES,
-    feature::CHARACTER_THEME,
 ];
 
 /// What builds had that didn't list their features yet. Never add to it.
@@ -113,6 +111,11 @@ impl Agreed {
 /// `RemoteHost::id`, which `Device::id` depends on. `HOST_ID_HEADER` in the
 /// phone's `Transport.kt`.
 pub const HOST_ID_HEADER: &str = "x-ai-leash-id";
+
+/// Of the same answer, on an unencrypted connection, which a phone only opens
+/// to ask why the computer can't be reached encrypted: it can. `TLS_HEADER` in
+/// `Transport.kt`.
+pub const TLS_HEADER: &str = "x-ai-leash-tls";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -238,6 +241,59 @@ pub enum Outcome {
     Unknown,
 }
 
+/// What the user lets a phone do, least first. Each includes those before it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum AccessLevel {
+    /// Look, be notified, and answer what an agent asks.
+    #[default]
+    Read,
+    /// Everything a phone can, commands of its own included.
+    ReadWrite,
+    /// A newer build's: as good as `Read`.
+    #[serde(other)]
+    Unknown,
+}
+
+impl From<AccessLevel> for Access {
+    fn from(level: AccessLevel) -> Self {
+        match level {
+            AccessLevel::ReadWrite => Self::ReadWrite,
+            AccessLevel::Read | AccessLevel::Unknown => Self::Read,
+        }
+    }
+}
+
+/// An object, so that a newer computer can say more.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAccess {
+    pub level: AccessLevel,
+}
+
+/// What of the host API (`registry.rs`) this computer has for a phone, by
+/// name: its app may be older or newer than the phone's. The messages that use
+/// it are in `envelope.rs`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct HostApi {
+    pub methods: Vec<String>,
+    pub topics: Vec<String>,
+    /// What of it this phone may use. `HostMessage::Access` says when that
+    /// changes.
+    pub access: RemoteAccess,
+}
+
+impl HostApi {
+    pub fn ours(level: AccessLevel) -> Self {
+        let names = |names: Vec<&str>| names.into_iter().map(Into::into).collect();
+        Self {
+            methods: names(registry::shared_methods()),
+            topics: names(registry::shared_topics()),
+            access: RemoteAccess { level },
+        }
+    }
+}
+
 /// The computer to a phone.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(
@@ -252,6 +308,10 @@ pub enum HostMessage {
         host: RemoteHost,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// Left out by a computer from before the host API: all there is are
+        /// the messages here then.
+        #[serde(flatten)]
+        api: Option<HostApi>,
     },
     /// The user is being asked; `Welcome` or `Refused` follows.
     PairPending {
@@ -260,6 +320,10 @@ pub enum HostMessage {
     Refused {
         reason: RefusedReason,
         message: String,
+    },
+    /// The user changed it.
+    Access {
+        access: RemoteAccess,
     },
     Snapshot {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -291,12 +355,10 @@ pub enum HostMessage {
         /// Of a rate-limited one, in epoch seconds.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         resets_at: Option<i64>,
-    },
-    /// The Sanrio character theme the computer has selected: after the
-    /// snapshot, and again when the user picks another. `character` is a
-    /// character's id or `"none"`; one the phone doesn't know means none.
-    CharacterTheme {
-        character: String,
+        /// Of a completed one: the last thing the agent said in it, as plain
+        /// text and no longer than a notification shows. Left out: nothing.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reply: Option<String>,
     },
     /// A newer computer's message.
     #[serde(other)]
@@ -322,7 +384,6 @@ impl HostMessage {
         };
         match &mut self {
             Self::Projects { .. } if !has_projects => return None,
-            Self::CharacterTheme { .. } if !agreed.has(feature::CHARACTER_THEME) => return None,
             Self::Snapshot {
                 projects, threads, ..
             } => {
@@ -382,8 +443,7 @@ pub enum ClientMessage {
         /// `ElicitationAnswer` in core.
         answer: serde_json::Value,
     },
-    /// A newer phone's, or one for something not here yet
-    /// (`subscribe_thread`): ignored.
+    /// A newer phone's: ignored.
     #[serde(other)]
     Unknown,
 }

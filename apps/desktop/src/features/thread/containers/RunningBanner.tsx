@@ -1,4 +1,4 @@
-import type { BgTerminalSummary } from "@ai-leash/core/types";
+import type { BackgroundTerminal } from "@ai-leash/core/types";
 import {
   groupRunning,
   type RunningGroup,
@@ -10,9 +10,14 @@ import {
   RunningBanner as RunningBannerView,
   useHostClock,
 } from "@ai-leash/ui/thread";
-import { bgTerminalName, useBgTerminals } from "@/data/bgTerminals";
+import {
+  bgTerminalName,
+  stopBgTerminal,
+  useBgTerminals,
+} from "@/data/bgTerminals";
 import { useSubAgents } from "@/data/subAgents";
-import { api } from "@/lib/tauriApi";
+import { stopThread } from "@/data/threads";
+import { host } from "@/lib/host";
 import { useAppStore } from "@/store";
 
 // What runs under this thread, in the banner above the composer
@@ -22,9 +27,8 @@ import { useAppStore } from "@/store";
 // the sub-agents' own), expanding to a `RunningTree` of them. Sub-agents
 // first, each with the commands it started nested beneath it, then the
 // thread's own commands. Selecting a sub-agent opens its transcript, a command
-// its output in the side panel; each has a stop icon. Reads the
-// lifecycle-driven `useSubAgents` and `useBgTerminals`, so nothing polls;
-// the 1s tick only advances the times, and only while something runs.
+// its output in the side panel; each has a stop icon. The host tells of both
+// lists; the 1s tick only advances the times, and only while something runs.
 export default function RunningBanner({
   threadId,
 }: {
@@ -42,7 +46,7 @@ export default function RunningBanner({
   const now = useHostClock(isRunning ? 1000 : null);
   const items = groupRunning(threadId, subAgents, terminals, now);
 
-  const command = (t: BgTerminalSummary): RunningNode => ({
+  const command = (t: BackgroundTerminal): RunningNode => ({
     id: `command:${t.id}`,
     kind: "command",
     label: bgTerminalName(t),
@@ -50,7 +54,7 @@ export default function RunningBanner({
     startedAt: t.startedAt * 1000,
     onOpen: () =>
       openPanelTab("bgterminal", { path: t.id, label: bgTerminalName(t) }),
-    onStop: () => void api.stopBgTerminal(t.id),
+    onStop: () => void stopBgTerminal(t.id),
   });
   const subAgent = ({
     agent,
@@ -66,13 +70,16 @@ export default function RunningBanner({
     onOpen: () => openThreadTab(agent.subThreadId, agent.description),
     onStop:
       status === "running"
-        ? () => void api.cancelPrompt(agent.subThreadId)
+        ? () => void stopThread(agent.subThreadId)
         : undefined,
     // Its limit forgotten, it leaves the list (and stays where it stopped,
     // to be continued like any finished sub-agent).
     onDismiss:
       status === "limited"
-        ? () => void api.clearRateLimit(agent.subThreadId)
+        ? () =>
+            void host.request("usage.forget_limit", {
+              threadId: agent.subThreadId,
+            })
         : undefined,
     children: commands.map(command),
   });

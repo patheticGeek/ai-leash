@@ -5,6 +5,9 @@
       "protocol": 1,
       "minProtocol": 1,
       "features": ["projects", "thread_counts", "send_to_phones"],
+      "methods": ["projects.remove", "projects.icon", "terminals.stop", "terminals.start", "terminals.write", "terminals.resize", "terminals.set_title", "terminals.set_name", "terminals.close", "actions.create", "actions.update", "actions.delete", "actions.run", "actions.stop", "threads.page", "threads.find", "threads.send", "threads.stop", "threads.retry", "threads.run_command", "threads.clear", "threads.compact", "threads.connect", "threads.pick", "queue.edit", "queue.remove", "queue.move", "queue.send_now", "composer.mentionable_threads", "composer.mentionable_files", "uploads.start", "uploads.piece", "uploads.finish", "uploads.discard", "agents.refresh_models", "agents.sees_images", "drafts.save", "threads.start", "git.worktrees", "git.branches", "git.switch", "git.create_worktree", "git.delete_worktree", "git.delete_branch", "files.changes", "files.list", "files.search", "files.text", "files.bytes", "composer.starting_context", "threads.rename", "threads.set_done", "threads.link_tasks", "threads.switch_worktree", "threads.delete", "threads.open_side", "usage.resume_at_reset", "usage.resume_now", "usage.dismiss_limit", "usage.forget_limit", "board.task", "board.create_task", "board.update_task", "board.delete_task", "board.start_task", "board.finish_task", "board.check_finish", "board.finish_tasks", "board.create_epic", "board.update_epic", "board.delete_epic", "board.open_thread", "review.files", "review.file", "review.add_comment", "review.edit_comment", "review.delete_comments", "agents.check_installed", "agents.set_default", "agents.check", "preferences.update", "attachments.bytes"],
+      "topics": ["projects", "threads", "sub_agents", "background_terminals", "boards", "preferences", "thread", "agents", "composer", "draft", "usage", "board", "review_comments", "checkout", "actions", "terminal", "terminals"],
+      "access": { "level": "read_write" },
       "host": {
         "id": "demo",
         "name": "studio-laptop (demo)",
@@ -124,6 +127,7 @@
         "request": {
           "id": "demo-question",
           "threadId": "demo-search",
+          "agentLabel": "Claude Code",
           "message": "Where should search results open?",
           "schema": {
             "type": "object",
@@ -135,12 +139,22 @@
                   {
                     "const": "page",
                     "title": "A page of their own",
-                    "description": "Has a link you can share."
+                    "description": "Has a link you can share.",
+                    "_meta": {
+                      "sh.pgd.ai-leash": {
+                        "preview": "/search?q=red\n+--------------------------+\n| red                      |\n+--------------------------+\n [img] [img] [img] [img]\n [img] [img] [img] [img]"
+                      }
+                    }
                   },
                   {
                     "const": "overlay",
                     "title": "Over the gallery",
-                    "description": "Keeps your place while you look."
+                    "description": "Keeps your place while you look.",
+                    "_meta": {
+                      "sh.pgd.ai-leash": {
+                        "preview": " [img] [img] [img] [img]\n   +--------------------+\n   | red                |\n   | [img] [img] [img]  |\n   +--------------------+\n [img] [img] [img] [img]"
+                      }
+                    }
                   }
                 ]
               }
@@ -171,7 +185,8 @@
     {
       "type": "turn_finished",
       "threadId": "demo-search",
-      "outcome": "completed"
+      "outcome": "completed",
+      "reply": "The gallery has search now: by file name and by tag, as you type. Should it also search the captions?"
     }
   ],
   "failed": [
@@ -236,7 +251,8 @@
     {
       "type": "turn_finished",
       "threadId": "demo-checkout",
-      "outcome": "completed"
+      "outcome": "completed",
+      "reply": "The checkout page paints about a second sooner: two of the three scripts load later now. Want me to look at the third?"
     }
   ],
   "question_answered": [
@@ -257,7 +273,8 @@
     {
       "type": "turn_finished",
       "threadId": "demo-search",
-      "outcome": "completed"
+      "outcome": "completed",
+      "reply": "Done: search matches tags too, and the tests pass."
     }
   ]
 }

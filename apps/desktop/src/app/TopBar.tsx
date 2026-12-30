@@ -6,7 +6,10 @@ import {
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useState } from "react";
 import { usePreference } from "@/data/preferences";
+import { anyThreadAttention } from "@/data/threadAttention";
+import { useIsBoardView } from "../features/board/useIsBoardView";
 import { latestAcpSessionId } from "../features/debug/acpSessionId";
+import { tabAttentionThreadId } from "../features/tabs/tabThread";
 import { formatShortcut, SHORTCUTS } from "../lib/shortcuts";
 import { debugEventLog, useAppStore } from "../store";
 import OpenInIdeButton from "./OpenInIdeButton";
@@ -85,6 +88,16 @@ export function CentreBandEnd() {
   const setDebugPanelOpen = useAppStore((s) => s.setDebugPanelOpen);
   const sidePanelOpen = useAppStore((s) => s.sidePanelOpen);
   const setSidePanelOpen = useAppStore((s) => s.setSidePanelOpen);
+  // A thread in the closed panel (a side thread, say) has no tab to mark.
+  const isBoard = useIsBoardView();
+  const attention = useAppStore((s) =>
+    anyThreadAttention(
+      s,
+      s.panelTabs.map((t) =>
+        tabAttentionThreadId(t, s.activeThreadId, isBoard),
+      ),
+    ),
+  );
 
   return (
     <CentreBandEndView
@@ -100,6 +113,7 @@ export function CentreBandEnd() {
       sidePanel={{
         isOpen: sidePanelOpen,
         shortcut: formatShortcut(SHORTCUTS.toggleSidePanel.keys),
+        attention,
         onToggle: () => setSidePanelOpen(!sidePanelOpen),
       }}
       windowControls={<WindowControls />}

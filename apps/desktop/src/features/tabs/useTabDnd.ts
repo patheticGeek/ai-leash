@@ -1,7 +1,18 @@
 import { useDroppable } from "@dnd-kit/core";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { TabArea } from "../../store";
+import { createContext } from "react";
+import type { TabArea, WorkspaceTab } from "../../store";
+
+// Where a tab being dragged would land in the other area's strip, for a tab
+// that only moves there on drop (`TabDndProvider` sets it, `TabStrip` shows a
+// placeholder).
+export interface TabDropPreview {
+  tab: WorkspaceTab;
+  area: TabArea;
+  index: number;
+}
+export const TabDropPreviewContext = createContext<TabDropPreview | null>(null);
 
 // Drop-target ids for whole panels, shared with `TabDndProvider`.
 export const AREA_PREFIX = "area:";

@@ -1,41 +1,31 @@
 // The selected Sanrio character theme (the characters themselves are
-// `@ai-leash/core/workspace`'s `CHARACTERS`). The backend keeps the selection
-// (`crates/core/src/character.rs`), so agents' background turns see it; this
-// mirrors it for the UI and retints the theme's tokens with the character's
-// palette, as a stylesheet over them ("none" removes it).
+// `@ai-leash/core/workspace`'s `CHARACTERS`). It's one of the computer's
+// preferences (`HostPreferences.character`), so agents' background turns and
+// paired phones see it too; this retints the theme's tokens with the
+// character's palette, as a stylesheet over them ("none" removes it).
 
 import {
-  CHARACTERS,
   characterStylesheet,
   findCharacter,
   NO_CHARACTER,
 } from "@ai-leash/core/workspace";
-import { useSyncExternalStore } from "react";
+import {
+  getPreferences,
+  savePreferences,
+  subscribePreferences,
+  usePreference,
+} from "../data/preferences";
 import { LS_KEYS } from "./localStorageKeys";
-import { api } from "./tauriApi";
 
 const STYLE_ID = "ai-leash-character";
-let selectedCharacterId = NO_CHARACTER;
-let pendingSelection = Promise.resolve();
 
-export function getCharacterId(): string {
-  return selectedCharacterId;
+/** The id of one this version knows, or `NO_CHARACTER`. */
+function known(id: string | undefined): string {
+  return findCharacter(id ?? NO_CHARACTER)?.id ?? NO_CHARACTER;
 }
 
-const listeners = new Set<() => void>();
-export function subscribeCharacter(fn: () => void) {
-  listeners.add(fn);
-  return () => {
-    listeners.delete(fn);
-  };
-}
-
-export function notifyCharacterChanged() {
-  for (const fn of listeners) fn();
-}
-
-export function useCharacterId() {
-  return useSyncExternalStore(subscribeCharacter, getCharacterId);
+export function useCharacterId(): string {
+  return known(usePreference("character"));
 }
 
 export function applyCharacter(id: string) {
@@ -48,25 +38,28 @@ export function applyCharacter(id: string) {
   document.head.appendChild(style);
 }
 
+/** Rejects with why when the computer refuses it; nothing changes until it's
+ * saved. */
 export function setCharacter(id: string): Promise<void> {
-  const update = pendingSelection.then(async () => {
-    await api.setCharacterTheme(id);
-    selectedCharacterId = id;
-    applyCharacter(id);
-    notifyCharacterChanged();
-  });
-  // A failed selection is reported to its caller, but must not block retries.
-  pendingSelection = update.catch(() => {});
-  return update;
+  return savePreferences({ character: id });
 }
 
-export async function bootCharacter() {
-  const snapshot = await api.getCharacterTheme();
-  const id = snapshot.persisted
-    ? snapshot.id
-    : (CHARACTERS.find((c) => c.id === localStorage.getItem(LS_KEYS.character))
-        ?.id ?? NO_CHARACTER);
-  if (!snapshot.persisted) await api.setCharacterTheme(id);
-  selectedCharacterId = id;
-  applyCharacter(id);
+/** After `bootPreferences`: themes the window now and on every change. One a
+ * window kept itself, before the computer had it, is handed over once. */
+export function bootCharacter(): void {
+  const selected = getPreferences().character;
+  applyCharacter(known(selected));
+  subscribePreferences((next, prev) => {
+    if (next.character !== prev.character)
+      applyCharacter(known(next.character));
+  });
+  const kept = localStorage.getItem(LS_KEYS.character);
+  if (kept === null) return;
+  const handOver =
+    selected === undefined && known(kept) !== NO_CHARACTER
+      ? setCharacter(kept)
+      : Promise.resolve();
+  handOver
+    .then(() => localStorage.removeItem(LS_KEYS.character))
+    .catch(console.error);
 }

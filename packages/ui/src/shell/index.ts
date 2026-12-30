@@ -18,7 +18,7 @@ export { Pane } from "./Pane";
 export type { NavPanelCollapse, PaneWidth, SidePanelWidth } from "./panes";
 export { TOP_BAR_HEIGHT, useNavPanelCollapse } from "./panes";
 export { SidePanel } from "./SidePanel";
-export type { TabTool } from "./TabPicker";
+export type { OtherTerminal, TabTool } from "./TabPicker";
 export { TabPicker } from "./TabPicker";
 export { TopBand } from "./TopBand";
 export { UiRoot } from "./UiRoot";

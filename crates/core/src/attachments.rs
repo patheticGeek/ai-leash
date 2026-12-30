@@ -27,8 +27,15 @@
 //! same way, staged onto its assistant message.
 
 use crate::app_context::AppContext;
+use crate::host::{Answer, Caller, Handle};
 use crate::paths::AppPaths;
 use crate::state::blocking;
+use crate::thread::transcript::attachment;
+use ai_leash_protocol::envelope::HostError;
+use ai_leash_protocol::files::FileBytes;
+use ai_leash_protocol::registry::AttachmentsBytes;
+use ai_leash_protocol::transcript as wire;
+use ai_leash_protocol::uploads::AttachmentBytesParams;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::{Cursor, Read};
@@ -232,6 +239,31 @@ struct PreparedImage {
     downscaled: bool,
 }
 
+/// A phone's camera often stores a photo sideways and says in its EXIF data how
+/// to turn it. Re-encoding drops that, so the turn is made here.
+fn decode_upright(
+    bytes: &[u8],
+    format: image::ImageFormat,
+) -> image::ImageResult<image::DynamicImage> {
+    use image::ImageDecoder;
+    let mut decoder = image::ImageReader::with_format(Cursor::new(bytes), format).into_decoder()?;
+    // Unreadable EXIF data is no reason to refuse the image.
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut img = image::DynamicImage::from_decoder(decoder)?;
+    img.apply_orientation(orientation);
+    Ok(img)
+}
+
+/// A PNG or JPEG file as an agent can be sent it: within the limits an attached
+/// image is brought to. With its mime type.
+pub fn fit_image(bytes: Vec<u8>) -> Result<(Vec<u8>, &'static str), String> {
+    let format = image_format(&bytes).ok_or("That isn't an image.")?;
+    let fit = prepare_image(bytes, format)?;
+    Ok((fit.bytes, image_mime(fit.format)))
+}
+
 fn prepare_image(bytes: Vec<u8>, format: image::ImageFormat) -> Result<PreparedImage, String> {
     let reader = image::ImageReader::with_format(Cursor::new(&bytes), format);
     let (width, height) = reader
@@ -258,8 +290,8 @@ fn prepare_image(bytes: Vec<u8>, format: image::ImageFormat) -> Result<PreparedI
         }
         return Err("GIFs larger than 5 MB can't be attached.".into());
     }
-    let img = image::load_from_memory_with_format(&bytes, format)
-        .map_err(|e| format!("Couldn't decode the image: {e}"))?;
+    let img =
+        decode_upright(&bytes, format).map_err(|e| format!("Couldn't decode the image: {e}"))?;
     let mut edge = IMAGE_MAX_EDGE.min(width.max(height));
     for _ in 0..6 {
         let scaled = if img.width().max(img.height()) > edge {
@@ -410,8 +442,53 @@ fn stage_image(
     write_staged(root, a, Some(&prepared.bytes), None)
 }
 
+/// Whether a file of `size` bytes that begins with `head` can be attached when
+/// it isn't on this computer yet, so it isn't sent for nothing. `stage_upload`
+/// has the last word.
+pub fn check_upload(name: &str, size: u64, head: &[u8]) -> Result<(), String> {
+    let start = &head[..head.len().min(SNIFF_BYTES)];
+    if image_format(start).is_some() {
+        if size > IMAGE_READ_CAP {
+            return Err(too_large_an_image(name));
+        }
+        return Ok(());
+    }
+    let is_kept = size <= BINARY_COPY_CAP || is_text(cap_text(head), true);
+    is_kept.then_some(()).ok_or_else(|| too_large_a_copy(name))
+}
+
+fn too_large_an_image(name: &str) -> String {
+    format!("{name} is too large to attach as an image.")
+}
+
+fn too_large_a_copy(name: &str) -> String {
+    let megabytes = BINARY_COPY_CAP / (1024 * 1024);
+    format!("{name} is too large: AI Leash keeps files of up to {megabytes} MB.")
+}
+
+/// Stages a file that came from elsewhere and lies at `path` only until this is
+/// done, as `name`.
+pub fn stage_upload(root: &Path, path: &Path, name: &str) -> Result<Attachment, String> {
+    stage_file(root, path, name, None)
+}
+
 /// Stages the file at `path` (dropped or picked in the file dialog).
 pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "attachment".into());
+    let original = Some(path.to_string_lossy().into_owned());
+    stage_file(root, path, &name, original)
+}
+
+/// `original`: where the user has it, if it stays there.
+fn stage_file(
+    root: &Path,
+    path: &Path,
+    name: &str,
+    original: Option<String>,
+) -> Result<Attachment, String> {
     let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
     if meta.is_dir() {
         return Err(format!(
@@ -420,11 +497,6 @@ pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
         ));
     }
     let size = meta.len();
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "attachment".into());
-    let original = Some(path.to_string_lossy().into_owned());
     let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     // Enough to tell an image from text from anything else, and to hold a
     // whole capped text file.
@@ -435,28 +507,31 @@ pub fn stage_path(root: &Path, path: &Path) -> Result<Attachment, String> {
         .map_err(|e| e.to_string())?;
     if let Some(format) = image_format(&head[..head.len().min(SNIFF_BYTES)]) {
         if size > IMAGE_READ_CAP {
-            return Err(format!("{name} is too large to attach as an image."));
+            return Err(too_large_an_image(name));
         }
         file.read_to_end(&mut head).map_err(|e| e.to_string())?;
-        return stage_image(root, &name, size, head, format, original);
+        return stage_image(root, name, size, head, format, original);
     }
     let cut = (head.len() as u64) < size || head.len() > TEXT_CAP;
     let kept = cap_text(&head);
     if is_text(kept, cut) {
-        let mut a = new_attachment(AttachmentKind::Text, &name, text_mime(&name).into(), size);
+        let mut a = new_attachment(AttachmentKind::Text, name, text_mime(name).into(), size);
         a.original_path = original;
         a.truncated = (kept.len() as u64) < size;
         return write_staged(root, a, Some(kept), None);
     }
     let mut a = new_attachment(
         AttachmentKind::Binary,
-        &name,
+        name,
         binary_mime(&head[..head.len().min(SNIFF_BYTES)]),
         size,
     );
     a.original_path = original;
     if size <= BINARY_COPY_CAP {
         write_staged(root, a, None, Some(path))
+    } else if a.original_path.is_none() {
+        // There'd be nothing left to refer to.
+        Err(too_large_a_copy(name))
     } else {
         write_staged(root, a, None, None)
     }
@@ -543,9 +618,12 @@ pub fn percent_decode(s: &str) -> String {
 }
 
 /// Stages a file from disk — see `stage_path`.
-pub async fn stage_attachment_path(ctx: &AppContext, path: String) -> Result<Attachment, String> {
+pub async fn stage_attachment_path(
+    ctx: &AppContext,
+    path: String,
+) -> Result<wire::Attachment, String> {
     let root = root(&ctx.paths);
-    blocking(move || stage_path(&root, Path::new(&path))).await
+    blocking(move || stage_path(&root, Path::new(&path)).map(attachment)).await
 }
 
 /// Stages pasted bytes — see `stage_bytes`.
@@ -553,14 +631,38 @@ pub async fn stage_attachment_bytes(
     ctx: &AppContext,
     name: String,
     bytes: Vec<u8>,
-) -> Result<Attachment, String> {
+) -> Result<wire::Attachment, String> {
     let root = root(&ctx.paths);
-    blocking(move || stage_bytes(&root, &name, bytes)).await
+    blocking(move || stage_bytes(&root, &name, bytes).map(attachment)).await
 }
 
-/// Removes a staged attachment that was never sent.
-pub fn discard_attachment(ctx: &AppContext, id: String) {
-    discard(&root(&ctx.paths), &id);
+/// An image's stored copy. Nothing else of an attachment is served: its other
+/// files are only named to a client.
+fn image_copy(root: &Path, id: &str) -> Option<PathBuf> {
+    let attachment = load(root, id).filter(|a| a.kind == AttachmentKind::Image)?;
+    let copy = PathBuf::from(attachment.stored_path?);
+    // Only what's among the attachments, whatever `meta.json` says.
+    let is_ours = copy
+        .canonicalize()
+        .ok()?
+        .starts_with(root.join(id).canonicalize().ok()?);
+    is_ours.then_some(copy)
+}
+
+impl Handle for AttachmentsBytes {
+    async fn handle(
+        ctx: &AppContext,
+        caller: &Caller,
+        p: AttachmentBytesParams,
+    ) -> Answer<FileBytes> {
+        let (root, caller) = (root(&ctx.paths), caller.clone());
+        crate::host::blocking(move || {
+            let copy = image_copy(&root, &p.id)
+                .ok_or_else(|| HostError::not_found("That image is no longer there."))?;
+            crate::files::piece_of(&copy, p.offset.unwrap_or(0), &caller)
+        })
+        .await
+    }
 }
 
 /// The file to open for an attachment, or (`reveal`) to show in the file
@@ -584,6 +686,7 @@ pub fn attachment_file(ctx: &AppContext, id: &str, reveal: bool) -> Result<PathB
 #[cfg(test)]
 mod tests {
     use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine as _};
 
     fn temp_root() -> PathBuf {
         let dir =
@@ -627,6 +730,40 @@ mod tests {
         assert_eq!(a.height, Some(IMAGE_MAX_EDGE / 2));
         assert!(a.stored_size as usize <= IMAGE_CAP);
         assert_eq!(a.name, "big.png");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_downscaled_photo_is_turned_upright() {
+        use image::ImageEncoder;
+        let root = temp_root();
+        // Lies on its side: the left half, which is red, belongs at the top.
+        let img = image::RgbImage::from_fn(3000, 1500, |x, _| {
+            image::Rgb(if x < 1500 { [255, 0, 0] } else { [0, 0, 255] })
+        });
+        // A TIFF header, then one entry: orientation (0x0112), a short, 6 (turn it
+        // clockwise).
+        let exif = [
+            &b"II*\0\x08\0\0\0"[..],
+            b"\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0",
+        ]
+        .concat();
+        let mut jpeg = Vec::new();
+        let mut encoder = image::codecs::jpeg::JpegEncoder::new(&mut jpeg);
+        encoder.set_exif_metadata(exif).unwrap();
+        encoder.encode_image(&img).unwrap();
+
+        let a = stage_bytes(&root, "photo.jpg", jpeg).unwrap();
+        assert!(a.downscaled);
+        assert_eq!(
+            (a.width, a.height),
+            (Some(IMAGE_MAX_EDGE / 2), Some(IMAGE_MAX_EDGE))
+        );
+        let stored = image::open(a.stored_path.as_ref().unwrap())
+            .unwrap()
+            .to_rgb8();
+        assert!(stored.get_pixel(500, 100)[0] > 200);
+        assert!(stored.get_pixel(500, 1900)[2] > 200);
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -684,5 +821,35 @@ mod tests {
     fn decodes_uri_encoded_names() {
         assert_eq!(percent_decode("my%20file%C3%A9.txt"), "my fileé.txt");
         assert_eq!(percent_decode("100%"), "100%");
+    }
+
+    #[tokio::test]
+    async fn a_phone_reads_an_image_and_nothing_else_that_is_attached() {
+        let t = crate::app_context::tests::test_context();
+        let root = root(&t.ctx.paths);
+        let image = stage_bytes(&root, "shot.png", png(8, 8)).unwrap();
+        let notes = stage_bytes(&root, "notes.md", b"token=1".to_vec()).unwrap();
+        let phone = Caller::Phone {
+            id: "p1".into(),
+            access: ai_leash_protocol::host::Access::Read,
+        };
+        let ask = |id: &str, offset| {
+            let p = AttachmentBytesParams {
+                id: id.into(),
+                offset,
+            };
+            AttachmentsBytes::handle(&t.ctx, &phone, p)
+        };
+
+        let whole = std::fs::read(image.stored_path.as_ref().unwrap()).unwrap();
+        let read = ask(&image.id, None).await.unwrap();
+        assert_eq!(read.size, whole.len() as u64);
+        assert_eq!(STANDARD.decode(read.data).unwrap(), whole);
+        let rest = ask(&image.id, Some(4)).await.unwrap();
+        assert_eq!(STANDARD.decode(rest.data).unwrap(), &whole[4..]);
+
+        assert!(ask(&notes.id, None).await.is_err());
+        assert!(ask("../x", None).await.is_err());
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

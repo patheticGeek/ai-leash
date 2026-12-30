@@ -1,10 +1,12 @@
-import type { Preferences, RemoteStatus } from "@ai-leash/core/types";
+import type { Connectivity, Preferences } from "@ai-leash/core/types";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ReactNode, useState } from "react";
 import { expect, fn, screen, waitFor } from "storybook/test";
 import { createStaticUiHost, UiHostProvider } from "../host";
 import { AboutSettings } from "./AboutSettings";
+import { BoardSettings } from "./BoardSettings";
+import { BrowserSettings } from "./BrowserSettings";
 import { ConnectivitySettings } from "./ConnectivitySettings";
 import { CrashLogSettings } from "./CrashLogSettings";
 import { DebugSettings } from "./DebugSettings";
@@ -22,19 +24,23 @@ const PREFERENCES = {
   collapseFinishedTurns: true,
   showNewThreadHints: true,
   autoResumeOnLimit: true,
+  pickedWorktrees: "ask",
   sidebarLayout: "project",
   sidebarTaskThreads: "all",
   notificationsEnabled: false,
   notifyOnComplete: true,
-  notifyOnAsk: true,
-  notifyOnPermission: true,
-  notifyOnError: true,
+  notifyOnFailed: true,
+  notifyOnUsageLimit: true,
+  notifyOnPrompts: true,
   notificationSound: true,
   notifyAttention: true,
   debugModeEnabled: false,
   debugShowIds: false,
   ideCommand: "",
   terminalScrollbackLines: 5000,
+  htmlOpensAs: "preview",
+  boardSort: "created-desc",
+  boardToolNames: true,
   uiFontFamily: "",
   codeFontFamily: "",
   uiFontSize: 14,
@@ -86,12 +92,51 @@ export const Thread: Story = {
     ).toHaveFocus();
     await userEvent.keyboard(" ");
     await expect(args.onChange).toHaveBeenCalledWith({ composeMode: true });
-    const trigger = () =>
-      canvas.getByRole("switch", { name: "When a turn finishes" });
-    await expect(trigger()).toHaveAttribute("aria-disabled", "true");
+    const triggers = () =>
+      [
+        "Thread finished",
+        "Thread failed",
+        "Usage limit reached",
+        "Questions and permission requests",
+      ].map((name) => canvas.getByRole("switch", { name }));
+    for (const trigger of triggers()) {
+      await expect(trigger).toHaveAttribute("aria-disabled", "true");
+    }
     canvas.getByRole("switch", { name: "Show notifications" }).focus();
     await userEvent.keyboard(" ");
-    await expect(trigger()).not.toHaveAttribute("aria-disabled", "true");
+    for (const trigger of triggers()) {
+      await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
+    }
+    await userEvent.click(triggers()[3]);
+    await expect(args.onChange).toHaveBeenCalledWith({
+      notifyOnPrompts: false,
+    });
+    const worktrees = canvas.getAllByLabelText(/^Worktrees you picked/);
+    await expect(worktrees[0]).toHaveTextContent("Ask each time (default)");
+    worktrees[0].focus();
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "Remove worktree" });
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect(args.onChange).toHaveBeenCalledWith({
+      pickedWorktrees: "remove",
+    });
+  },
+};
+
+export const Board: Story = {
+  args: { panel: (props) => <BoardSettings {...props} /> },
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.tab();
+    await expect(canvas.getAllByLabelText("Default sort")[0]).toHaveTextContent(
+      "Newest first (default)",
+    );
+    await userEvent.keyboard("{Enter}");
+    await screen.findByRole("option", { name: "Manual order" });
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    await expect(args.onChange).toHaveBeenCalledWith({ boardSort: "manual" });
+    canvas.getByRole("switch", { name: "Show tool names" }).focus();
+    await userEvent.keyboard(" ");
+    await expect(args.onChange).toHaveBeenCalledWith({ boardToolNames: false });
   },
 };
 
@@ -105,12 +150,29 @@ export const Debug: Story = {
   },
 };
 
+// Whatever comes back of what's typed, the field has it as typed until it loses
+// focus.
 export const Editor: Story = {
-  args: { panel: (props) => <EditorSettings {...props} /> },
-  play: async ({ canvas, userEvent }) => {
+  args: {
+    panel: ({ values, ...props }) => (
+      <EditorSettings
+        {...props}
+        values={{ ideCommand: values.ideCommand?.trim() }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    const field = canvas.getByLabelText("Editor command");
     await userEvent.tab();
-    await userEvent.keyboard("zed -n");
-    await expect(canvas.getByLabelText("Editor command")).toHaveValue("zed -n");
+    await userEvent.keyboard("zed ");
+    await expect(field).toHaveValue("zed ");
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      ideCommand: "zed ",
+    });
+    await userEvent.keyboard("-n ");
+    await expect(field).toHaveValue("zed -n ");
+    await userEvent.tab();
+    await expect(field).toHaveValue("zed -n");
   },
 };
 
@@ -150,14 +212,28 @@ const saveExclude = fn(async (patterns: string[]) => {
   if (patterns.includes("[")) throw "“[” isn't a valid pattern";
 });
 
-// Saves when the field loses focus; a rejected pattern is said under it.
+// HTML opens as Preview until it's switched, with the arrows. The patterns save
+// when their field loses focus; a rejected one is said under it.
 export const Files: Story = {
   args: {
-    panel: () => (
-      <FilesSettings watcherExclude={["dist/**"]} onSave={saveExclude} />
+    panel: (props) => (
+      <FilesSettings
+        {...props}
+        watcherExclude={["dist/**"]}
+        onSave={saveExclude}
+      />
     ),
   },
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, userEvent, args }) => {
+    const choice = (name: string) => canvas.getByRole("radio", { name });
+    await expect(choice("Preview")).toBeChecked();
+    await userEvent.tab();
+    await expect(choice("Preview")).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(args.onChange).toHaveBeenLastCalledWith({
+      htmlOpensAs: "source",
+    });
+    await expect(choice("Source")).toBeChecked();
     await userEvent.tab();
     const field = canvas.getByLabelText("Excluded from watching");
     await expect(field).toHaveFocus();
@@ -171,26 +247,20 @@ export const Files: Story = {
   },
 };
 
-const OFF: RemoteStatus = {
-  enabled: false,
-  discoverable: false,
-  sendFinished: true,
-  sendFailed: true,
-  sendUsageLimit: true,
-  sendPrompts: true,
+const OFF: Connectivity = {
+  isEnabled: false,
+  isDiscoverable: false,
+  sends: { finished: true, failed: true, usageLimit: true, prompts: true },
   deviceName: "",
   defaultName: "studio-laptop (dev)",
-  lanAddress: null,
-  tailscaleAddress: null,
-  error: null,
   requests: [],
   phones: [],
 };
 
-const renameDevice = fn();
-const changeSend = fn();
+const change = fn();
 const answerRequest = fn();
 const removePhone = fn();
+const changeAccess = fn();
 
 const PIXEL = {
   id: "pixel",
@@ -198,44 +268,51 @@ const PIXEL = {
   isConnected: true,
   pairedAt: Date.UTC(2026, 10, 1, 12) / 1000,
   lastSeenAt: Date.UTC(2026, 11, 20, 12) / 1000,
+  access: "read" as const,
 };
 
 // Stands in for the server: on, it has an address; allowing a request pairs
 // the phone, which ends being found.
-function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
-  const [status, setStatus] = useState(initial);
-  const set = (patch: Partial<RemoteStatus>) =>
-    setStatus((s) => ({ ...s, ...patch }));
+function ConnectivityDemo({ initial }: { initial: Connectivity }) {
+  const [connectivity, setConnectivity] = useState(initial);
+  const { requests, phones, isDiscoverable } = connectivity;
+  const set = (patch: Partial<Connectivity>) =>
+    setConnectivity((c) => ({ ...c, ...patch }));
   return (
     <ConnectivitySettings
-      status={status}
-      onEnabledChange={(enabled) =>
-        set({ enabled, lanAddress: enabled ? "192.168.1.20:41234" : null })
-      }
-      onDiscoverableChange={(discoverable) => set({ discoverable })}
-      onDeviceNameChange={(deviceName) => {
-        renameDevice(deviceName);
-        set({ deviceName });
-      }}
-      onSendChange={(send) => {
-        changeSend(send);
-        set(send);
+      connectivity={connectivity}
+      onChange={({ sends, ...patch }) => {
+        change({ ...patch, ...(sends && { sends }) });
+        const isEnabled = patch.isEnabled ?? connectivity.isEnabled;
+        set({
+          ...patch,
+          sends: { ...connectivity.sends, ...sends },
+          lanAddress: isEnabled ? "192.168.1.20:41234" : undefined,
+        });
       }}
       onAnswerRequest={(id, isAllowed) => {
         answerRequest(id, isAllowed);
-        const request = status.requests.find((r) => r.id === id);
+        const request = requests.find((r) => r.id === id);
         set({
-          requests: status.requests.filter((r) => r.id !== id),
-          discoverable: status.discoverable && !isAllowed,
+          requests: requests.filter((r) => r.id !== id),
+          isDiscoverable: isDiscoverable && !isAllowed,
           phones:
             request && isAllowed
-              ? [...status.phones, { ...PIXEL, id, name: request.name }]
-              : status.phones,
+              ? [...phones, { ...PIXEL, id, name: request.name }]
+              : phones,
+        });
+      }}
+      onAccessChange={(id, access) => {
+        changeAccess(id, access);
+        set({
+          phones: phones.map((phone) =>
+            phone.id === id ? { ...phone, access } : phone,
+          ),
         });
       }}
       onRemove={(id) => {
         removePhone(id);
-        set({ phones: status.phones.filter((phone) => phone.id !== id) });
+        set({ phones: phones.filter((phone) => phone.id !== id) });
       }}
     />
   );
@@ -243,7 +320,7 @@ function ConnectivityDemo({ initial }: { initial: RemoteStatus }) {
 
 // The name is saved when the field loses focus; being found needs connections
 // allowed.
-export const Connectivity: Story = {
+export const ConnectivityPanel: Story = {
   args: { panel: () => <ConnectivityDemo initial={OFF} /> },
   play: async ({ canvas, userEvent }) => {
     await userEvent.tab();
@@ -254,14 +331,14 @@ export const Connectivity: Story = {
       canvas.getByText(/it's “studio-laptop \(dev\)”/),
     ).toBeVisible();
     await userEvent.keyboard("Desk");
-    await expect(renameDevice).not.toHaveBeenCalled();
+    await expect(change).not.toHaveBeenCalled();
     await expect(canvas.getByText(/None yet/)).toBeVisible();
     const find = canvas.getByRole("switch", {
       name: "Let other devices find this computer",
     });
     await expect(find).toHaveAttribute("aria-disabled", "true");
     await userEvent.tab();
-    await expect(renameDevice).toHaveBeenCalledWith("Desk");
+    await expect(change).toHaveBeenCalledWith({ deviceName: "Desk" });
     await userEvent.keyboard(" ");
     await expect(
       canvas.getByText(/Listening on 192\.168\.1\.20:41234/),
@@ -285,10 +362,10 @@ export const SendToPhones: Story = {
     await userEvent.keyboard(" ");
     await expect(canvas.getByText("Send to phones")).toBeVisible();
     const kinds = [
-      ["Thread finished", "sendFinished"],
-      ["Thread failed", "sendFailed"],
-      ["Usage limit reached", "sendUsageLimit"],
-      ["Questions and permission requests", "sendPrompts"],
+      ["Thread finished", "finished"],
+      ["Thread failed", "failed"],
+      ["Usage limit reached", "usageLimit"],
+      ["Questions and permission requests", "prompts"],
     ];
     canvas.getByRole("switch", { name: kinds[0][0] }).focus();
     for (const [name, key] of kinds) {
@@ -296,7 +373,9 @@ export const SendToPhones: Story = {
       await expect(kind).toHaveFocus();
       await expect(kind).toBeChecked();
       await userEvent.keyboard(" ");
-      await expect(changeSend).toHaveBeenLastCalledWith({ [key]: false });
+      await expect(change).toHaveBeenLastCalledWith({
+        sends: { [key]: false },
+      });
       await expect(kind).not.toBeChecked();
       await userEvent.tab();
     }
@@ -310,8 +389,8 @@ export const ConnectRequests: Story = {
       <ConnectivityDemo
         initial={{
           ...OFF,
-          enabled: true,
-          discoverable: true,
+          isEnabled: true,
+          isDiscoverable: true,
           lanAddress: "192.168.1.20:41234",
           requests: [
             {
@@ -355,7 +434,7 @@ export const PairedDevices: Story = {
       <ConnectivityDemo
         initial={{
           ...OFF,
-          enabled: true,
+          isEnabled: true,
           lanAddress: "192.168.1.20:41234",
           tailscaleAddress: "100.101.102.103:41234",
           phones: [
@@ -379,6 +458,71 @@ export const PairedDevices: Story = {
     await expect(removePhone).toHaveBeenCalledWith("old");
     await waitFor(() => expect(canvas.queryByText("Old phone")).toBeNull());
     await expect(canvas.getByText("Pixel 9")).toBeVisible();
+  },
+};
+
+// Read & write asks first, and going back to Read doesn't.
+export const PhoneAccess: Story = {
+  args: {
+    panel: () => (
+      <ConnectivityDemo
+        initial={{
+          ...OFF,
+          isEnabled: true,
+          lanAddress: "192.168.1.20:41234",
+          phones: [
+            { ...PIXEL, id: "trusted", name: "Tablet", access: "read_write" },
+            PIXEL,
+          ],
+        }}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    changeAccess.mockClear();
+    const access = canvas.getByRole("combobox", { name: "Access for Pixel 9" });
+    const pick = async (keys: string) => {
+      access.focus();
+      await userEvent.keyboard("{Enter}");
+      await waitFor(() =>
+        expect(access).toHaveAttribute("aria-expanded", "true"),
+      );
+      await userEvent.keyboard(keys);
+    };
+    const pickReadWrite = () => pick("{ArrowDown}{Enter}");
+    const isAnswered = () =>
+      waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    await expect(access).toHaveTextContent(/^Read$/);
+    await expect(
+      canvas.getByRole("combobox", { name: "Access for Tablet" }),
+    ).toHaveTextContent("Read & write");
+
+    await pickReadWrite();
+    const question = await screen.findByText(
+      "Give “Pixel 9” read & write access?",
+    );
+    await waitFor(() => expect(question).toBeVisible());
+    await expect(
+      screen.getByText(/run terminals and commands on this computer/),
+    ).toBeVisible();
+    screen.getByRole("button", { name: "Cancel" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await isAnswered();
+    await expect(changeAccess).not.toHaveBeenCalled();
+    await expect(access).toHaveTextContent(/^Read$/);
+
+    await pickReadWrite();
+    const give = await screen.findByRole("button", { name: "Give access" });
+    give.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(changeAccess).toHaveBeenLastCalledWith("pixel", "read_write");
+    await isAnswered();
+    await expect(access).toHaveTextContent("Read & write");
+
+    await pick("{ArrowUp}{Enter}");
+    await expect(changeAccess).toHaveBeenLastCalledWith("pixel", "read");
+    await expect(screen.queryByRole("alertdialog")).toBeNull();
+    await expect(access).toHaveTextContent(/^Read$/);
   },
 };
 
@@ -417,5 +561,105 @@ export const About: Story = {
     await userEvent.tab();
     await userEvent.keyboard("{Enter}");
     await waitFor(() => expect(openExternal).toHaveBeenCalled());
+  },
+};
+
+// Keeps the list as Rust would: sorted, once each.
+function BrowserDemo({ initial }: { initial: string[] }) {
+  const [sites, setSites] = useState(initial);
+  const [path, setPath] = useState("");
+  return (
+    <BrowserSettings
+      program={
+        path === ""
+          ? { name: "Brave", path: "/usr/bin/brave" }
+          : path === "/opt/chromium/chrome"
+            ? { name: "Google Chrome", path }
+            : null
+      }
+      programPath={path}
+      onProgramPath={setPath}
+      sites={sites}
+      onSave={async (next) => {
+        const kept = [...new Set(next)].sort();
+        setSites(kept);
+        return kept;
+      }}
+      onClearData={async () => {}}
+    />
+  );
+}
+
+// A pasted URL is reduced to its host. The list is one tab stop: Delete
+// removes a site and focus moves to the next one, at last to the field.
+export const Browser: Story = {
+  render: () => <BrowserDemo initial={["docs.example.org"]} />,
+  play: async ({ canvas, userEvent }) => {
+    const field = canvas.getByLabelText("Add a site");
+    await userEvent.click(field);
+    await userEvent.keyboard("*.com{Enter}");
+    await expect(
+      canvas.getAllByText(/^Put a whole site after/)[0],
+    ).toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.keyboard("https://example.com/a?b{Enter}");
+    await expect(field).toHaveValue("");
+    await expect(canvas.queryByText(/^Put a whole site after/)).toBeNull();
+    await userEvent.keyboard("docs.example.org{Enter}");
+    await expect(
+      canvas.getAllByText("docs.example.org is already on the list.")[0],
+    ).toBeInTheDocument();
+
+    const site = (name: string) => canvas.getByRole("option", { name });
+    // One button on the row, and the menu for the keyboard and a right-click.
+    await userEvent.hover(site("example.com"));
+    await expect(canvas.getByLabelText("Remove")).toBeInTheDocument();
+    await expect(canvas.queryByLabelText("Site options")).toBeNull();
+    await userEvent.unhover(site("example.com"));
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard("{End}");
+    await expect(site("example.com")).toHaveFocus();
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await screen.findByRole("menuitem", { name: /^Remove/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(site("example.com")).toHaveFocus());
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(site("docs.example.org")).toHaveFocus());
+    await userEvent.keyboard("{Delete}");
+    await expect(field).toHaveFocus();
+    await expect(canvas.getByText(/^None yet/)).toBeInTheDocument();
+  },
+};
+
+export const BrowserClearData: Story = {
+  render: () => <BrowserDemo initial={[]} />,
+  play: async ({ canvas, userEvent }) => {
+    canvas.getByRole("button", { name: "Clear browsing data" }).focus();
+    await userEvent.keyboard("{Enter}");
+    const confirm = await screen.findByRole("button", { name: "Clear" });
+    confirm.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      await canvas.findByText("Browsing data cleared."),
+    ).toBeInTheDocument();
+  },
+};
+
+// What's typed is looked for once the field is done with.
+export const BrowserProgram: Story = {
+  render: () => <BrowserDemo initial={[]} />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText(/^Using Brave/)).toBeInTheDocument();
+    const field = canvas.getByLabelText("Browser program");
+    await userEvent.click(field);
+    await userEvent.keyboard("/opt/chrome");
+    await expect(canvas.getByText(/^Using Brave/)).toBeInTheDocument();
+    await userEvent.keyboard("{Enter}");
+    await expect(canvas.getByText(/no program at this path/)).toBeVisible();
+    await userEvent.clear(field);
+    await userEvent.keyboard("/opt/chromium/chrome");
+    await userEvent.tab();
+    await expect(canvas.getByText(/^Using Google Chrome/)).toBeInTheDocument();
   },
 };

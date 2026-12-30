@@ -17,7 +17,7 @@
 // `NavPanel` passes is therefore a primitive or stable.
 
 import { threadTitle } from "@ai-leash/core/text";
-import type { ThreadSummary } from "@ai-leash/core/types";
+import type { Thread } from "@ai-leash/core/types";
 import { hasThreadStatus, type ThreadActivity } from "@ai-leash/core/workspace";
 import { Item } from "@astryxdesign/core/Item";
 import { SideNavItem } from "@astryxdesign/core/SideNav";
@@ -25,7 +25,14 @@ import { HStack, Stack } from "@astryxdesign/core/Stack";
 import { Text } from "@astryxdesign/core/Text";
 import { sizeVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { AtSign, Check, Trash2, Undo2 } from "lucide-react";
+import {
+  AtSign,
+  BrushCleaning,
+  Check,
+  ListChecks,
+  Trash2,
+  Undo2,
+} from "lucide-react";
 import { memo, type ReactNode } from "react";
 import {
   RowFrame,
@@ -68,18 +75,22 @@ export interface NavRowPosition {
 }
 
 export interface ThreadRowProps extends NavRowPosition {
-  thread: ThreadSummary;
+  thread: Thread;
   projectName: string;
   // The flat layout's second line, project · branch.
   hasProjectLine?: boolean;
   isSelected: boolean;
   isDone?: boolean;
   onOpen: (id: string) => void;
-  onDelete: (thread: ThreadSummary) => void;
+  onDelete: (thread: Thread) => void;
   onDoneChange: (id: string, isDone: boolean) => void;
   onMention: (id: string) => void;
+  // Picks the tasks it works on. Left out: there's no board to pick from.
+  onLinkTasks?: (thread: Thread) => void;
+  // Has its agent clean up, if it left something.
+  onCleanup?: (thread: Thread) => void;
   // The app's own additions to the menu, before Delete.
-  moreActions?: (thread: ThreadSummary) => readonly RowAction[];
+  moreActions?: (thread: Thread) => readonly RowAction[];
 
   // What the app knows live, which its container for the row adds.
   activity?: ThreadActivity;
@@ -104,6 +115,8 @@ export const ThreadRow = memo(function ThreadRow({
   onDelete,
   onDoneChange,
   onMention,
+  onLinkTasks,
+  onCleanup,
   moreActions,
   activity,
   branchName,
@@ -130,6 +143,26 @@ export const ThreadRow = memo(function ThreadRow({
             onSelect: () => onMention(thread.id),
           },
         ]),
+    ...(onLinkTasks && thread.projectId !== undefined
+      ? [
+          {
+            id: "linked-tasks",
+            label: "Linked tasks…",
+            icon: ListChecks,
+            onSelect: () => onLinkTasks(thread),
+          },
+        ]
+      : []),
+    ...(onCleanup && thread.needsCleanup
+      ? [
+          {
+            id: "cleanup",
+            label: "Cleanup…",
+            icon: BrushCleaning,
+            onSelect: () => onCleanup(thread),
+          },
+        ]
+      : []),
     ...(moreActions?.(thread) ?? []),
     {
       id: "delete",
@@ -264,6 +297,7 @@ export const ThreadRow = memo(function ThreadRow({
       menuLabel="Thread options"
       actions={actions}
       hoverCard={hoverCard}
+      isHoverCardFixedWidth
       frameProps={dragProps}
     >
       {hasProjectLine && !isDone ? twoLines : oneLine}

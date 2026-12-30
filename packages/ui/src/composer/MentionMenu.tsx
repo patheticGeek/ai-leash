@@ -1,20 +1,16 @@
-import { File, Folder, type LucideIcon, MessagesSquare } from "lucide-react";
+import {
+  File,
+  Folder,
+  Globe,
+  MessagesSquare,
+  Play,
+  SquareTerminal,
+  Terminal,
+} from "lucide-react";
 import type { RefObject } from "react";
 import { MenuRow } from "../thread";
 import ComposerMenu from "./ComposerMenu";
-
-// One row of the `@` menu: a file or folder of the checkout, or a thread.
-export type MentionOption =
-  | {
-      kind: "file";
-      // Relative to the checkout.
-      path: string;
-      isDir: boolean;
-      // The file's own icon (its tab's); a plain file's without one.
-      icon?: LucideIcon;
-    }
-  // `isSide`: a side thread of the thread being typed in.
-  | { kind: "thread"; id: string; label: string; isSide: boolean };
+import type { MentionOption } from "./mentionOption";
 
 export interface MentionMenuState {
   matches: MentionOption[];
@@ -24,12 +20,25 @@ export interface MentionMenuState {
 }
 
 function keyOf(option: MentionOption): string {
-  return option.kind === "file" ? `file:${option.path}` : `thread:${option.id}`;
+  const id = option.kind === "file" ? option.path : option.id;
+  return `${option.kind}:${id}`;
 }
 
-function groupOf(option: MentionOption): string {
-  return option.kind === "file" ? "Files" : "Threads";
-}
+const GROUPS = {
+  file: "Files",
+  thread: "Threads",
+  terminal: "Terminals",
+  browser: "Browser tabs",
+} as const;
+
+const groupOf = (option: MentionOption) => GROUPS[option.kind];
+
+// A terminal's row has its tab's icon.
+const TERMINAL_ICONS = {
+  shell: SquareTerminal,
+  action: Play,
+  background: Terminal,
+} as const;
 
 // The `@` picker anchored above the message box — the slash menu's twin
 // (`SlashCommandMenu`), in the same palette row style (`ComposerMenu`), and
@@ -38,9 +47,10 @@ function groupOf(option: MentionOption): string {
 // the textarea. A file's row is its icon (a folder for a directory), its
 // name, then its folder muted and truncating. The threads whose title
 // matches follow under a **Threads** heading (the files then get a **Files**
-// one): the palette's thread icon and the thread's name ("Task 12 · title",
-// "Project thread", a title); a side thread's is marked as one, muted.
-// They're all this thread's project's, so no project is named.
+// one): the palette's thread icon and the thread's name
+// ("Project thread" or a title); a side thread's is marked as one, muted.
+// They're all this thread's project's, so no project is named. Then
+// **Terminals** and **Browser tabs**, each its tab's icon and name.
 export default function MentionMenu({
   matches,
   activeIndex,
@@ -48,18 +58,18 @@ export default function MentionMenu({
   onActiveIndexChange,
   anchorRef,
 }: MentionMenuState & { anchorRef: RefObject<HTMLElement | null> }) {
-  const hasThreads = matches.some((m) => m.kind === "thread");
+  const hasHeadings = matches.some((m) => m.kind !== "file");
   return (
     <ComposerMenu
       anchorRef={anchorRef}
-      label="Mention a file or thread"
+      label="Mention a file, thread, terminal or Browser tab"
       items={matches}
       activeIndex={activeIndex}
       getKey={keyOf}
-      getGroup={hasThreads ? groupOf : undefined}
+      getGroup={hasHeadings ? groupOf : undefined}
       onSelect={onSelect}
       onActiveIndexChange={onActiveIndexChange}
-      emptyText="No matching files or threads."
+      emptyText="Nothing to mention matches."
       renderRow={(option) => {
         if (option.kind === "thread") {
           return (
@@ -69,6 +79,13 @@ export default function MentionMenu({
               detail={option.isSide ? "Side thread" : undefined}
             />
           );
+        }
+        if (option.kind === "terminal") {
+          const Icon = TERMINAL_ICONS[option.source];
+          return <MenuRow icon={Icon} label={option.label} />;
+        }
+        if (option.kind === "browser") {
+          return <MenuRow icon={Globe} label={option.label} />;
         }
         const cut = option.path.lastIndexOf("/");
         const name = cut >= 0 ? option.path.slice(cut + 1) : option.path;

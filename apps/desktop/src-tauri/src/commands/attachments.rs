@@ -1,9 +1,7 @@
 //! Files attached to a message.
 
-use ai_leash_core::{
-    app_context::AppContext,
-    attachments::{self, Attachment},
-};
+use ai_leash_core::{app_context::AppContext, attachments};
+use ai_leash_protocol::transcript::Attachment;
 use tauri::{
     ipc::{InvokeBody, Request},
     AppHandle, State,
@@ -15,11 +13,6 @@ pub async fn stage_attachment_path(
     path: String,
 ) -> Result<Attachment, String> {
     attachments::stage_attachment_path(&ctx, path).await
-}
-
-#[tauri::command]
-pub fn discard_attachment(ctx: State<'_, AppContext>, id: String) {
-    attachments::discard_attachment(&ctx, id)
 }
 
 /// Stages pasted bytes — the request body is the raw file, its name in the

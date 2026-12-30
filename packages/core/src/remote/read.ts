@@ -2,8 +2,12 @@
 // something out, or newer, and say something this app doesn't know. Fields
 // this app doesn't know stay where they are; nothing reads them.
 
-import { findCharacter, NO_CHARACTER } from "../workspace/characters.ts";
-import type { RemoteProject, RemotePrompt, RemoteThread } from "./messages.ts";
+import type {
+  RemoteAccess,
+  RemoteProject,
+  RemotePrompt,
+  RemoteThread,
+} from "./messages.ts";
 import type { RemoteState } from "./state.ts";
 
 const STATES: readonly RemoteThread["state"][] = [
@@ -19,9 +23,11 @@ const KINDS: readonly RemotePrompt["kind"][] = ["permission", "question"];
 const readKind = (kind: RemotePrompt["kind"]): RemotePrompt["kind"] =>
   KINDS.includes(kind) ? kind : "unknown";
 
-/** A newer desktop's character this app doesn't know is no theme. */
-export function readCharacter(id: string | undefined): string {
-  return id !== undefined && findCharacter(id) ? id : NO_CHARACTER;
+/** The least when none is said, or a level this app doesn't know. */
+export function readAccess(
+  access: RemoteAccess | null | undefined,
+): RemoteAccess {
+  return access?.level === "read_write" ? access : { level: "read" };
 }
 
 /** The first desktops named some projects by their whole path. */
@@ -70,8 +76,6 @@ export function readRemoteState<T extends RemoteState>(state: T): T {
     projects: (state.projects ?? []).map(readProject),
     threads: state.threads.map(readThread),
     prompts: readPrompts(state.prompts),
-    ...(state.character === undefined
-      ? {}
-      : { character: readCharacter(state.character) }),
+    access: readAccess(state.access),
   };
 }

@@ -1,4 +1,11 @@
-import { isToolError, type PanelEntry } from "@ai-leash/core/transcript";
+import {
+  isBrowserCall,
+  isToolError,
+  type PanelEntry,
+  type QuestionCall,
+  questionCall,
+  type ToolEntry,
+} from "@ai-leash/core/transcript";
 import type { Plan } from "@ai-leash/core/types";
 import type { ChatToolCallItem } from "@astryxdesign/core/Chat";
 import { colorVars } from "@astryxdesign/core/theme/tokens.stylex";
@@ -6,9 +13,11 @@ import { VStack } from "@astryxdesign/core/VStack";
 import * as stylex from "@stylexjs/stylex";
 import { Markdown } from "../primitives";
 import {
+  BrowserCallExtras,
   OpenPlanButton,
   PlanDetail,
   PreviewFileButton,
+  QuestionDetail,
   ToolDetail,
 } from "./ToolDetail";
 
@@ -38,6 +47,9 @@ const TARGET_KEYS = [
   "pattern",
   "query",
   "url",
+  // What a browser tool acts on, or presses.
+  "element",
+  "key",
   "description",
   "name",
 ];
@@ -73,8 +85,6 @@ function jsonTarget(args: unknown): string | undefined {
   return json.length > TARGET_MAX ? `${json.slice(0, TARGET_MAX)}…` : json;
 }
 
-type ToolEntry = Extract<PanelEntry, { kind: "tool" }>;
-
 // The files a call is about: an ACP call's `locations`, a native tool's
 // `path` argument.
 function filesOf(entry: ToolEntry): string[] {
@@ -103,26 +113,28 @@ function htmlFileOf(entry: ToolEntry): string | undefined {
 // proposal stands.
 function planTarget(plan: Plan): string {
   if (plan.kind === "items") {
-    const done = plan.entries.filter((e) => e.status === "completed").length;
-    return `${done} of ${plan.entries.length} done`;
+    const done = plan.items.filter((e) => e.status === "completed").length;
+    return `${done} of ${plan.items.length} done`;
   }
+  if (plan.kind !== "text") return "";
   if (plan.approval === "pending") return "Waiting for approval";
   if (plan.approval === "approved") return "Approved";
   if (plan.approval === "rejected") return "Rejected";
   return firstLine(plan.text);
 }
 
-// One thinking or tool entry as a `ThreadToolCalls` row. `isLast` — whether
-// it's the transcript's last entry — is what makes an unfinished thought
-// "Thinking…" rather than a thought the stream simply never closed.
-export function toolCallFor(
-  entry: PanelEntry,
-  index: number,
-  isLast: boolean,
-): ChatToolCallItem | null {
-  const key = String(index);
+// A question row's summary: the question, or how many when it's several.
+function questionTarget({ questions }: QuestionCall): string {
+  return questions.length === 1
+    ? questions[0].question.replace(/\s+/g, " ")
+    : `${questions.length} questions`;
+}
+
+// One thinking or tool entry as a `ThreadToolCalls` row.
+export function toolCallFor(entry: PanelEntry): ChatToolCallItem | null {
+  const key = entry.id;
   if (entry.kind === "thinking") {
-    const thinking = !entry.done && isLast;
+    const thinking = !entry.done;
     return {
       key,
       name: thinking ? "Thinking…" : "Thought",
@@ -147,11 +159,10 @@ export function toolCallFor(
       resultDetail: body ? <Markdown content={body} /> : undefined,
     };
   }
-  // The agent's plan (`thread://{id}/plan`), where its status line used to
-  // be: the checklist or proposal as its detail.
+  // The agent's plan: the checklist or proposal as its detail.
   if (entry.kind === "plan") {
     const { plan } = entry;
-    const approval = plan.kind === "text" ? plan.approval : null;
+    const approval = plan.kind === "text" ? plan.approval : undefined;
     return {
       key,
       name: "Plan",
@@ -170,17 +181,34 @@ export function toolCallFor(
     };
   }
   if (entry.kind !== "tool") return null;
+  // An agent's question, with what was answered; as any other call when it
+  // can't be read.
+  const question = questionCall(entry);
+  if (question) {
+    const isWaiting = question.outcome === "waiting";
+    return {
+      key,
+      name: isWaiting ? "Asking you a question" : "Asked you a question",
+      target: questionTarget(question),
+      status: isWaiting ? "running" : "complete",
+      resultDetail: <QuestionDetail call={question} />,
+    };
+  }
   const failed = isToolError(entry.result);
   const htmlFile =
     entry.result !== undefined && !failed ? htmlFileOf(entry) : undefined;
+  const isRunning = entry.result === undefined;
   return {
     key,
     name: entry.name,
     target: targetOf(entry),
-    status:
-      entry.result === undefined ? "running" : failed ? "error" : "complete",
+    status: isRunning ? "running" : failed ? "error" : "complete",
     errorMessage: failed ? firstLine(entry.result ?? "") : undefined,
-    stats: htmlFile ? <PreviewFileButton path={htmlFile} /> : undefined,
+    stats: htmlFile ? (
+      <PreviewFileButton path={htmlFile} />
+    ) : isBrowserCall(entry) ? (
+      <BrowserCallExtras isRunning={isRunning} />
+    ) : undefined,
     resultDetail: <ToolDetail entry={entry} />,
   };
 }

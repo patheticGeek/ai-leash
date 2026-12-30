@@ -5,8 +5,7 @@ mod wire;
 
 pub use client::{BackendError, ModelClient, TurnRequest};
 
-use crate::app_context::AppContext;
-use crate::db;
+use crate::thread::Reply;
 use serde::{Deserialize, Serialize};
 
 pub(crate) const EFFORT_LEVELS: &[&str] = &["low", "medium", "high"];
@@ -60,48 +59,16 @@ impl ProviderConfig {
     }
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, PartialEq)]
 pub struct ModelSummary {
     pub name: String,
     pub context_length: Option<u64>,
 }
 
-/// Keeps the turn's streaming row on disk current as chunks arrive — see
-/// `thread::start_streaming_assistant_message` — throttled to about two writes
-/// a second (`db::StreamingWrite`). A turn that ends
-/// normally or is cancelled gets its final write from
-/// `db::finish_streaming_message`; one that fails mid-stream calls `flush`
-/// first, so the row keeps everything that arrived. A no-op when
-/// `message_id` is `None` (no resolvable project root to persist under).
-/// Shared by both streaming implementations below.
-struct ChunkPersister<'a> {
-    ctx: &'a AppContext,
-    write: db::StreamingWrite,
-}
-
-impl<'a> ChunkPersister<'a> {
-    fn new(ctx: &'a AppContext, message_id: Option<i64>) -> Self {
-        Self {
-            ctx,
-            write: db::StreamingWrite::new(message_id),
-        }
-    }
-
-    fn chunk(&mut self, full_content: &str) {
-        self.write.update(self.ctx.db(), full_content);
-    }
-
-    fn flush(&mut self, full_content: &str) {
-        self.write.flush(self.ctx.db(), full_content);
-    }
-}
-
-/// What a parsed line wants emitted — kept separate from the actual
-/// `ctx.emit(...)` calls so the parsing/accumulation logic is pure and
-/// unit-testable without an `AppContext`. Shared by both streaming
-/// implementations below (Ollama's NDJSON and the OpenAI-compatible SSE
-/// parser each produce this same shape).
+/// What a parsed line says — kept apart from what's done with it, so the
+/// parsing/accumulation logic is pure and unit-testable without an
+/// `AppContext`. Shared by both streaming implementations below (Ollama's
+/// NDJSON and the OpenAI-compatible SSE parser each produce this same shape).
 #[derive(Default)]
 struct LineEffects {
     chunk: Option<String>,
@@ -109,21 +76,17 @@ struct LineEffects {
     parse_error: Option<String>,
 }
 
-fn emit_line_effects(
-    ctx: &AppContext,
-    chunk_event: &str,
-    thinking_event: &str,
-    error_event: &str,
-    effects: LineEffects,
-) {
-    if let Some(c) = effects.chunk {
-        let _ = ctx.emit(chunk_event, &c);
-    }
-    if let Some(t) = effects.thinking {
-        let _ = ctx.emit(thinking_event, &t);
-    }
-    if let Some(e) = effects.parse_error {
-        let _ = ctx.emit(error_event, &e);
+impl LineEffects {
+    fn apply(self, reply: &mut Reply) {
+        if let Some(text) = self.chunk {
+            reply.text(&text);
+        }
+        if let Some(text) = self.thinking {
+            reply.thinking(&text);
+        }
+        if let Some(error) = self.parse_error {
+            reply.failed(error);
+        }
     }
 }
 
@@ -150,30 +113,6 @@ mod tests {
         assert_eq!(
             v,
             serde_json::json!({"kind": "openAiCompatible", "baseUrl": "https://api.openai.com/v1", "apiKey": "sk-test"})
-        );
-    }
-
-    #[test]
-    fn line_effects_go_out_on_their_own_events() {
-        let t = crate::app_context::tests::test_context();
-        let send = |effects| emit_line_effects(&t.ctx, "chunk", "thinking", "error", effects);
-        send(LineEffects {
-            chunk: Some("Hi".into()),
-            thinking: Some("Hmm".into()),
-            parse_error: None,
-        });
-        send(LineEffects::default());
-        send(LineEffects {
-            parse_error: Some("bad line".into()),
-            ..Default::default()
-        });
-        assert_eq!(
-            t.events.take(),
-            [
-                ("chunk".to_string(), serde_json::json!("Hi")),
-                ("thinking".to_string(), serde_json::json!("Hmm")),
-                ("error".to_string(), serde_json::json!("bad line")),
-            ]
         );
     }
 }
