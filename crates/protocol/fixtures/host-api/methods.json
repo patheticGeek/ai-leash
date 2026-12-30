@@ -2392,7 +2392,8 @@
           ".git/objects/**",
           "**/dist"
         ],
-        "onboardingDone": true
+        "onboardingDone": true,
+        "character": "kuromi"
       }
     ],
     "results": [

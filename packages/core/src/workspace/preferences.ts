@@ -46,6 +46,7 @@ const IS_HOST_PREFERENCE = {
   watcherExclude: true,
   onboardingDone: true,
   sends: true,
+  character: true,
 } as const satisfies Record<keyof HostPreferences, true>;
 
 /** Which of `patch` the computer keeps, and which the device's own. */

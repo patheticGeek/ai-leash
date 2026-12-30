@@ -11,7 +11,8 @@ context. Paths here are relative to `apps/mobile/`.
 
 ```
 src/              containers only, no markup (Biome, as in apps/desktop):
-                  App (which screen), Thread (an open one),
+                  App (which screen), MobileUiRoot (`UiRoot` in the shown
+                  computer's Sanrio theme), Thread (an open one),
                   useLists (the computer's projects and threads),
                   Board (a project's), Task (one of its tasks), NewTask
                   (making one), Diff (what changed in a checkout) with useDiff

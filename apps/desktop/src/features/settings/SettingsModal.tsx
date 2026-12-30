@@ -3,6 +3,7 @@ import { useAppStore } from "../../store";
 import { COMPOSE_KEYS } from "./composeKeys";
 import AgentsPanel from "./tabs/AgentsPanel";
 import { AboutPanel, CrashLogPanel } from "./tabs/AppPanels";
+import CharacterPanel from "./tabs/CharacterPanel";
 import ConnectivityPanel from "./tabs/ConnectivityPanel";
 import {
   BoardPanel,
@@ -34,6 +35,8 @@ function PanelBody({
       return <UsagePanel />;
     case "fonts":
       return <FontsPanel />;
+    case "character":
+      return <CharacterPanel />;
     case "editor":
       return <EditorPanel />;
     case "files":

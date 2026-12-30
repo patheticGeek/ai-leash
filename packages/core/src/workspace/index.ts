@@ -3,10 +3,12 @@
 // background terminal stands, the nav
 // panel's lists and what each thread in them is doing, git markers, how a file
 // is shown and where a link to one goes, the Diff tab's sources, review
-// comments, usage (quota and spend), and the bounds Settings offers.
+// comments, usage (quota and spend), the bounds Settings offers, and the
+// character themes.
 
 export * from "./agents.ts";
 export * from "./bgTerminalState.ts";
+export * from "./characters.ts";
 export * from "./diffModel.ts";
 export * from "./diffRows.ts";
 export * from "./fileKinds.ts";

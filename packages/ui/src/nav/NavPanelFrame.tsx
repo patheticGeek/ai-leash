@@ -11,6 +11,7 @@ import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { sizeVars } from "@astryxdesign/core/theme/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, use } from "react";
+import { useCharacterTheme } from "../primitives/characterTheme";
 import { NavPanelRegionContext } from "../shell/panes";
 
 const styles = stylex.create({
@@ -39,6 +40,8 @@ export function NavPanelFrame({
   children: ReactNode;
 }) {
   const region = use(NavPanelRegionContext);
+  // A character theme's artwork stands in for the logo.
+  const { character, artwork } = useCharacterTheme();
   return (
     <SideNav
       aria-label="Threads"
@@ -51,8 +54,8 @@ export function NavPanelFrame({
           heading="ai leash"
           icon={
             <Avatar
-              src={logoUrl}
-              name="ai leash"
+              src={artwork ?? logoUrl}
+              name={character?.name ?? "ai leash"}
               size="sm"
               shape="rounded"
               tooltip={false}

@@ -1058,7 +1058,13 @@ onboardingDone?: boolean,
 /**
  * Only to show: it's chosen on the computer, whatever a phone's access.
  */
-sends?: SendsToPhones, };
+sends?: SendsToPhones, 
+/**
+ * The Sanrio character the app is themed as, like `kuromi`, on every
+ * device, and that the agents are told of. None without one, or from an
+ * older computer. One a client doesn't know it shows as none.
+ */
+character?: string, };
 
 export type HostRequest = { 
 /**
@@ -2645,7 +2651,12 @@ ideCommand?: string,
 /**
  * All of them. One that's no glob refuses the whole change.
  */
-watcherExclude?: Array<string>, onboardingDone?: boolean, };
+watcherExclude?: Array<string>, onboardingDone?: boolean, 
+/**
+ * A character's id, or `none`. One the computer doesn't know refuses the
+ * whole change.
+ */
+character?: string, };
 
 /**
  * What's left out stays as it is, and `null` clears it. All of it is changed,

@@ -11,6 +11,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import * as stylex from "@stylexjs/stylex";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import Markdown from "../primitives/Markdown";
 import MetaText from "../primitives/MetaText";
 import { ModalSection } from "./taskModal";
@@ -21,9 +22,11 @@ const noop = () => {};
 
 export function WorkingFor({ startedAtMs }: { startedAtMs: number }) {
   // The duration never splits ("1h" over "24m"); the words before it may wrap.
+  const copy = useCharacterCopy();
   return (
     <Text>
-      Working for <MetaText type="inherit">{useElapsed(startedAtMs)}</MetaText>
+      {copy.workingFor}{" "}
+      <MetaText type="inherit">{useElapsed(startedAtMs)}</MetaText>
     </Text>
   );
 }

@@ -1879,7 +1879,8 @@
           "failed": true,
           "usageLimit": true,
           "prompts": true
-        }
+        },
+        "character": "kuromi"
       },
       {
         "sideThreads": {},
@@ -1917,7 +1918,8 @@
             "failed": true,
             "usageLimit": true,
             "prompts": true
-          }
+          },
+          "character": "kuromi"
         }
       }
     ]

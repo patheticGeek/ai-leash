@@ -988,7 +988,7 @@ button pinned to the panel's top corner. The nav has three groups:
 
 - **Agents**: the agents the thread bar can pick from; see
   [Threads](./threads.md#native-agent-providers).
-- **Preferences**: **Thread**, **Usage** (see [Usage](#usage)), **Fonts**,
+- **Preferences**: **Thread**, **Usage** (see [Usage](#usage)), **Fonts**, **Sanrio**,
   **External editor**, **Files**, **Terminal**, **Browser** (see
   [Browser tab](./browser.md#the-browser-it-uses)) and **Debug** (below).
 - **App**: **Crash log** (see [Crash logging](./crash-logging.md)) and
@@ -1098,6 +1098,28 @@ builds, as they belong to two things (`crates/core/src/preferences.rs`):
 The window shows both as one (`data/preferences.ts`). A change shows at once, and
 as the host keeps it once it's saved.
 
+- **Sanrio**: choose a character-inspired palette or **None** for the
+  default look. Each character has its own new-thread greeting, composer
+  and activity wording, and prototype
+  artwork from Sanrio, shown there and in the nav panel; Hello Kitty uses a
+  light palette. Optionally add a PNG, JPEG or WebP image (up to 1 MB) for
+  each character. A custom image replaces its prototype artwork, and removing
+  that image restores it. Use only
+  artwork you have permission to display. Custom images are kept in local
+  browser storage and are not sent to agents; the selected character is
+  one of the computer's preferences and included as guidance for agents.
+  Paired phones take the same theme, with the bundled artwork.
+  Removing an image or choosing another character takes effect immediately. [Sanrio's downloadable
+  wallpapers](https://www.sanrio.com/pages/2026-sanrio-character-wallpapers)
+  include Hello Kitty and other characters; check their terms before use.
+  The prototype artwork comes from Sanrio's official pages for
+  [Hello Kitty](https://www.sanrio.co.jp/characters/hellokitty/),
+  [My Melody](https://www.sanrio.co.jp/characters/mymelody/),
+  [Kuromi](https://www.sanrio.co.jp/characters/kuromi/),
+  [Cinnamoroll](https://www.sanrio.co.jp/characters/cinnamon/),
+  [Pompompurin](https://www.sanrio.co.jp/characters/pompompurin/),
+  [Pochacco](https://www.sanrio.co.jp/characters/pochacco/) and
+  [Keroppi](https://www.sanrio.co.jp/characters/keroppi/).
 - **Thread**: turn on **Compose mode** to make **Enter** insert a new line in
   the message box and **Ctrl+Enter** (**Command+Enter** on macOS) send the message. It is off by
   default, when **Enter** sends and **Shift+Enter** adds a new line. **Max thread

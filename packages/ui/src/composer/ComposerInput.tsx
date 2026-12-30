@@ -12,6 +12,7 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { SquareTerminal } from "lucide-react";
 import { type RefObject, useImperativeHandle, useState } from "react";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import type { MessageFieldHandle } from "./messageField/editor";
 import MessageField from "./messageField/MessageField";
 
@@ -69,8 +70,8 @@ const styles = stylex.create({
 });
 
 // The `/`-to-focus key isn't here: the `/` hint at the box's end shows it.
-const placeholderText = (sendKeys: string) =>
-  `Ask the agent, @ for files/threads/browser/terminal, / for commands, : for emoji, ! for shell\n${sendKeys} to send`;
+const placeholderText = (sendKeys: string, intro: string) =>
+  `${intro}, @ for files/threads/browser/terminal, / for commands, : for emoji, ! for shell\n${sendKeys} to send`;
 
 // The message field in `ComposerView`'s input slot (the Astryx composer's
 // custom-input contract — `useChatComposerContext`) rather than the stock
@@ -97,7 +98,7 @@ export default function ComposerInput({
   minRows = MIN_ROWS,
   maxRows,
   sendKeys,
-  placeholder = placeholderText(sendKeys ?? ""),
+  placeholder,
   focusKeys,
   onFocus,
 }: {
@@ -128,6 +129,7 @@ export default function ComposerInput({
   focusKeys?: string;
   onFocus?: () => void;
 }) {
+  const copy = useCharacterCopy();
   // Lets a click on the composer's empty space focus this field.
   const composer = useChatComposerContext();
   useImperativeHandle(
@@ -166,7 +168,9 @@ export default function ComposerInput({
           dropToken={dropToken}
           dropNote={dropNote}
           command={command}
-          placeholder={placeholder}
+          placeholder={
+            placeholder ?? placeholderText(sendKeys ?? "", copy.composer)
+          }
           minRows={minRows}
           maxRows={maxRows}
           xstyle={[styles.inset, isShellMode && styles.insetShell]}

@@ -1,8 +1,6 @@
 // First: declares the cascade-layer order every other stylesheet lands in.
 import "@ai-leash/ui/app.css";
 import { createStaticUiHost } from "@ai-leash/ui/host";
-import { phoneTheme } from "@ai-leash/ui/mobile";
-import { UiRoot } from "@ai-leash/ui/shell";
 import { getIdentifier, getVersion } from "@tauri-apps/api/app";
 import { isTauri } from "@tauri-apps/api/core";
 import ReactDOM from "react-dom/client";
@@ -15,6 +13,7 @@ import {
   openUrl,
   screenRole,
 } from "./link/nativeLink";
+import { MobileUiRoot } from "./MobileUiRoot";
 
 // Outside the app (`pnpm dev` in a browser) there's only the demo.
 const [link, role, version, appId, isDev] = isTauri()
@@ -48,7 +47,7 @@ const host = createStaticUiHost({
 });
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <UiRoot host={host} theme={phoneTheme}>
+  <MobileUiRoot link={link} hosts={hosts} host={host}>
     <App
       link={link}
       hosts={hosts}
@@ -58,5 +57,5 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
       appId={appId}
       isDevBuild={isDev}
     />
-  </UiRoot>,
+  </MobileUiRoot>,
 );

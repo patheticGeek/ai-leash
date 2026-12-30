@@ -166,6 +166,12 @@ Notifications come from all of them and say which computer they're from.
   as a chat. If it can't be sent, the notification says why, with what you
   wrote. A question's
   notification has no **Reply**: answer it in the app.
+- **Looks like your computer.** With a Sanrio character picked in the
+  computer's **Settings > Sanrio**, the phone takes it too: its palette (Hello
+  Kitty's light), wording and bundled artwork, for whichever computer it's
+  showing. It's the `character` of the computer's preferences. An image of your
+  own stays on the computer. A computer from before themes, or with none
+  picked, gives the stock look.
 - **Stays connected in the background.** While it does, Android shows one silent
   notification: "Connected to 2 computers", or "Disconnected" with the time of
   the next try if that's a while off. It stays the same notification however

@@ -21,6 +21,7 @@ import {
   useRef,
 } from "react";
 import { defaultThemeSlug, themes } from "../astryx-themes";
+import { useCharacterCopy } from "../primitives/characterTheme";
 import { activitySummary } from "./activitySummary";
 import { turnInset } from "./turnInset";
 import { transcriptToolRows } from "./useTranscriptKeys";
@@ -115,6 +116,7 @@ export default function WorkSummary({
   onOpenChange,
   children,
 }: WorkSummaryProps) {
+  const copy = useCharacterCopy();
   const { mode } = useTheme();
   const appTheme = useContext(ThemeContext)?.theme ?? themes[defaultThemeSlug];
   const ref = useRef<HTMLDivElement>(null);
@@ -147,8 +149,8 @@ export default function WorkSummary({
             name: isRunning
               ? "Earlier steps"
               : turnDuration !== undefined
-                ? `Worked for ${formatDuration(turnDuration)}`
-                : "Worked",
+                ? `${copy.workedFor} ${formatDuration(turnDuration)}`
+                : copy.worked,
             target: summary || undefined,
             status: "complete",
             resultDetail: (

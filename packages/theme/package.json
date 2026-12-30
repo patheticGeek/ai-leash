@@ -21,6 +21,7 @@
     "./phone.css": "./src/phone/ai-leash-phone.css",
     "./logo.svg": "./public/logo.svg",
     "./wordmark.svg": "./assets/logo.svg",
+    "./characters/*.png": "./assets/characters/*.png",
     "./package.json": "./package.json"
   },
   "peerDependencies": {

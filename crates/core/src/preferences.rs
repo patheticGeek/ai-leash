@@ -73,6 +73,7 @@ pub fn defaults() -> HostPreferences {
             .collect(),
         onboarding_done: false,
         sends: None,
+        character: None,
     }
 }
 
@@ -138,7 +139,16 @@ fn patched(mut preferences: HostPreferences, patch: UpdatePreferencesParams) -> 
     preferences.picked_worktrees = picked.or(preferences.picked_worktrees);
     let is_done = patch.onboarding_done;
     preferences.onboarding_done = is_done.unwrap_or(preferences.onboarding_done);
+    if let Some(id) = patch.character {
+        preferences.character = known_character(&id);
+    }
     preferences
+}
+
+/// `None` for `none`, and for one this version doesn't know.
+fn known_character(id: &str) -> Option<String> {
+    let character = crate::character::Character::from_id(id).ok().flatten();
+    character.map(|character| character.id().to_string())
 }
 
 /// Trimmed, blank ones dropped, each once.
@@ -158,6 +168,8 @@ struct Saved {
     auto_resume_on_limit: bool,
     picked_worktrees: PickedWorktrees,
     watcher_exclude: Vec<String>,
+    /// Empty for none.
+    character: String,
     /// `<side|project|task>ThreadDefault<Backend|Model|Effort|AgentMode|Permission>`,
     /// empty where nothing is set. In an old file also what isn't the
     /// computer's.
@@ -196,6 +208,7 @@ impl Saved {
             auto_resume_on_limit: preferences.auto_resume_on_limit,
             picked_worktrees: preferences.picked_worktrees.unwrap_or(PickedWorktrees::Ask),
             watcher_exclude: preferences.watcher_exclude.clone(),
+            character: preferences.character.clone().unwrap_or_default(),
             rest,
         }
     }
@@ -234,6 +247,7 @@ impl Saved {
             watcher_exclude: each_once(self.watcher_exclude),
             onboarding_done: self.onboarding_done,
             sends: None,
+            character: known_character(&self.character),
         }
     }
 }
@@ -387,6 +401,9 @@ pub(crate) fn sends_changed(ctx: &AppContext) {
 /// Changes the computer's, and does what follows from that: threads that go by
 /// the settings run on others now, and the checkouts are watched anew.
 pub fn change(ctx: &AppContext, patch: UpdatePreferencesParams) -> Answer<()> {
+    if let Some(id) = &patch.character {
+        crate::character::Character::from_id(id).map_err(HostError::invalid_params)?;
+    }
     let mut current = ctx.state.preferences.lock().unwrap();
     let next = patched(current.clone(), patch);
     for pattern in &next.watcher_exclude {
@@ -537,8 +554,9 @@ pub(crate) mod tests {
     #[test]
     fn the_one_file_there_was_is_split_with_every_value_kept() {
         /// Came after the split, so that file never had them.
-        const NEWER: [&str; 7] = [
+        const NEWER: [&str; 8] = [
             "pickedWorktrees",
+            "character",
             "browserProgram",
             "htmlOpensAs",
             "boardSort",

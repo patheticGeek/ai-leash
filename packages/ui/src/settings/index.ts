@@ -10,6 +10,8 @@ export { AgentsSettings } from "./AgentsSettings";
 export { BoardSettings } from "./BoardSettings";
 export type { BrowserSettingsProps } from "./BrowserSettings";
 export { BrowserSettings } from "./BrowserSettings";
+export type { CharacterSettingsProps } from "./CharacterSettings";
+export { CharacterSettings } from "./CharacterSettings";
 export type { ConnectivitySettingsProps } from "./ConnectivitySettings";
 export { ConnectivitySettings } from "./ConnectivitySettings";
 export { CrashLogSettings } from "./CrashLogSettings";

@@ -41,6 +41,11 @@ pub struct HostPreferences {
     /// Only to show: it's chosen on the computer, whatever a phone's access.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sends: Option<SendsToPhones>,
+    /// The Sanrio character the app is themed as, like `kuromi`, on every
+    /// device, and that the agents are told of. None without one, or from an
+    /// older computer. One a client doesn't know it shows as none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -113,6 +118,10 @@ pub struct UpdatePreferencesParams {
     pub watcher_exclude: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub onboarding_done: Option<bool>,
+    /// A character's id, or `none`. One the computer doesn't know refuses the
+    /// whole change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub character: Option<String>,
 }
 
 /// To a `ThreadPick`: `null` takes away what's there. With another agent, so does
