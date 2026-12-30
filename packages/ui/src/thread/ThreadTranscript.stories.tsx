@@ -480,8 +480,10 @@ export const MentionedTabs: Story = {
         id: "tabs.0",
         kind: "text",
         role: "user",
-        content: "Why did @terminal:1a2b3c4d fail? See `@browser:9f8e7d6c`.",
+        content:
+          "Why did @terminal:1a2b3c4d fail? See `@browser:9f8e7d6c`, for @task:5e6f7a8b.",
         time: NOW,
+        tasks: [{ handle: "5e6f7a8b", title: "Task 12 · Fix sign-up" }],
         terminals: [{ handle: "1a2b3c4d", title: "Dev server" }],
         browsers: [{ handle: "9f8e7d6c", title: "Sign-up form" }],
       },
@@ -489,6 +491,7 @@ export const MentionedTabs: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Dev server")).toBeVisible();
+    await expect(canvas.getByText("Task 12 · Fix sign-up")).toBeVisible();
     await expect(canvas.getByText("Sign-up form")).toBeVisible();
     await expect(canvas.queryByText("@terminal:1a2b3c4d")).toBeNull();
     // With no way to look them up, they only name what was mentioned.

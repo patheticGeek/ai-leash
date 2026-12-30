@@ -181,6 +181,9 @@ methods! { $
 
     /// One task, with what the topic `board` leaves out of it.
     "board.task" BoardTaskGet(TaskParams) -> TaskResult, Read;
+    /// One task of any project, by its id or how that starts, as a message
+    /// mentions it.
+    "board.find_task" BoardFindTask(FindTaskParams) -> FoundTask, Read;
     /// Adds a task. It isn't started by that.
     "board.create_task" BoardCreateTask(CreateTaskParams) -> TaskResult, ReadWrite;
     /// Changes a task, its place too.

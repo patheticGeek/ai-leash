@@ -318,6 +318,10 @@ export function boards(desk: DemoDesk, write: DemoMethods): DemoPart {
   return {
     methods: {
       "board.task": ({ taskId }) => ({ task: whole(find(taskId)) }),
+      "board.find_task": ({ handle }) => {
+        const task = tasks.find((t) => t.id.slice(0, 8) === handle);
+        return task ? { task: whole(task), projectId: task.projectId } : {};
+      },
       "board.create_task": ({ taskId, projectId, title, ...fields }) => {
         projectOf(projectId);
         const made = tasks.find((t) => t.id === taskId);

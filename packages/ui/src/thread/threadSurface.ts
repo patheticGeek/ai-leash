@@ -59,11 +59,12 @@ export interface ResolveThreadProps {
   children: (thread: ResolvedThread | null) => ReactNode;
 }
 
-/** A terminal or Browser tab a message names, as it is now. */
+/** A terminal, Browser tab or task a message names, as it is now. */
 export interface FoundTab {
-  /** It's been closed. Not one the app just can't say of (yet, or ever). */
+  /** It's been closed or deleted. Not one the app just can't say of (yet, or
+   * ever). */
   isGone: boolean;
-  /** Shows its tab; without it the chip only names it. */
+  /** Shows its tab, or the task; without it the chip only names it. */
   onOpen?: () => void;
 }
 
@@ -88,8 +89,8 @@ export interface ThreadSurface {
    * a list. */
   ResolveThread: ComponentType<ResolveThreadProps>;
   onOpenThread?: (id: string) => void;
-  /** Looks up a terminal or Browser tab a message names, as `ResolveThread`
-   * does a thread, so its chip can open it. Without it, those chips only name
+  /** Looks up a terminal, Browser tab or task a message names, as
+   * `ResolveThread` does a thread, so its chip can open it. Without it, those chips only name
    * them. */
   ResolveTabMention?: ComponentType<ResolveTabMentionProps>;
   /** The sub-agents this thread started. */

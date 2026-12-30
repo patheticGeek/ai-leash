@@ -405,6 +405,27 @@ pub fn find_task(db: &Db, project_root: &str, reference: &str) -> Option<Task> {
         .or_else(|| get_task_connection(&conn, reference).filter(|t| t.project_id == project_id))
 }
 
+/// The task of any project that `handle` names, as `@task:` has it: its whole
+/// id, or the start of it (six characters at least). None when it could be more
+/// than one.
+pub fn task_by_handle(db: &Db, handle: &str) -> Option<Task> {
+    let conn = db.0.lock().unwrap();
+    if let Some(task) = get_task_connection(&conn, handle) {
+        return Some(task);
+    }
+    if handle.chars().count() < 6 {
+        return None;
+    }
+    let sql = format!(
+        "SELECT {TASK_COLUMNS} FROM tasks
+         WHERE substr(id, 1, length(?1)) = ?1 COLLATE NOCASE LIMIT 2"
+    );
+    let mut query = conn.prepare(&sql).ok()?;
+    let found = query.query_map(params![handle], task_from_row).ok()?;
+    let mut found: Vec<Task> = found.flatten().collect();
+    (found.len() == 1).then(|| found.remove(0))
+}
+
 /// The task a thread was started for, if any.
 pub fn task_for_thread(db: &Db, thread_id: &str) -> Option<Task> {
     let conn = db.0.lock().unwrap();
@@ -1011,6 +1032,20 @@ mod tests {
         assert_eq!(find_task(&db, "/proj", &a.id).unwrap().id, a.id);
         assert!(find_task(&db, "/other", &a.id).is_none());
         assert!(find_task(&db, "/proj", "Task 9").is_none());
+    }
+
+    #[test]
+    fn a_handle_is_an_id_or_its_start_in_any_project() {
+        let db = temp_db();
+        let a = create_task(&db, "/proj", new("a")).unwrap();
+        let x = create_task(&db, "/other", new("x")).unwrap();
+        let id_of = |handle: &str| task_by_handle(&db, handle).map(|t| t.id);
+
+        assert_eq!(id_of(&a.id), Some(a.id.clone()));
+        assert_eq!(id_of(&a.id[..8].to_uppercase()), Some(a.id.clone()));
+        assert_eq!(id_of(&x.id[..8]), Some(x.id));
+        assert_eq!(id_of(&a.id[..5]), None, "too short a start");
+        assert_eq!(id_of("%%%%%%"), None);
     }
 
     #[test]

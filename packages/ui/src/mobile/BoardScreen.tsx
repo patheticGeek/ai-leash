@@ -106,7 +106,7 @@ const styles = stylex.create({
 });
 
 export interface BoardScreenProps
-  extends Pick<TaskMenuSheetProps, "onMentionThread" | "onMove" | "onDrop">,
+  extends Pick<TaskMenuSheetProps, "onMentionTask" | "onMove" | "onDrop">,
     Pick<
       BoardToolsSheetProps,
       | "onOpenProjectThread"
@@ -198,7 +198,7 @@ export function BoardScreen({
   sheetTask,
   onOpenMenu,
   onAskStart,
-  onMentionThread,
+  onMentionTask,
   onMove,
   onDrop,
   onOpenProjectThread,
@@ -413,7 +413,7 @@ export function BoardScreen({
             onOpen={onOpenTask}
             onStart={onAskStart}
             onOpenThread={onOpenThread}
-            onMentionThread={onMentionThread}
+            onMentionTask={onMentionTask}
             onMove={onMove}
             onDrop={onDrop}
           />

@@ -10,7 +10,6 @@ import { Card } from "@astryxdesign/core/Card";
 import { Icon, useIcon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import {
   borderVars,
@@ -45,8 +44,13 @@ import {
   untouchedDays,
 } from "./cards";
 import { TaskId } from "./TaskId";
-import { DroppedBadge, EpicToken, PriorityBadge } from "./TaskMeta";
-import { useElapsed } from "./useElapsed";
+import {
+  DroppedBadge,
+  EpicToken,
+  PriorityBadge,
+  PullRequestButton,
+  ThreadIcon,
+} from "./TaskMeta";
 
 const styles = stylex.create({
   // The kanban-board template's card, lifts on hover. A pointer rather than
@@ -82,16 +86,12 @@ const styles = stylex.create({
   floating: { cursor: "grabbing" },
 });
 
-function Elapsed({ startedAtMs }: { startedAtMs: number }) {
-  return <MetaText color="secondary">{useElapsed(startedAtMs)}</MetaText>;
-}
-
 export interface TaskCardHandlers {
   onOpen: (task: BoardTask) => void;
   onStart: (task: BoardTask) => void;
   onOpenThread: (threadId: string) => void;
-  // "Mention in thread": a thread's `@thread:` token into the message box.
-  onMentionThread: (threadId: string) => void;
+  // "Mention in thread": its `@task:` token into the message box.
+  onMention: (task: BoardTask) => void;
   onMove: (task: BoardTask, status: BoardColumn) => void;
   // To Done, as nobody is going to do it.
   onDrop: (task: BoardTask) => void;
@@ -150,12 +150,12 @@ function cardActions(
       icon: MessageSquare,
       onThread: handlers.onOpenThread,
     }),
-    ...threadAction(threadsOf(task), {
+    {
       id: "mention",
       label: "Mention in thread",
       icon: AtSign,
-      onThread: handlers.onMentionThread,
-    }),
+      onSelect: () => handlers.onMention(task),
+    },
     ...taskPlaces(task).map(({ url, ...place }, i) => ({
       ...place,
       icon: SquareArrowUpRight,
@@ -187,49 +187,51 @@ function cardActions(
   ];
 }
 
-// The card's live state, bottom-end: how long it has waited, or elapsed + a pulsing dot while its thread
-// is working, a button for its thread, or how many it has, and Start while
-// none works on it. The
-// buttons are the mouse's: not tab stops, and hidden from screen readers,
-// which have them in the card's menu.
+// The card's live state, bottom-end: how long it has waited, a button for its
+// pull request, one for its thread, or how many it has (its icon
+// types while one is working), and Start while none works on it. The buttons are
+// the mouse's: not tab stops, and hidden from screen readers, which have them in
+// the card's menu.
 function CardAction({
   task,
   handlers,
   isWorking,
-  workingSince,
   isRevealed,
 }: {
   task: BoardTask;
   handlers?: Pick<TaskCardHandlers, "onOpen" | "onOpenThread" | "onStart">;
   isWorking: boolean;
-  workingSince: number | null;
   isRevealed: boolean;
 }) {
   const { now } = useUiHost();
   const days = untouchedDays(task, now());
   const threads = threadsOf(task);
+  const threadIcon = <ThreadIcon isWorking={isWorking} size="sm" />;
+  const state = isWorking ? " · working" : "";
   return (
     <HStack gap={1.5} vAlign="center">
       {days !== null && <MetaText color="secondary">{days}d</MetaText>}
-      {isWorking && (
-        <>
-          {workingSince !== null && <Elapsed startedAtMs={workingSince} />}
-          <StatusDot variant="accent" isPulsing label="A thread is working" />
-        </>
-      )}
       <HStack
         aria-hidden
         // A click on a button acts without taking focus from the card.
         onMouseDown={(e) => e.preventDefault()}
       >
+        {task.pullRequestUrl && (
+          <PullRequestButton
+            url={task.pullRequestUrl}
+            hasTooltip={isRevealed}
+          />
+        )}
         {threads.length === 1 && (
           <IconButton
             variant="ghost"
             size="sm"
             tabIndex={-1}
             label="Open thread"
-            tooltip={isRevealed ? threadName(threads[0]) : undefined}
-            icon={<Icon icon={MessageSquare} size="sm" />}
+            tooltip={
+              isRevealed ? `${threadName(threads[0])}${state}` : undefined
+            }
+            icon={threadIcon}
             onClick={() => handlers?.onOpenThread(threads[0].id)}
           />
         )}
@@ -240,8 +242,10 @@ function CardAction({
             size="sm"
             tabIndex={-1}
             label={`${threads.length}`}
-            tooltip={isRevealed ? `${threads.length} threads` : undefined}
-            icon={<Icon icon={MessageSquare} size="sm" />}
+            tooltip={
+              isRevealed ? `${threads.length} threads${state}` : undefined
+            }
+            icon={threadIcon}
             onClick={() => handlers?.onOpen(task)}
           />
         )}
@@ -276,7 +280,6 @@ export const TaskCardBody = memo(function TaskCardBody({
   showEpic,
   handlers,
   isWorking,
-  workingSince,
   more,
   isRevealed = false,
 }: {
@@ -286,7 +289,6 @@ export const TaskCardBody = memo(function TaskCardBody({
   showEpic: boolean;
   handlers?: Pick<TaskCardHandlers, "onOpen" | "onOpenThread" | "onStart">;
   isWorking: boolean;
-  workingSince: number | null;
   // The ⋯ (`RowFrame`'s buttons).
   more: ReactNode;
   // Hovered, focused or its menu open: with its tooltips. At rest, buttons
@@ -314,14 +316,13 @@ export const TaskCardBody = memo(function TaskCardBody({
       </Text>
       <HStack hAlign="between" vAlign="center" gap={2}>
         {/* A long epic's token shrinks and truncates; the action keeps its
-            width, so its timer stays on one line and Start isn't cut. */}
+            width, so Start isn't cut. */}
         {showEpic && epic ? <EpicToken epic={epic} /> : <StackItem />}
         <StackItem>
           <CardAction
             task={task}
             handlers={handlers}
             isWorking={isWorking}
-            workingSince={workingSince}
             isRevealed={isRevealed}
           />
         </StackItem>
@@ -337,7 +338,6 @@ export interface FloatingTaskCardProps {
   epic: BoardEpic | undefined;
   showEpic: boolean;
   isWorking?: boolean;
-  workingSince?: number | null;
   width: number | string;
 }
 
@@ -347,7 +347,6 @@ export function FloatingTaskCard({
   epic,
   showEpic,
   isWorking = false,
-  workingSince = null,
   width,
 }: FloatingTaskCardProps) {
   return (
@@ -357,7 +356,6 @@ export function FloatingTaskCard({
         epic={epic}
         showEpic={showEpic}
         isWorking={isWorking}
-        workingSince={workingSince}
         more={
           <IconButton
             variant="ghost"
@@ -380,8 +378,6 @@ export interface TaskCardProps {
   lane: string;
   showEpic: boolean;
   isWorking: boolean;
-  // When a thread's turn started (ms since the epoch), while it works.
-  workingSince: number | null;
   // From the board grid's `getCardProps`.
   rowProps: RowProps;
   handlers: TaskCardHandlers;
@@ -405,7 +401,6 @@ function CardRow({
   epic,
   showEpic,
   isWorking,
-  workingSince,
   rowProps,
   handlers,
   isDragging,
@@ -458,7 +453,6 @@ function CardRow({
               showEpic={showEpic}
               handlers={handlers}
               isWorking={isWorking}
-              workingSince={workingSince}
               more={actions}
               isRevealed={isRevealed}
             />

@@ -42,7 +42,7 @@ export interface PendingMessage {
 
 export function pendingEntry(message: PendingMessage): TextEntry {
   const { clientId, text, attachments, mentioned = {}, time } = message;
-  const { files, threads, terminals, browsers } = mentioned;
+  const { files, threads, terminals, browsers, tasks } = mentioned;
   return {
     kind: "text",
     role: "user",
@@ -53,6 +53,7 @@ export function pendingEntry(message: PendingMessage): TextEntry {
     ...(threads ? { threads } : {}),
     ...(terminals ? { terminals } : {}),
     ...(browsers ? { browsers } : {}),
+    ...(tasks ? { tasks } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),
   };
 }
@@ -78,7 +79,7 @@ export function entryOf(item: ThreadItem): PanelEntry | null {
   const time = item.at * 1000;
   switch (item.type) {
     case "user": {
-      const { files, threads, terminals, browsers } = item;
+      const { files, threads, terminals, browsers, tasks } = item;
       const { attachments, fromThreadId } = item;
       return {
         kind: "text",
@@ -90,6 +91,7 @@ export function entryOf(item: ThreadItem): PanelEntry | null {
         ...(threads ? { threads } : {}),
         ...(terminals ? { terminals } : {}),
         ...(browsers ? { browsers } : {}),
+        ...(tasks ? { tasks } : {}),
         ...(attachments ? { attachments } : {}),
         ...(fromThreadId ? { from: fromThreadId } : {}),
         ...turnFigures(item.report, item.turnSeconds),

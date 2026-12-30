@@ -1,5 +1,6 @@
 // What a click on a mention's chip opens: a thread as anywhere else, a file in
-// the side panel, a terminal's or a Browser tab's tab, opened if it has none.
+// the side panel, a terminal's or a Browser tab's tab, opened if it has none, a
+// task on its project's board.
 import {
   browserTabNamed,
   type MentionChip,
@@ -10,7 +11,10 @@ import {
   terminalNamed,
 } from "@ai-leash/core/text";
 import type { UiHost } from "@ai-leash/ui/host";
+import { foundTaskQuery } from "../../data/board";
+import { projectRootOf } from "../../data/projects";
 import { shellTab } from "../../data/terminals";
+import { queryClient } from "../../lib/queryClient";
 import { useAppStore } from "../../store";
 import { showTab } from "../tabs/showTab";
 import { showThread } from "./showThread";
@@ -50,6 +54,14 @@ export async function openTabMention(
   if (terminal) await openTerminal(terminal);
 }
 
+export async function openTaskMention(handle: string): Promise<void> {
+  const { task, projectId } = await queryClient.fetchQuery(
+    foundTaskQuery(handle),
+  );
+  const root = projectRootOf({ projectId });
+  if (task && root) await useAppStore.getState().openTask(root, task.id);
+}
+
 /** For a chip in the message box, whose files are `checkoutPath`'s. */
 export function openMention(
   ref: MentionRef,
@@ -61,6 +73,9 @@ export function openMention(
   switch (ref.kind) {
     case "thread":
       if (chip.threadId) void showThread(chip.threadId);
+      break;
+    case "task":
+      openTaskMention(ref.handle).catch(console.error);
       break;
     case "file":
       if (checkoutPath !== undefined) {

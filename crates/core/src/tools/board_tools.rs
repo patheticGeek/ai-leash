@@ -525,8 +525,16 @@ fn read_task(
     root: &str,
     args: &Value,
 ) -> Result<String, String> {
-    let task = resolve_task(state, thread_id, root, args)?;
-    let epics = db::list_epics(&state.db, root);
+    Ok(describe(
+        state,
+        &resolve_task(state, thread_id, root, args)?,
+    ))
+}
+
+/// A task in full, as an agent reads it.
+pub(crate) fn describe(state: &AppState, task: &Task) -> String {
+    let root = db::project_root_for_id(&state.db, &task.project_id).unwrap_or_default();
+    let epics = db::list_epics(&state.db, &root);
     let mut out = format!(
         "{}: {}\nStatus: {}\nPriority: {}\nSize: {}\nEpic: {}\n",
         task.name(),
@@ -590,7 +598,7 @@ fn read_task(
         out.push('\n');
         out.push_str(task.description.trim());
     }
-    Ok(out)
+    out
 }
 
 /// A backend's id from what an agent named it by: its id or its label.

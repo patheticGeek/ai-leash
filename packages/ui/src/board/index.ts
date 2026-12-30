@@ -16,7 +16,7 @@ export { StartAgentFields, TaskAgentFields } from "./AgentFields";
 export type { BoardSettingsDialogProps } from "./BoardSettingsDialog";
 export { default as BoardSettingsDialog } from "./BoardSettingsDialog";
 export type {
-  BoardThreadDrag,
+  BoardTaskDrag,
   BoardViewPrefs,
   BoardViewProps,
 } from "./BoardView";

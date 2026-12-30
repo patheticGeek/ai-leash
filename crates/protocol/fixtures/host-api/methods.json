@@ -121,7 +121,13 @@
             },
             "at": 1766699900,
             "type": "user",
-            "text": "Why does @terminal:1a2b3c4d say that about @browser:9f8e7d6c?",
+            "text": "For @task:4c1d9e70: why does @terminal:1a2b3c4d say that about @browser:9f8e7d6c?",
+            "tasks": [
+              {
+                "handle": "4c1d9e70",
+                "title": "Task 3 · Write the readme"
+              }
+            ],
             "terminals": [
               {
                 "handle": "1a2b3c4d",
@@ -1022,6 +1028,28 @@
       }
     ],
     "results": [
+      {}
+    ]
+  },
+  "board.find_task": {
+    "params": [
+      {
+        "handle": "4c1d9e70"
+      }
+    ],
+    "results": [
+      {
+        "task": {
+          "id": "4c1d9e70-5b7a-4a55-8f0e-3d2c1b0a9f8e",
+          "number": 3,
+          "title": "Write the readme",
+          "status": "todo",
+          "priority": "medium",
+          "createdAt": 1766600000,
+          "updatedAt": 1766600000
+        },
+        "projectId": "p-shop"
+      },
       {}
     ]
   },

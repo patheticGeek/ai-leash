@@ -2,7 +2,7 @@ import type { BoardColumn } from "@ai-leash/core/board";
 import { threadsOf } from "@ai-leash/core/board";
 import type { BoardTask } from "@ai-leash/core/types";
 import {
-  type BoardThreadDrag,
+  type BoardTaskDrag,
   BoardView,
   type TaskMove,
   TidyUpDialog,
@@ -17,10 +17,10 @@ import { host } from "../../lib/host";
 import {
   endMentionDrag,
   moveMentionDrag,
-  startThreadDrag,
+  startMentionDrag,
 } from "../../lib/threadDrop";
 import { useAppStore } from "../../store";
-import { useMentionThread } from "../thread/hooks/useMentionThread";
+import { useMention } from "../thread/hooks/useMentionThread";
 import BoardSettingsDialog from "./BoardSettingsDialog";
 import EpicsDialog from "./EpicsDialog";
 import NewTaskDialog from "./NewTaskDialog";
@@ -35,10 +35,10 @@ type Editing =
   | { kind: "details"; taskId: string; isElsewhere?: boolean }
   | { kind: "new"; status: BoardColumn; epicId: string | null };
 
-// A dragged card's thread goes to the composers (`lib/threadDrop.ts`), which
-// sit outside the board.
-const threadDrag: BoardThreadDrag = {
-  onStart: startThreadDrag,
+// A dragged card's task goes to the composers (`lib/threadDrop.ts`), which sit
+// outside the board.
+const taskDrag: BoardTaskDrag = {
+  onStart: ({ id }) => startMentionDrag({ kind: "task", taskId: id }),
   onMove: ({ x, y }) => moveMentionDrag(x, y),
   onEnd: (point) => endMentionDrag(point?.x, point?.y),
 };
@@ -70,7 +70,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
     message: string;
   } | null>(null);
   const openThread = useAppStore((s) => s.openThread);
-  const mentionThread = useMentionThread();
+  const mention = useMention();
   const { finish, finishTasks, dialog: finishDialog } = useFinishTask();
   const projectId = useProject(projectRoot)?.id;
   const board = useBoard(projectId, prefs.includeOlderDone);
@@ -143,7 +143,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         onOpenTask={({ id }) => openDetails(id)}
         onStartTask={({ id }) => withTask(id, setStarting)}
         onOpenThread={(threadId) => void openThread(threadId)}
-        onMentionThread={mentionThread}
+        onMentionTask={({ id }) => mention({ kind: "task", taskId: id })}
         onMoveTask={move}
         onNewTask={(at) => setEditing({ kind: "new", ...at })}
         onFinishTasks={(tasks) => askToFinish(tasks, "In Review")}
@@ -152,7 +152,7 @@ export default function BoardTab({ projectRoot }: { projectRoot: string }) {
         onOpenSettings={
           sharedCheckout ? () => setSettingsOpen(true) : undefined
         }
-        threadDrag={threadDrag}
+        taskDrag={taskDrag}
       />
       {hasOpened.newTask && (
         <NewTaskDialog

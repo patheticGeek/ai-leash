@@ -7,6 +7,7 @@
 pub mod lifecycle;
 pub mod messaging;
 pub mod read_thread;
+pub mod task_mentions;
 pub mod thread_mentions;
 
 use crate::app_context::AppContext;
@@ -354,6 +355,22 @@ impl Handle for BoardTaskGet {
     }
 }
 
+impl Handle for BoardFindTask {
+    async fn handle(ctx: &AppContext, _: &Caller, p: FindTaskParams) -> Answer<FoundTask> {
+        let ctx = ctx.clone();
+        blocking(move || {
+            let Some(task) = db::task_by_handle(&ctx.state.db, &p.handle) else {
+                return Ok(FoundTask::default());
+            };
+            Ok(FoundTask {
+                project_id: Some(task.project_id.clone()),
+                task: Some(whole(&ctx.state, task)),
+            })
+        })
+        .await
+    }
+}
+
 // ---- Changing it ------------------------------------------------------------
 
 /// The id of `project_root`'s board thread, created on first use — opening a
@@ -695,6 +712,10 @@ mod tests {
         )
         .await;
         assert_eq!(get(&t, &b.id).await, b);
+        let handle = json!({ "handle": &b.id[..8] });
+        let found = ask(&t, "board.find_task", handle.clone()).await.unwrap();
+        assert_eq!(found["task"]["id"], json!(b.id));
+        assert_eq!(found["projectId"], json!(project));
         assert_eq!(b.size, Some(TaskSize::Xl));
         let pick = b.pick.unwrap();
         assert_eq!(pick.agent.as_deref(), Some("claude"));
@@ -723,6 +744,8 @@ mod tests {
         ask(&t, "board.delete_task", gone.clone()).await.unwrap();
         let looked = ask(&t, "board.task", gone).await.unwrap_err();
         assert_eq!(looked.code, ErrorCode::NotFound);
+        let found = ask(&t, "board.find_task", handle).await.unwrap();
+        assert_eq!(found, json!({}));
     }
 
     #[tokio::test]

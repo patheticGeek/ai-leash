@@ -75,6 +75,10 @@ marks where it came from. A card's menu can also move it to the end of
 any other column (**Move to ▸**). The card shows a pointer cursor, since
 clicking it opens it.
 
+Drop a card on a thread's message box to [mention the
+task](./threads.md#mention-a-task) there, whether or not it has a thread. The card
+stays where it was.
+
 ### Tidying up
 
 **Tidy up** in the toolbar goes through what waits in Todo and Backlog and
@@ -161,9 +165,11 @@ Task 9 itself. The number stays underneath: `Task 12` always finds the task,
 whatever it's called now.
 
 A task can also link to an **issue** and a **pull request**: any `http(s)`
-address, on any tracker or host. The ID on its card is then a link, to the
-issue, or to the pull request if there's no issue; the card's **⋯** menu opens
-either. All three are set under **ID and links** in the task window.
+address, on any tracker or host. With an issue, the ID on its card (or `Task 12`)
+is a link to it. The pull request has a button at the card's bottom right,
+beside the thread's, with its number on hover (`PR #7`, or `PR` when its address
+doesn't say it).
+The card's **⋯** menu opens either. All three are set under **ID and links** in the task window.
 
 AI Leash doesn't sync with trackers. An agent that has your tracker's MCP
 server can: ask it to bring issues in, or to keep the two in step. The board's
@@ -172,9 +178,9 @@ brought in.
 
 A card shows its number, or its own ID, and size (**Task 12 · M**), a priority badge, its
 title, its epic, and at the bottom right what's going on with it: a
-**Start** button if it hasn't been started, the elapsed time and a
-pulsing dot while a thread of its is working, and a thread button once it has a
-thread, with their number when it has several.
+**Start** button if it hasn't been started, and a thread
+button once it has a thread, with their number when it has several. While a
+thread is working, the button's chat icon has three moving dots.
 
 ### The task window
 
@@ -520,8 +526,8 @@ the toolbar, columns, swimlanes, cards, dragging and keyboard, from plain
 data and callbacks. The desktop's container is
 `features/board/BoardTab.tsx`: it loads the board, remembers its layout
 (`useBoardViewPrefs`, `useCollapsedLanes`), says which threads are working
-(`useWorkingThreads`), makes the moves, takes a dragged card's thread to
-the composers (`threadDrag`) and opens the dialogs, which are still in that
+(`useWorkingThreads`), makes the moves, takes a dragged card's task to
+the composers (`taskDrag`) and opens the dialogs, which are still in that
 folder. The phone's is `BoardScreen` in `packages/ui/src/mobile/`, one column at a
 time, with the same cards, epic filter and lanes. Both apps follow the topic `board`
 and change it with the `board.*` methods of the host API, and move a card with

@@ -18,6 +18,7 @@ describe("splitMentions with thread mentions", () => {
       threads: ["aaaaaaaa-1111"],
       terminals: [],
       browsers: [],
+      tasks: [],
     });
   });
 
@@ -30,6 +31,7 @@ describe("splitMentions with thread mentions", () => {
       threads: ["aaaaaaaa-1111"],
       terminals: [],
       browsers: [],
+      tasks: [],
     });
     expect(splitInlineMentions(text, [], ["aaaaaaaa-1111"])).toEqual([
       "compare ",
@@ -46,6 +48,7 @@ describe("splitMentions with thread mentions", () => {
       threads: ["aaaaaaaa-1111"],
       terminals: [],
       browsers: [],
+      tasks: [],
     });
   });
 
@@ -59,6 +62,7 @@ describe("splitMentions with thread mentions", () => {
       threads: ["aaaaaaaa-1111"],
       terminals: [],
       browsers: [],
+      tasks: [],
     });
   });
 
@@ -69,6 +73,7 @@ describe("splitMentions with thread mentions", () => {
       threads: [],
       terminals: [],
       browsers: [],
+      tasks: [],
     });
     expect(splitMentions(`x${files(["b/"])}`)).toEqual({
       text: "x",
@@ -76,6 +81,7 @@ describe("splitMentions with thread mentions", () => {
       threads: [],
       terminals: [],
       browsers: [],
+      tasks: [],
     });
   });
 });

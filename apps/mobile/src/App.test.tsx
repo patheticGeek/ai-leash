@@ -1851,14 +1851,15 @@ it("links a thread to tasks, and finishes them with it", async () => {
   expect(toastButtons()).not.toContain("Undo");
 });
 
-it("mentions a task's thread to the project thread", async () => {
+it("mentions a task to the project thread", async () => {
   await openBoard();
   await pressOn("Speed up the checkout page", "Task actions");
   await asked("Mention in thread");
   await tap("Mention in thread", dialog() as HTMLElement);
   await isThread();
   await sees("Project thread");
-  await eventually(() => expect(boxText()).toMatch(/^@thread:\S+ $/));
+  await eventually(() => expect(boxText()).toMatch(/^@task:\S+ $/));
+  await sees("Speed up the checkout page");
 });
 
 it("shows what changed in a thread's checkout, and sends comments on it", async () => {

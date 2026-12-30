@@ -827,6 +827,12 @@ isCut?: boolean,
  */
 isNotText?: boolean, };
 
+export type FindTaskParams = { 
+/**
+ * An id, or its start as `@task:` has it (six characters or more).
+ */
+handle: string, };
+
 export type FindThreadParams = { 
 /**
  * An id, or its start as `@thread:` has it (six characters or more).
@@ -929,6 +935,19 @@ files: Array<FoundFile>,
  * many is too short to be of use.
  */
 isCut?: boolean, };
+
+/**
+ * Neither when there's no such task, or more than one.
+ */
+export type FoundTask = { 
+/**
+ * With its description and pick, if it has any.
+ */
+task?: BoardTask, 
+/**
+ * Whose board it's on.
+ */
+projectId?: string, };
 
 /**
  * Neither when there's no such thread, or more than one.
@@ -2018,11 +2037,11 @@ worktreePath?: string,
 newWorktree?: NewWorktree, };
 
 /**
- * A terminal or a Browser tab a message mentions.
+ * A terminal, a Browser tab or a task a message mentions.
  */
 export type TabMention = { 
 /**
- * As the message has it, after `@terminal:` or `@browser:`.
+ * As the message has it, after `@terminal:`, `@browser:` or `@task:`.
  */
 handle: string, 
 /**
@@ -2389,6 +2408,10 @@ terminals?: Array<TabMention>,
  * The Browser tabs it mentions (`@browser:<handle>`).
  */
 browsers?: Array<TabMention>, 
+/**
+ * The tasks it mentions (`@task:<start of the id>`).
+ */
+tasks?: Array<TabMention>, 
 /**
  * The thread it came from. Left out: the user wrote it.
  */
@@ -2998,6 +3021,11 @@ export type HostMethods = {
    */
   "board.task": { params: TaskParams; result: TaskResult };
   /**
+   * One task of any project, by its id or how that starts, as a message
+   * mentions it.
+   */
+  "board.find_task": { params: FindTaskParams; result: FoundTask };
+  /**
    * Adds a task. It isn't started by that.
    */
   "board.create_task": { params: CreateTaskParams; result: TaskResult };
@@ -3361,6 +3389,7 @@ export const METHOD_ACCESS = {
   "agents.check_installed": "read",
   "agents.set_default": "read_write",
   "board.task": "read",
+  "board.find_task": "read",
   "board.create_task": "read_write",
   "board.update_task": "read_write",
   "board.delete_task": "read_write",

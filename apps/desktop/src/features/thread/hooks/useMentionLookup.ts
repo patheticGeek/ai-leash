@@ -6,11 +6,12 @@ import {
   mentionResolver,
   type ResolveMention,
 } from "@ai-leash/core/text";
-import type { FolderEntry } from "@ai-leash/core/types";
+import type { FolderEntry, FoundTask } from "@ai-leash/core/types";
 import { useUiHost } from "@ai-leash/ui/host";
 import { useQueries } from "@tanstack/react-query";
 import { useActionsOf } from "@/data/actions";
 import { useToldBgTerminals } from "@/data/bgTerminals";
+import { foundTaskQuery } from "@/data/board";
 import {
   checkoutOfDraft,
   checkoutOfThread,
@@ -29,6 +30,10 @@ const NO_CENTRES: Record<string, { threadTabs: WorkspaceTab[] }> = {};
 
 const listings = (results: { data?: FolderEntry[] }[]) =>
   results.map((result) => result.data);
+
+// Null: it was deleted. Undefined: the host hasn't said.
+const foundTasks = (results: { data?: FoundTask }[]) =>
+  results.map(({ data }) => data && (data.task ?? null));
 
 const TAB_KINDS = {
   terminal: "terminal",
@@ -111,7 +116,7 @@ export function useMentionSources(
 
 /** What the mention tokens in `text` name now, for the chips of the message box
  * of `threadId` (null: the new thread's): looked up in what the app has of its
- * threads, terminals, tabs and files, so it holds after a restart. And what a
+ * threads, tasks, terminals, tabs and files, so it holds after a restart. And what a
  * click on one of those chips opens. */
 export function useMentionLookup(
   text: string,
@@ -122,6 +127,10 @@ export function useMentionLookup(
 } {
   const needs = mentionNeeds(text);
   const threads = useThreadsByHandle(needs.threads);
+  const tasks = useQueries({
+    queries: needs.tasks.map(foundTaskQuery),
+    combine: foundTasks,
+  });
   const { checkout, tabs, shells, background, actions } = useMentionSources(
     threadId,
     needs,
@@ -142,6 +151,7 @@ export function useMentionLookup(
     resolveMention: mentionResolver({
       ...data,
       thread: (handle) => threads[needs.threads.indexOf(handle)],
+      task: (handle) => tasks[needs.tasks.indexOf(handle)],
       folder: (path) => listed[needs.folders.indexOf(path)],
     }),
     openMention: (ref, chip) =>

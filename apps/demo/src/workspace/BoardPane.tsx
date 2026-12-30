@@ -82,9 +82,7 @@ export function BoardPane({ demo }: { demo: Demo }) {
         )
       }
       onOpenThread={openThread}
-      onMentionThread={() =>
-        say("The app mentions that thread in your message.")
-      }
+      onMentionTask={() => say("The app mentions that task in your message.")}
       onMoveTask={(task, { status, beforeId, epicId }) =>
         change({
           boardMoves: [

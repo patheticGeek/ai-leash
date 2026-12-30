@@ -237,6 +237,9 @@ export function Thread({
         computer={computer}
         threadId={mentionedIn}
         open={openMentioned}
+        openTask={(taskId, projectId) =>
+          openScreen({ taskId, projectId, sheet: null })
+        }
       >
         <ThreadScreen
           connection={connectionOf(current)}

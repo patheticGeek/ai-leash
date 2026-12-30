@@ -50,7 +50,13 @@
             },
             "at": 1766699900,
             "type": "user",
-            "text": "Why does @terminal:1a2b3c4d say that about @browser:9f8e7d6c?",
+            "text": "For @task:4c1d9e70: why does @terminal:1a2b3c4d say that about @browser:9f8e7d6c?",
+            "tasks": [
+              {
+                "handle": "4c1d9e70",
+                "title": "Task 3 · Write the readme"
+              }
+            ],
             "terminals": [
               {
                 "handle": "1a2b3c4d",
