@@ -499,6 +499,19 @@ had blocked them, and `navigator.clipboard`'s functions for writing are ours.
 | The window asks for the next once it has drawn the last, and gets raw bytes | `browser_next_frame`, `lib/browserPages.ts` |
 | It's drawn on a canvas, one picture pixel to a screen pixel | `PageView` |
 
+A page that doesn't change sends no more pictures, so its last one has to be
+right:
+
+- **After a resize** the browser may first send pictures of only a part of the
+  page, and on a busy computer it sometimes leaves out the whole one. Without
+  one that has all the page's pixels, filming starts over, up to six times
+  (`Browser::film`). A picture of a part that comes in after the whole one is
+  dropped (`Frames::put`).
+- **After the tab was moved** between the thread area and the side panel, its
+  elements are the same ones in another place (`TabContent.tsx`), but WebKit
+  shows a moved canvas as empty until something is drawn on it. So `PageView`
+  draws it once more when its `area` changes.
+
 A tab that's off screen has no pictures made. Each page is in a browser window of
 its own, as only a window's front tab is drawn. The scale and the screen are set
 as the browser starts (`--force-device-scale-factor`), because the pictures

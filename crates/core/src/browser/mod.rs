@@ -353,6 +353,10 @@ const ACTIVATION: Duration = Duration::from_secs(5);
 const SERVICE_WORKER_IDLE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 30 });
 /// Playwright 1.63's screencast (`screencast.ts`).
 const JPEG_QUALITY: u32 = 90;
+/// How long the first whole picture may take before filming starts over, twice
+/// as long each time after. They take some 50 ms.
+const FIRST_PICTURE: Duration = Duration::from_millis(100);
+const FILMING_TRIES: u32 = 6;
 /// What `page.js` calls, and the world it's in.
 const BINDING: &str = "aiLeash";
 const BLANK: &str = "about:blank";
@@ -1245,17 +1249,23 @@ impl Browser {
         Ok(context)
     }
 
-    /// Starts the tab's pictures, if it's on screen and they aren't coming.
+    /// Starts the tab's pictures, if it's on screen and they aren't coming. Now
+    /// and then the browser leaves out the one of a page's new size, and a page
+    /// that doesn't change gets no other: then it's asked again.
     fn film(&self, tab_id: &str, link: Link) {
         let film = {
             let mut inner = self.lock();
-            let Some(entry) = inner.tabs.get_mut(tab_id) else {
+            let inner = &mut *inner;
+            let (Some(running), Some(entry)) = (&inner.running, inner.tabs.get_mut(tab_id)) else {
                 return;
             };
-            match &mut entry.page {
-                Some(page) if entry.is_shown && !page.is_filmed => {
+            match (&mut entry.page, entry.view) {
+                (Some(page), Some(view)) if entry.is_shown && !page.is_filmed => {
                     page.is_filmed = true;
                     page.films += 1;
+                    let size = [view.width, view.height];
+                    let size = size.map(|length| f64::from(length) * running.scale);
+                    entry.frames.expect(size);
                     page.films
                 }
                 _ => return,
@@ -1263,20 +1273,37 @@ impl Browser {
         };
         let (browser, tab_id) = (self.clone(), tab_id.to_string());
         self.0.ctx.spawn(async move {
+            let mut tries = 0;
             loop {
-                let answer = {
-                    let mut inner = browser.lock();
-                    let page = inner.page(&tab_id);
-                    if page.is_none_or(|page| page.films != film) {
+                let (answer, whole) = {
+                    let inner = browser.lock();
+                    let Some(entry) = inner.tabs.get(&tab_id) else {
                         return;
+                    };
+                    if entry.page.as_ref().is_none_or(|page| page.films != film) {
+                        return;
+                    }
+                    if tries > 0 {
+                        link.post("Page.stopScreencast", json!({}));
                     }
                     let params =
                         json!({ "format": "jpeg", "quality": JPEG_QUALITY, "everyNthFrame": 1 });
-                    link.call("Page.startScreencast", params)
+                    let answer = link.call("Page.startScreencast", params);
+                    (answer, entry.frames.whole())
                 };
                 match answer.await {
-                    Err(e) if e == BETWEEN_PAGES => tokio::time::sleep(ASK_AGAIN).await,
-                    _ => return,
+                    Ok(_) => {}
+                    Err(e) if e == BETWEEN_PAGES => {
+                        tokio::time::sleep(ASK_AGAIN).await;
+                        continue;
+                    }
+                    Err(_) => return,
+                }
+                let patience = FIRST_PICTURE * 2_u32.pow(tries);
+                tries += 1;
+                let is_there = tokio::time::timeout(patience, whole).await.is_ok();
+                if is_there || tries == FILMING_TRIES {
+                    return;
                 }
             }
         });
@@ -1866,7 +1893,8 @@ impl Browser {
                 let before = inner
                     .page(tab_id)
                     .map(|page| std::mem::replace(&mut page.shrunk, shrunk));
-                if let (Some(running), Some(entry)) = (&inner.running, inner.tabs.get(tab_id)) {
+                let shown = &mut *inner;
+                if let (Some(running), Some(entry)) = (&shown.running, shown.tabs.get_mut(tab_id)) {
                     entry.frames.put(running.scale as f32, jpeg);
                 }
                 let is_moved = before != Some(shrunk);

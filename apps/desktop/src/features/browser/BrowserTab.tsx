@@ -32,6 +32,7 @@ import { api } from "../../lib/tauriApi";
 import { useActiveCheckout } from "../../lib/useActiveCheckout";
 import { useTauriEvent } from "../../lib/useTauriEvent";
 import { useAppStore, type WorkspaceTab } from "../../store";
+import { tabAreaOf } from "../../store/panelSlice";
 import { tabFilePath } from "../tabs/tabFilePath";
 import { saveAllowedSites } from "./saveAllowedSites";
 import { useOpenFileAddress } from "./useOpenFileAddress";
@@ -90,6 +91,7 @@ function Browser({ tab }: { tab: WorkspaceTab }) {
   const page = useSyncExternalStore(subscribeBrowserPages, () =>
     getBrowserPage(id),
   );
+  const area = useAppStore((s) => tabAreaOf(s, id)) ?? "";
   const setBrowserTab = useAppStore((s) => s.setBrowserTab);
   const openSettings = useAppStore((s) => s.openSettings);
   const requestComposerFocus = useAppStore((s) => s.requestComposerFocus);
@@ -238,6 +240,7 @@ function Browser({ tab }: { tab: WorkspaceTab }) {
       view={{
         fieldRef,
         cursor,
+        area,
         onView: (view) => viewBrowserPage(id, view),
         followPictures: (draw) => followBrowserPictures(id, draw),
         onInput: (event) => void sendBrowserInput(id, event),
