@@ -282,6 +282,23 @@ describe("parseScenario", () => {
     );
   });
 
+  it("checks the tabs a scene's messages mention", () => {
+    const withTabs = (tabs: unknown) => {
+      const json = valid();
+      Object.assign(json.scenes[0], { tabs });
+      return json;
+    };
+    const tab = { id: "terminal:1", kind: "terminal", title: "Dev server" };
+    expect(parseScenario(withTabs([tab])).scenes[0].tabs).toEqual([tab]);
+    expect(errorFor(withTabs({}))).toBe("scenes[0].tabs: expected an array");
+    expect(errorFor(withTabs([{ ...tab, kind: "file" }]))).toContain(
+      "scenes[0].tabs[0].kind: expected one of terminal, browser",
+    );
+    expect(errorFor(withTabs([{ id: "a", kind: "browser" }]))).toContain(
+      "scenes[0].tabs[0].title: expected a string",
+    );
+  });
+
   it("rejects a scene id used twice", () => {
     const json = valid();
     json.scenes.push(valid().scenes[0]);

@@ -10,7 +10,7 @@ exports[`agent > leaves the transcripts it always has 1`] = `
     "10.0 text assistant 318 "The welcome screen is close. Two things to change:"",
   ],
   "task-1": [
-    "2.0 text user 115 "Polish the welcome screen and make the first-run flow easier"",
+    "2.0 text user 174 "Polish the welcome screen at @browser:b4d81f06 and make the "",
     "4.0 thinking 135 "The first screen has two buttons of the same weight. One sho"",
     "6.0 text assistant 128 "I'll simplify the welcome screen and keep the setup action c"",
     "8.1 tool spawn_sub_agent "Spawned 1 sub-agent(s): Accessibility review. Results will b" sub-a11y",

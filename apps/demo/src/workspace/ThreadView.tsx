@@ -34,10 +34,10 @@ import {
   branchesFor,
   checkoutOf,
   MODELS,
+  mentionLookup,
   PROJECT,
   ResolveThread,
   ROOT,
-  resolveMention,
   WORKTREES,
 } from "./project";
 import { Running } from "./Running";
@@ -155,6 +155,7 @@ export function ThreadView({
         skipTo(picksChoice, NOTHING_SENT);
       };
 
+  const resolveMention = mentionLookup(shown.tabs);
   const text = visitor.drafts[id] ?? thread.composer;
   const setDraft = (draft: string) =>
     change({ drafts: { ...visitor.drafts, [id]: draft } });

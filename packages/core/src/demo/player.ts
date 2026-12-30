@@ -8,6 +8,7 @@
 // (`sceneStateAt`), so seeking is deterministic: the player rebuilds from
 // the scene's start.
 
+import { mentionedIn, mentionResolver } from "../text/mentionChips.ts";
 import { threadMentionText } from "../text/mentions.ts";
 import {
   splitThreadMentionTokens,
@@ -31,6 +32,7 @@ import {
   type DemoScenario,
   type DemoScene,
   type DemoStep,
+  type DemoTab,
   type DemoThreadMeta,
   DRAG_OVER_FROM,
   sceneDuration,
@@ -78,6 +80,8 @@ export interface SceneState {
   permission: PermissionRequest | null;
   elicitation: ElicitationRequestPayload | null;
   board: DemoCard[];
+  // The terminals and Browser tabs there are for a message to mention.
+  tabs: DemoTab[];
   // The side thread open beside the main one.
   sideThread: string | null;
   // The scene's thread shown in the centre; null: its own.
@@ -145,6 +149,7 @@ function initialState(scene: DemoScene): Built {
       permission: null,
       elicitation: null,
       board: scene.board ?? [],
+      tabs: scene.tabs ?? [],
       sideThread: null,
       openThread: null,
       drag: null,
@@ -237,6 +242,23 @@ function mentionedThreads(
   );
 }
 
+// The terminals and Browser tabs a message mentions, as the app lists them.
+function mentionedTabs(scene: SceneState, text: string) {
+  const resolve = mentionResolver({
+    thread: () => undefined,
+    tabs: scene.tabs,
+    shells: [],
+    background: [],
+    actions: [],
+    folder: () => undefined,
+  });
+  const { terminals, browsers } = mentionedIn(text, resolve);
+  return {
+    ...(terminals ? { terminals } : {}),
+    ...(browsers ? { browsers } : {}),
+  };
+}
+
 function moveCard(
   board: DemoCard[],
   action: Extract<UserAction, { type: "move_card" }>,
@@ -270,6 +292,7 @@ function sendMessage(
   const message = {
     text,
     ...(threads.length > 0 ? { threads } : {}),
+    ...mentionedTabs(built.scene, text),
     ...rest,
   };
   return withThread(built, id, (thread) => ({

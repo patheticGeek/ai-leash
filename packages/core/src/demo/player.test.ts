@@ -432,6 +432,39 @@ describe("a scene's user actions", () => {
   });
 });
 
+describe("mentioning a terminal and a Browser tab", () => {
+  const sent = scene(
+    "t",
+    [
+      {
+        at: 0,
+        kind: "user",
+        action: {
+          type: "type",
+          text: "See @terminal:7c2e9a14 and @browser:b4d81f06, not @terminal:deadbeef",
+          cps: 10_000,
+        },
+      },
+      { at: 100, kind: "user", action: { type: "send" } },
+      { at: 200, kind: "event", event: { type: "done", payload: null } },
+    ],
+    {
+      tabs: [
+        { id: "terminal:7c2e9a14-1", kind: "terminal", title: "Dev server" },
+        { id: "browser:b4d81f06-1", kind: "browser", title: "Welcome" },
+      ],
+    },
+  );
+
+  it("sends the scene's ones with the message, by what they're called", () => {
+    const [message] = sceneStateAt(sent, 200).threads["t-thread"].state.entries;
+    expect(message).toMatchObject({
+      terminals: [{ handle: "7c2e9a14", title: "Dev server" }],
+      browsers: [{ handle: "b4d81f06", title: "Welcome" }],
+    });
+  });
+});
+
 describe("mentioning a thread", () => {
   const OTHER = "3f9c2a71-0000-4000-8000-000000000000";
   const mentions = scene(
