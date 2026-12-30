@@ -351,7 +351,7 @@ as on the computer, and typing `@` offers files, threads and
   the computer, for that thread. **Model** lists those of every agent that's set
   up there, with a search.
 - **+** has **Take a photo**, attaches **Photos** or **Files on this phone**,
-  or puts in an `@` to mention a file or thread. You see how far a file is on its way, and can send
+  or puts in an `@` to mention a file, thread or terminal. You see how far a file is on its way, and can send
   once it's there. The computer's own
   [limits](./threads.md#attach-images-and-files) hold: 64 MB for an image, 5 MB for a
   GIF, 50 MB for other files, and only the first 1 MB of text is kept. The phone adds

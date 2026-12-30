@@ -129,7 +129,7 @@ export const Ready: Story = {
     const box = canvas.getByRole("textbox", { name: "Message" });
     await expect(box).toHaveFocus();
     await expect(messagePlaceholder(box)).toBe(
-      "Describe the work, @ for files/threads/browser/terminal, / for commands, ! for shell",
+      "Describe the work, @ for files/threads/terminal, / for commands, ! for shell",
     );
     await expect(
       canvas.getByRole("button", {

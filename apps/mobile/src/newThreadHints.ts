@@ -21,7 +21,7 @@ const HINTS: Hint[] = [
   { text: HINT_TEXTS.actions, link: HINT_PREFILLS.actions, needs: "project" },
   { text: HINT_TEXTS.summaries },
   {
-    text: "In the message box, type / for commands, @ for files and threads, and ! first to run a command yourself.",
+    text: "In the message box, type / for commands, @ for files, threads and terminals, and ! first to run a command yourself.",
   },
 ];
 
