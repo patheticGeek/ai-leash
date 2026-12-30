@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   browserChip,
+  browserTabNamed,
+  canOpenMention,
   droppedChip,
   fileChip,
   handleNames,
@@ -12,6 +14,7 @@ import {
   mentionTokens,
   type ResolveMention,
   terminalChip,
+  terminalNamed,
   threadChip,
 } from "./mentionChips.ts";
 
@@ -198,6 +201,47 @@ describe("mentionResolver", () => {
       terminals: false,
       browsers: false,
     });
+  });
+});
+
+describe("what a chip opens", () => {
+  it("says which terminal or Browser tab a handle names", () => {
+    expect(terminalNamed(reopened, "3f9a2c1b")).toMatchObject({
+      source: "shell",
+      id: SHELL,
+      name: "Terminal 2",
+    });
+    const action = { id: "dev", name: "Dev", command: "pnpm dev" };
+    expect(terminalNamed({ ...reopened, actions: [action] }, "dev")).toEqual({
+      source: "action",
+      id: "dev",
+      name: "Dev",
+    });
+    // Its tab outlives a background terminal, which there's nothing left of.
+    expect(terminalNamed(reopened, "cafe0123")).toBeNull();
+    // A shell of another checkout has only its tab here.
+    expect(
+      terminalNamed(
+        {
+          ...reopened,
+          shells: [],
+          tabs: [{ id: SHELL, kind: "terminal", title: "Other" }],
+        },
+        "3f9a2c1b",
+      ),
+    ).toEqual({ source: "tab", id: SHELL, name: "Other" });
+    expect(browserTabNamed(reopened.tabs, "c71b44e2")?.id).toBe(PAGE);
+    expect(browserTabNamed([], "c71b44e2")).toBeNull();
+    expect(browserTabNamed(undefined, "c71b44e2")).toBeUndefined();
+  });
+
+  it("opens only what's there, and no folder", () => {
+    expect(canOpenMention(terminalChip("3f9a2c1b", "Terminal 2"))).toBe(true);
+    expect(canOpenMention(terminalChip("3f9a2c1b", null))).toBe(false);
+    expect(canOpenMention(browserChip("c71b44e2", undefined))).toBe(false);
+    const ref = { kind: "file", path: "src" } as const;
+    expect(canOpenMention(fileChip(ref, "folder"))).toBe(false);
+    expect(canOpenMention(fileChip(ref, "file"))).toBe(true);
   });
 });
 

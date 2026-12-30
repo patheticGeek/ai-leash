@@ -34,6 +34,14 @@ export function useToldTerminals(
   return told?.value;
 }
 
+/** The tab a shell that has none here opens in. */
+export const shellTab = (shell: TerminalEntry) => ({
+  id: shell.terminalId,
+  label: `Terminal ${shell.number ?? ""}`.trim(),
+  title: shell.title,
+  userTitle: shell.name,
+});
+
 /** A checkout's shells. `null`: none are wanted. */
 export function useCheckoutTerminals(
   checkout: CheckoutRef | null,

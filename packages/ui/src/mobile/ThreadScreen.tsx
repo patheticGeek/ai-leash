@@ -256,6 +256,9 @@ export interface ThreadScreenProps
   onSheetChange: OnSheetChange<ThreadSheet>;
   // Any other thread. Keep it stable: a new one re-renders the transcript.
   onOpenThread: (id: string) => void;
+  // Looks up a terminal the transcript mentions, for its chip to open it
+  // (`ThreadSurface.ResolveTabMention`). Keep it stable too.
+  ResolveTabMention?: ThreadSurface["ResolveTabMention"];
   // One of `subAgents` or `sideThreads`, or a sub-agent of the transcript's.
   onOpenRelated: (id: string) => void;
   onBack: () => void;
@@ -330,6 +333,7 @@ export function ThreadScreen({
   sheet,
   onSheetChange,
   onOpenThread,
+  ResolveTabMention,
   onOpenRelated,
   onBack,
   onRetry,
@@ -351,6 +355,7 @@ export function ThreadScreen({
     () => ({
       ResolveThread: ResolveNamedThread,
       onOpenThread,
+      ResolveTabMention,
       subAgents: subAgents.map((subAgent) => ({
         id: subAgent.id,
         description: subAgent.description,
@@ -374,6 +379,7 @@ export function ThreadScreen({
     [
       subAgents,
       onOpenThread,
+      ResolveTabMention,
       onOpenRelated,
       canOpenFiles,
       currentPlanText,

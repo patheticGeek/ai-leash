@@ -115,6 +115,8 @@ export interface FieldContext {
   onPaste?: (event: ClipboardEvent) => void;
   onFocus?: () => void;
   onBlur?: () => void;
+  /** What a Ctrl+click on the chip of `ref` does; null for nothing. */
+  openerOf: (ref: MentionRef) => (() => void) | null;
   /** Whether a drop is someone else's to handle, so it isn't typed in. */
   takesDrop: (types: readonly string[]) => boolean;
 }
@@ -138,7 +140,8 @@ class ChipWidget extends WidgetType {
   destroy(node: HTMLElement) {
     this.slots.remove(node);
   }
-  // A click on a chip puts the caret beside it.
+  // A click on a chip puts the caret beside it (Ctrl+click opens it:
+  // `openerAt`).
   ignoreEvent() {
     return false;
   }
@@ -393,6 +396,21 @@ const theme = EditorView.theme({
   },
 });
 
+// A plain click on a chip is the text's, so the caret can be put there:
+// Ctrl+click (⌘+click on macOS) opens what it names, as on a link in a
+// terminal.
+function openerAt(
+  event: MouseEvent,
+  context: FieldContext,
+  slots: ChipSlots,
+): (() => void) | null {
+  if (event.button !== 0 || !(event.ctrlKey || event.metaKey)) return null;
+  const slot = slots
+    .get()
+    .find((s) => !s.ghost && s.node.contains(event.target as Node));
+  return slot ? context.openerOf(slot.ref) : null;
+}
+
 const placeholderPart = new Compartment();
 
 function createState(
@@ -400,6 +418,7 @@ function createState(
   context: () => FieldContext,
   chips: StateField<Chips>,
   drop: StateField<DropHint>,
+  slots: ChipSlots,
 ) {
   return EditorState.create({
     doc,
@@ -422,6 +441,13 @@ function createState(
             if (event.isComposing || view.composing) return false;
             context().onKeyDown(event);
             return event.defaultPrevented;
+          },
+          // Handled, so the caret doesn't move there first.
+          mousedown: (event) => openerAt(event, context(), slots) !== null,
+          click(event) {
+            const open = openerAt(event, context(), slots);
+            open?.();
+            return open !== null;
           },
           paste(event) {
             context().onPaste?.(event);
@@ -521,7 +547,8 @@ export function createMessageEditor(
 ) {
   const chips = chipsField(context, slots);
   const drop = dropField(slots);
-  const create = (text: string) => createState(text, context, chips, drop);
+  const create = (text: string) =>
+    createState(text, context, chips, drop, slots);
   const view = new EditorView({ parent, state: create(doc) });
   const write = (value: string) => writeValue(view, value, create);
   // The placeholder makes way for a drop's chip, or says why there's none.

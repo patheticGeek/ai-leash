@@ -25,7 +25,7 @@ type Named = { id: string; label: string } | null;
 // What the computer tells of its terminals: the shells and Actions of
 // `checkout`, and the background terminals of `threadId`. Read only while
 // `isNeeded`.
-function useTerminalSources(
+export function useTerminalSources(
   { topics }: ComputerHost,
   {
     isNeeded,

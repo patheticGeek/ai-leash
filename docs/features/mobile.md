@@ -322,7 +322,9 @@ instead, and with an AI Leash on the computer that's too old for it, that you
 should update it. A sub-agent has no message box: only its thread writes to it.
 Mentions show in the box as [chips](./threads.md#mentions-in-the-message-box),
 as on the computer, and typing `@` offers files, threads and
-[terminals](./threads.md#mention-a-terminal-or-a-browser-tab).
+[terminals](./threads.md#mention-a-terminal-or-a-browser-tab). In a sent message,
+tap a thread's, a file's or a terminal's chip to [open
+it](./threads.md#open-what-a-mention-names).
 
 - **Send** sends. **Enter** starts a new line, except while the list of `/` or `@`
   is open: there it picks the first one.

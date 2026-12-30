@@ -652,6 +652,19 @@ function savedTabs(
   });
 }
 
+/** The thread, other than the one on screen, that has a tab among its own. */
+export function threadOfTab(
+  s: Pick<
+    AppStore,
+    "activeThreadId" | "panelStateByThread" | "threadTabsByThread"
+  >,
+  tabId: string,
+): string | undefined {
+  return savedTabs(s).find(
+    ([id, saved]) => id !== s.activeThreadId && tabAreaOf(saved, tabId),
+  )?.[0];
+}
+
 function withSavedTabs(s: AppStore, id: string, next: PersistedTabState) {
   queueTabStateWrite(id, next);
   const { threadTabs, activeThreadTabId, ...panel } = next;
