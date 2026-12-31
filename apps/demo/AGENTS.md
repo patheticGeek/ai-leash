@@ -131,6 +131,10 @@ The format is `DemoScenario` (`packages/core/AGENTS.md`, "Demo scenarios").
   app's own sandboxed preview: no network, a fixed `height` on `body`, and it
   keeps to `prefers-reduced-motion`. Two of up to 180px fit at 1440 × 810.
   `pick_choice` names the `message` of an option in the reply's `choices`.
+- A terminal or Browser tab a message mentions is one of the scene's `tabs`,
+  its id starting with its handle (`@terminal:7c2e9a14`,
+  `@browser:b4d81f06`). Only a message the script types and sends lists it, not
+  a `user_message` event.
 - `open_model_picker` again with a longer `query` types in the picker;
   `pick_model` takes a model of `MODELS` in `workspace/project.ts`. The
   message after it needs an `agent_switch` event just after its `send`, as the

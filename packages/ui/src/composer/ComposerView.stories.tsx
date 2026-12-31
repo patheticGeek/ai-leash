@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useRef, useState } from "react";
-import { expect, fn, waitFor, within } from "storybook/test";
+import { expect, fireEvent, fn, waitFor, within } from "storybook/test";
 import {
   messageSelection,
   messageText,
@@ -437,6 +437,43 @@ export const Mentions: Story = {
     selectInMessage(text, from, to);
     const copied = await userEvent.copy();
     await expect(copied?.getData("text/plain")).toBe("@thread:8d21e0aa");
+  },
+};
+
+// Ctrl+click (⌘+click on macOS) on a chip opens what it names; a plain click
+// is the text's, and a chip that's gone opens nothing.
+export const OpensMentions: Story = {
+  args: { value: MENTIONS, resolveMention, onOpenMention: fn() },
+  play: async ({ args, canvas, userEvent }) => {
+    const text = canvas.getByRole("textbox", { name: "Message" });
+    const chip = (label: string) => within(text).getByText(label);
+    await userEvent.click(chip("Terminal 2"));
+    await expect(args.onOpenMention).not.toHaveBeenCalled();
+
+    await fireEvent.click(chip("Terminal 2"), { ctrlKey: true });
+    await expect(args.onOpenMention).toHaveBeenLastCalledWith(
+      { kind: "terminal", handle: "3f9a2c1b" },
+      expect.objectContaining({ label: "Terminal 2" }),
+    );
+    await fireEvent.click(chip("Fix the flaky queue test"), { metaKey: true });
+    await expect(args.onOpenMention).toHaveBeenLastCalledWith(
+      { kind: "thread", handle: "8d21e0aa" },
+      expect.objectContaining({ threadId: "8d21e0aa" }),
+    );
+    await fireEvent.click(chip("TabDnd.tsx"), { ctrlKey: true });
+    await expect(args.onOpenMention).toHaveBeenLastCalledWith(
+      { kind: "file", path: "src/TabDnd.tsx" },
+      expect.objectContaining({ kind: "file" }),
+    );
+    await fireEvent.click(chip("AI Leash"), { ctrlKey: true });
+    await expect(args.onOpenMention).toHaveBeenCalledTimes(4);
+
+    await fireEvent.click(chip("Terminal deadbeef (closed)"), {
+      ctrlKey: true,
+    });
+    await expect(args.onOpenMention).toHaveBeenCalledTimes(4);
+    // The text is as it was.
+    await expect(messageText(text)).toBe(MENTIONS);
   },
 };
 

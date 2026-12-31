@@ -81,7 +81,7 @@ export const Hints: Story = {
 export const HintWithoutLink: Story = {
   args: {
     hint: {
-      text: "In the message box, type / for commands, @ for files and threads, and : for an emoji.",
+      text: "In the message box, type / for commands, @ for files, threads, terminals and Browser tabs, and : for an emoji.",
     },
   },
   play: async ({ canvas }) => {

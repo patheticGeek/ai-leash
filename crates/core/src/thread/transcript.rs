@@ -286,6 +286,7 @@ fn items(message: PersistedMessage, around: &mut Around) -> Vec<ThreadItem> {
             browsers: crate::tab_mentions::told(&text).1,
             files: crate::mentions::paths(&text),
             threads: crate::board::thread_mentions::ids(&text),
+            tasks: crate::board::task_mentions::told(&text),
             text: crate::mentions::strip_trailer(&text).to_string(),
             attachments: message.attachments.into_iter().map(attachment).collect(),
             from_thread_id: message.from_thread_id,

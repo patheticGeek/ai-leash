@@ -1,5 +1,5 @@
-import { threadIdsForHandle } from "@ai-leash/core/text";
-import type { Attachment, SubAgent } from "@ai-leash/core/types";
+import { type InlineTabMention, threadIdsForHandle } from "@ai-leash/core/text";
+import type { Attachment, SubAgent, TurnReport } from "@ai-leash/core/types";
 import type { SubAgentJob } from "@ai-leash/core/workspace";
 import {
   type ComponentType,
@@ -59,6 +59,20 @@ export interface ResolveThreadProps {
   children: (thread: ResolvedThread | null) => ReactNode;
 }
 
+/** A terminal, Browser tab or task a message names, as it is now. */
+export interface FoundTab {
+  /** It's been closed or deleted. Not one the app just can't say of (yet, or
+   * ever). */
+  isGone: boolean;
+  /** Shows its tab, or the task; without it the chip only names it. */
+  onOpen?: () => void;
+}
+
+export interface ResolveTabMentionProps {
+  mention: InlineTabMention;
+  children: (found: FoundTab) => ReactNode;
+}
+
 export interface SurfaceSubAgent
   extends Pick<SubAgent, "id" | "description">,
     Pick<SubAgentJob, "status"> {
@@ -75,6 +89,10 @@ export interface ThreadSurface {
    * a list. */
   ResolveThread: ComponentType<ResolveThreadProps>;
   onOpenThread?: (id: string) => void;
+  /** Looks up a terminal, Browser tab or task a message names, as
+   * `ResolveThread` does a thread, so its chip can open it. Without it, those chips only name
+   * them. */
+  ResolveTabMention?: ComponentType<ResolveTabMentionProps>;
   /** The sub-agents this thread started. */
   subAgents: readonly SurfaceSubAgent[];
   onOpenSubAgent?: (id: string, description: string) => void;
@@ -116,8 +134,8 @@ export interface ReplyDetails {
   model?: string;
   /** In seconds. */
   workedFor?: number;
-  /** What else the turn reported (`turnFigures`). */
-  figures: string[];
+  /** What the turn reported: its cost, permission denials, compactions. */
+  report?: TurnReport;
   /** It's the last one, and can be asked for anew. */
   canRetry: boolean;
 }

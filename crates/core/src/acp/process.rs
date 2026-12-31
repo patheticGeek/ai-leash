@@ -81,6 +81,7 @@ pub(super) fn open_background_turn(
 ) -> AcpCommand {
     crate::thread::open_background_turn(ctx, thread_id, &results);
     let text = background_prompt(&results);
+    let text = crate::thread::switch_worktree::with_moved_note(&ctx.state, thread_id, text);
     AcpCommand::Prompt(text, vec![], vec![], vec![], None, PromptFor::Other)
 }
 

@@ -9,6 +9,7 @@ import {
   type RemotePrompt,
   supports,
 } from "@ai-leash/core/remote";
+import type { NamedTerminal } from "@ai-leash/core/text";
 import { isTurnRunning } from "@ai-leash/core/transcript";
 import type {
   BackgroundTerminal,
@@ -29,6 +30,7 @@ import { FileLinks } from "./FileLinks";
 import type { ComputerHosts } from "./link/computerHosts";
 import type { ComputerLink, HostLink } from "./link/hostLink";
 import { rememberProject } from "./newThreadSettings";
+import { ResolveTabMention, TabMentionScope } from "./TabMentions";
 import { useActions } from "./useActions";
 import { useDiffTool } from "./useDiff";
 import { filesTool, whyNoFiles } from "./useFiles";
@@ -44,6 +46,7 @@ import {
   useSheet,
 } from "./useScreen";
 import { useQuoteInSideThread, useThreadActions } from "./useThreadActions";
+import { useThreadWorktrees } from "./useThreadWorktrees";
 import { useUsageLimit } from "./useUsageLimit";
 import { useWriting } from "./useWriting";
 
@@ -189,6 +192,13 @@ export function Thread({
   const hasTools = !!thread?.projectId && thread.mainThreadId === undefined;
   // Read whether or not Tools is open: it's also under the message box.
   const gitTool = useGitTool(computer, current, checkout, hasTools);
+  const worktrees = useThreadWorktrees({
+    computer,
+    current,
+    thread: hasTools ? thread : undefined,
+    isRunning: isSending || thread?.state === "running",
+    isOpen: sheet === "checkout",
+  });
   const diffTool = useDiffTool(computer, current, checkout, sheet === "tools");
   // Followed while the thread is open: Tools' button says what runs.
   const actionsThere = useActions(computer, current, checkout, hasTools);
@@ -202,6 +212,20 @@ export function Thread({
     threadId: open?.kind === "sub-agent" && parentId ? parentId : threadId,
   };
   const canSeeTerminals = !whyNot(current, "terminals.stop", "");
+  // Where a terminal mentioned in the transcript is, and where it opens.
+  const mentionedIn = thread?.mainThreadId ?? terminalsOf.threadId;
+  const openMentioned = ({ source, id }: NamedTerminal) => {
+    const of = { threadId: mentionedIn };
+    if (source === "action") {
+      return whyNoActions(current)
+        ? undefined
+        : () => openScreen({ outputOf: of, actionId: id, sheet: null });
+    }
+    if (!current.methods || !canSeeTerminals) return undefined;
+    return source === "shell"
+      ? () => openScreen({ shellOf: of, terminalId: id, sheet: null })
+      : () => openScreen({ outputOf: of, terminalId: id, sheet: null });
+  };
   const canOpenFiles =
     (thread ?? parent)?.projectId !== undefined &&
     supports(current, "files.text") &&
@@ -209,124 +233,137 @@ export function Thread({
 
   return (
     <FileLinks of={canOpenFiles && !whyNoFiles(current) ? checkout : null}>
-      <ThreadScreen
-        connection={connectionOf(current)}
-        open={open}
-        entries={stream.entries}
-        historyLoaded={stream.isLoaded}
-        keptAt={stream.keptAt ?? undefined}
-        historyError={stream.loadError}
-        onReloadHistory={stream.reload}
-        older={stream.older}
-        // Nobody waits for a sub-agent but its thread.
-        isSending={
-          open?.kind === "sub-agent" ? isTurnRunning(stream) : isSending
+      <TabMentionScope
+        computer={computer}
+        threadId={mentionedIn}
+        open={openMentioned}
+        openTask={(taskId, projectId) =>
+          openScreen({ taskId, projectId, sheet: null })
         }
-        runningSince={runningSince === undefined ? null : runningSince * 1000}
-        plans={stream.plans}
-        errors={stream.errors}
-        onDismissError={(id) => streams.dismissErrors(threadId, id)}
-        sessionLost={stream.info.sessionLost?.message ?? null}
-        isHistoryHidden={
-          (stream.info.isHistoryHidden ?? false) &&
-          historyDismissedIn !== threadId
-        }
-        onDismissHistory={() => setHistoryDismissedIn(threadId)}
-        rateLimit={rateLimit ?? null}
-        limitActions={limitActions}
-        // Once is enough.
-        cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
-        usage={
-          usage
-            ? {
-                usedTokens: usage.promptTokens + usage.completionTokens,
-                contextLength:
-                  usage.contextLength ??
-                  writing?.options?.contextLength ??
-                  null,
-              }
-            : null
-        }
-        quotas={quotas}
-        // One that belongs to another has that one's.
-        onOpenBoard={
-          thread?.isBoard && projectId
-            ? // In the sheet's place: Back is to the thread.
-              () => replaceScreen({ boardOf: projectId, sheet: null })
-            : undefined
-        }
-        git={hasTools ? gitTool : null}
-        diff={hasTools ? diffTool : null}
-        files={hasTools ? filesTool(current, checkout) : null}
-        actionsTool={
-          hasTools
-            ? {
-                actions: actionsThere.actions,
-                cannotOpen: whyNoActions(current),
-                // In the sheet's place: Back is to the thread.
-                onOpen: () =>
-                  replaceScreen({ actionsOf: checkout, sheet: null }),
-              }
-            : null
-        }
-        // An agent in no project has terminals too.
-        terminalsTool={
-          thread && thread.mainThreadId === undefined
-            ? {
-                cannotOpen: whyNoTerminals(current),
-                onOpen: () => replaceScreen({ terminalsOf }),
-              }
-            : null
-        }
-        onOpenTerminal={
-          current.methods && canSeeTerminals
-            ? (terminalId) =>
-                // It's picked in the sheet of what runs.
-                replaceScreen({
-                  outputOf: terminalsOf,
-                  terminalId,
-                  sheet: null,
-                })
-            : undefined
-        }
-        canOpenFiles={canOpenFiles}
-        loadImage={loadImage}
-        lists={all}
-        subAgents={own ?? NONE}
-        sideThreads={sideThreads}
-        terminals={terminals ?? NO_TERMINALS}
-        onStopSubAgent={onRunning("threads.stop", (id) =>
-          computer.host.request("threads.stop", { threadId: id }),
-        )}
-        onForgetSubAgentLimit={onRunning("usage.forget_limit", (id) =>
-          computer.host.request("usage.forget_limit", { threadId: id }),
-        )}
-        onStopTerminal={onRunning("terminals.stop", (terminalId) =>
-          computer.host.request("terminals.stop", { terminalId }),
-        )}
-        // A side thread can't have any of its own.
-        onQuoteInSideThread={
-          thread && thread.mainThreadId === undefined
-            ? quoteInSideThread
-            : undefined
-        }
-        prompts={current.prompts.filter((p) => isAbout(p, threadId))}
-        // Set in here only while they're kept from phones.
-        keptPrompt={current.threads.find((t) => t.id === threadId)?.waitingFor}
-        {...answers}
-        // What goes by the notification service instead has no room for it.
-        canRejectWithFeedback={supports(current, "prompts.answer_permission")}
-        writing={writing}
-        cannotWrite={cannotWrite ?? undefined}
-        actions={actions}
-        sheet={sheet}
-        onSheetChange={onSheetChange}
-        onOpenThread={goTo}
-        onOpenRelated={goTo}
-        onBack={goBack}
-        onRetry={link.retryNow}
-        onConnect={() => connectAgain(link, current)}
-      />
+      >
+        <ThreadScreen
+          connection={connectionOf(current)}
+          open={open}
+          entries={stream.entries}
+          historyLoaded={stream.isLoaded}
+          keptAt={stream.keptAt ?? undefined}
+          historyError={stream.loadError}
+          onReloadHistory={stream.reload}
+          older={stream.older}
+          // Nobody waits for a sub-agent but its thread.
+          isSending={
+            open?.kind === "sub-agent" ? isTurnRunning(stream) : isSending
+          }
+          runningSince={runningSince === undefined ? null : runningSince * 1000}
+          plans={stream.plans}
+          errors={stream.errors}
+          onDismissError={(id) => streams.dismissErrors(threadId, id)}
+          sessionLost={stream.info.sessionLost?.message ?? null}
+          isHistoryHidden={
+            (stream.info.isHistoryHidden ?? false) &&
+            historyDismissedIn !== threadId
+          }
+          onDismissHistory={() => setHistoryDismissedIn(threadId)}
+          rateLimit={rateLimit ?? null}
+          limitActions={limitActions}
+          // Once is enough.
+          cannotResume={cannotResume === cannotWrite ? undefined : cannotResume}
+          usage={
+            usage
+              ? {
+                  usedTokens: usage.promptTokens + usage.completionTokens,
+                  contextLength:
+                    usage.contextLength ??
+                    writing?.options?.contextLength ??
+                    null,
+                }
+              : null
+          }
+          quotas={quotas}
+          // One that belongs to another has that one's.
+          onOpenBoard={
+            thread?.isBoard && projectId
+              ? // In the sheet's place: Back is to the thread.
+                () => replaceScreen({ boardOf: projectId, sheet: null })
+              : undefined
+          }
+          git={hasTools ? gitTool : null}
+          worktrees={worktrees}
+          diff={hasTools ? diffTool : null}
+          files={hasTools ? filesTool(current, checkout) : null}
+          actionsTool={
+            hasTools
+              ? {
+                  actions: actionsThere.actions,
+                  cannotOpen: whyNoActions(current),
+                  // In the sheet's place: Back is to the thread.
+                  onOpen: () =>
+                    replaceScreen({ actionsOf: checkout, sheet: null }),
+                }
+              : null
+          }
+          // An agent in no project has terminals too.
+          terminalsTool={
+            thread && thread.mainThreadId === undefined
+              ? {
+                  cannotOpen: whyNoTerminals(current),
+                  onOpen: () => replaceScreen({ terminalsOf }),
+                }
+              : null
+          }
+          onOpenTerminal={
+            current.methods && canSeeTerminals
+              ? (terminalId) =>
+                  // It's picked in the sheet of what runs.
+                  replaceScreen({
+                    outputOf: terminalsOf,
+                    terminalId,
+                    sheet: null,
+                  })
+              : undefined
+          }
+          canOpenFiles={canOpenFiles}
+          loadImage={loadImage}
+          lists={all}
+          subAgents={own ?? NONE}
+          sideThreads={sideThreads}
+          terminals={terminals ?? NO_TERMINALS}
+          onStopSubAgent={onRunning("threads.stop", (id) =>
+            computer.host.request("threads.stop", { threadId: id }),
+          )}
+          onForgetSubAgentLimit={onRunning("usage.forget_limit", (id) =>
+            computer.host.request("usage.forget_limit", { threadId: id }),
+          )}
+          onStopTerminal={onRunning("terminals.stop", (terminalId) =>
+            computer.host.request("terminals.stop", { terminalId }),
+          )}
+          // A side thread can't have any of its own.
+          onQuoteInSideThread={
+            thread && thread.mainThreadId === undefined
+              ? quoteInSideThread
+              : undefined
+          }
+          prompts={current.prompts.filter((p) => isAbout(p, threadId))}
+          // Set in here only while they're kept from phones.
+          keptPrompt={
+            current.threads.find((t) => t.id === threadId)?.waitingFor
+          }
+          {...answers}
+          // What goes by the notification service instead has no room for it.
+          canRejectWithFeedback={supports(current, "prompts.answer_permission")}
+          writing={writing}
+          cannotWrite={cannotWrite ?? undefined}
+          actions={actions}
+          sheet={sheet}
+          onSheetChange={onSheetChange}
+          onOpenThread={goTo}
+          ResolveTabMention={ResolveTabMention}
+          onOpenRelated={goTo}
+          onBack={goBack}
+          onRetry={link.retryNow}
+          onConnect={() => connectAgain(link, current)}
+        />
+      </TabMentionScope>
     </FileLinks>
   );
 }

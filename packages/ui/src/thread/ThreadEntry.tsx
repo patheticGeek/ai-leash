@@ -269,7 +269,7 @@ function ThreadEntry({
                   time: entry.time,
                   model: model?.detail,
                   workedFor,
-                  figures,
+                  report: turn?.report,
                   canRetry,
                 })
         }
@@ -288,7 +288,7 @@ function ThreadEntry({
       />
     );
     if (isUser) {
-      const tabs = tabMentionsOf(entry.terminals, entry.browsers);
+      const tabs = tabMentionsOf(entry.terminals, entry.browsers, entry.tasks);
       const chips =
         entry.mentions || entry.threads || tabs.length > 0
           ? notInline(

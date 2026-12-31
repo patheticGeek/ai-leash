@@ -29,6 +29,7 @@ import {
 import ThreadTranscript, {
   type ThreadTranscriptProps,
 } from "./ThreadTranscript";
+import type { ResolveTabMentionProps } from "./threadSurface";
 
 const openPath = fn();
 const host = createStaticUiHost({
@@ -513,7 +514,6 @@ export const WithAttachments: Story = {
   },
 };
 
-// A side thread's narrow column.
 // A terminal and a Browser tab the user mentioned: a chip in place of the
 // token, and one under the message for a token that's only inside code.
 export const MentionedTabs: Story = {
@@ -523,8 +523,10 @@ export const MentionedTabs: Story = {
         id: "tabs.0",
         kind: "text",
         role: "user",
-        content: "Why did @terminal:1a2b3c4d fail? See `@browser:9f8e7d6c`.",
+        content:
+          "Why did @terminal:1a2b3c4d fail? See `@browser:9f8e7d6c`, for @task:5e6f7a8b.",
         time: NOW,
+        tasks: [{ handle: "5e6f7a8b", title: "Task 12 · Fix sign-up" }],
         terminals: [{ handle: "1a2b3c4d", title: "Dev server" }],
         browsers: [{ handle: "9f8e7d6c", title: "Sign-up form" }],
       },
@@ -532,8 +534,65 @@ export const MentionedTabs: Story = {
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Dev server")).toBeVisible();
+    await expect(canvas.getByText("Task 12 · Fix sign-up")).toBeVisible();
     await expect(canvas.getByText("Sign-up form")).toBeVisible();
     await expect(canvas.queryByText("@terminal:1a2b3c4d")).toBeNull();
+    // With no way to look them up, they only name what was mentioned.
+    await expect(
+      canvas.queryByRole("button", { name: "Dev server" }),
+    ).toBeNull();
+  },
+};
+
+const openTab = fn();
+
+// Looks the mentioned tabs up as an app does: "gone0000" has been closed.
+function ResolveTabMention({ mention, children }: ResolveTabMentionProps) {
+  const isGone = mention.handle === "gone0000";
+  return children({
+    isGone,
+    onOpen: isGone ? undefined : () => openTab(mention.tab, mention.handle),
+  });
+}
+
+// A chip opens what it names, by click or Enter; a closed one is no button.
+export const OpensMentions: Story = {
+  args: {
+    entries: [
+      {
+        id: "tabs.0",
+        kind: "text",
+        role: "user",
+        content:
+          "@terminal:1a2b3c4d and @browser:9f8e7d6c on @src/app.ts, not @terminal:gone0000",
+        time: NOW,
+        mentions: ["src/app.ts"],
+        terminals: [
+          { handle: "1a2b3c4d", title: "Dev server" },
+          { handle: "gone0000", title: "Old shell" },
+        ],
+        browsers: [{ handle: "9f8e7d6c", title: "Sign-up form" }],
+      },
+    ],
+    surface: { ...surface, ResolveTabMention },
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("button", { name: "Dev server" }));
+    await expect(openTab).toHaveBeenLastCalledWith("terminal", "1a2b3c4d");
+    canvas.getByRole("button", { name: "Sign-up form" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(openTab).toHaveBeenLastCalledWith("browser", "9f8e7d6c");
+    canvas.getByRole("button", { name: "app.ts" }).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(openPath).toHaveBeenCalledWith(
+      "/repo/src/app.ts",
+      undefined,
+      undefined,
+    );
+    await expect(canvas.getByText("Old shell")).toBeVisible();
+    await expect(
+      canvas.queryByRole("button", { name: "Old shell" }),
+    ).toBeNull();
   },
 };
 

@@ -104,7 +104,7 @@ import {
   filteredEpicId,
 } from "./boardEpics";
 import { scrollForColumn, useBoardFit, wideMinFor } from "./boardFit";
-import { workingSince } from "./cards";
+import { isWorkedOn } from "./cards";
 import { COLUMN_META } from "./columnMeta";
 import { EpicFilter } from "./EpicFilter";
 import { EpicProgressBar } from "./EpicProgressBar";
@@ -241,12 +241,12 @@ export interface BoardViewPrefs {
   includeOlderDone: boolean;
 }
 
-// A dragged card's thread, offered to a drop target outside the board (a
+// A dragged card's task, offered to a drop target outside the board (a
 // composer, which takes it as a mention). `onEnd` gets the pointer where it
 // was dropped, or null when the drag was cancelled or a keyboard's, and
 // returns true when a target took it: the card then stays where it was.
-export interface BoardThreadDrag {
-  onStart: (threadId: string) => void;
+export interface BoardTaskDrag {
+  onStart: (task: BoardTask) => void;
   onMove: (point: { x: number; y: number }) => void;
   onEnd: (point: { x: number; y: number } | null) => boolean;
 }
@@ -270,7 +270,7 @@ export interface BoardViewProps {
   onOpenTask: (task: BoardTask) => void;
   onStartTask: (task: BoardTask) => void;
   onOpenThread: (threadId: string) => void;
-  onMentionThread: (threadId: string) => void;
+  onMentionTask: (task: BoardTask) => void;
   onMoveTask: (task: BoardTask, move: TaskMove) => void;
   onNewTask: (at: { status: BoardColumn; epicId: string | null }) => void;
   // Finishes several, those in Review that show. Left out: no button for it.
@@ -281,7 +281,7 @@ export interface BoardViewProps {
   onTidyUp?: () => void;
   // Left out: no board settings button.
   onOpenSettings?: () => void;
-  threadDrag?: BoardThreadDrag;
+  taskDrag?: BoardTaskDrag;
   // Scrolls the board sideways, by whole columns, to show this one, whenever
   // it changes (the web demo, where a card is about to move there). Not with
   // swimlanes.
@@ -486,7 +486,6 @@ function CardList({
         {tasks.length > 0 && (
           <VStack gap={2} {...columnProps}>
             {tasks.map((task) => {
-              const since = workingSince(task, workingThreads);
               return (
                 <TaskCard
                   key={task.id}
@@ -494,8 +493,7 @@ function CardList({
                   lane={lane}
                   epic={task.epicId ? epicsById.get(task.epicId) : undefined}
                   showEpic={showEpic}
-                  isWorking={since !== undefined}
-                  workingSince={since ?? null}
+                  isWorking={isWorkedOn(task, workingThreads)}
                   rowProps={getCardProps(task.id, {
                     label: task.title,
                     hasMenu: true,
@@ -568,14 +566,14 @@ export default function BoardView({
   onOpenTask,
   onStartTask,
   onOpenThread,
-  onMentionThread,
+  onMentionTask,
   onMoveTask,
   onNewTask,
   onFinishTasks,
   onOpenEpics,
   onTidyUp,
   onOpenSettings,
-  threadDrag,
+  taskDrag,
   visibleStatus,
 }: BoardViewProps) {
   const { showBacklog, showDone, groupByEpic, sort, includeOlderDone } = prefs;
@@ -754,8 +752,8 @@ export default function BoardView({
       />
     ) : null;
 
-  // A card with a thread can also be dropped on a composer, in either area,
-  // to mention its thread there (`threadDrag`): the composer sits outside
+  // A card can also be dropped on a composer, in either area, to mention its
+  // task there (`taskDrag`): the composer sits outside
   // this `DndContext`, so the app gets the pointer on every move, and a drop
   // it takes leaves the card where it was.
   function onDragStart({ active, activatorEvent }: DragStartEvent) {
@@ -763,21 +761,21 @@ export default function BoardView({
     setDragging(task);
     if (activatorEvent instanceof KeyboardEvent) {
       keyboardDrag.start(String(active.id));
-    } else if (task?.threadId) {
-      threadDrag?.onStart(task.threadId);
+    } else if (task) {
+      taskDrag?.onStart(task);
     }
   }
 
   function onDragMove(e: DragMoveEvent) {
-    if (!dragging?.threadId) return;
+    if (!dragging) return;
     const point = dragPoint(e);
-    if (point) threadDrag?.onMove(point);
+    if (point) taskDrag?.onMove(point);
   }
 
   function onDragCancel() {
     setDragging(null);
     keyboardDrag.stop();
-    threadDrag?.onEnd(null);
+    taskDrag?.onEnd(null);
   }
 
   // Works out the target column and the card to land before (and its new
@@ -786,7 +784,7 @@ export default function BoardView({
     const { active, over } = e;
     setDragging(null);
     keyboardDrag.stop();
-    if (threadDrag?.onEnd(dragPoint(e))) return;
+    if (taskDrag?.onEnd(dragPoint(e))) return;
     const task = tasks.find((t) => t.id === active.id);
     const data = dropData(over);
     if (!task || !over || !data || over.id === active.id) return;
@@ -826,7 +824,7 @@ export default function BoardView({
     onOpenTask,
     onStartTask,
     onOpenThread,
-    onMentionThread,
+    onMentionTask,
     onMoveTask,
   };
   const callbacks = useRef(latest);
@@ -838,8 +836,7 @@ export default function BoardView({
       onOpen: (task) => callbacks.current.onOpenTask(task),
       onStart: (task) => callbacks.current.onStartTask(task),
       onOpenThread: (threadId) => callbacks.current.onOpenThread(threadId),
-      onMentionThread: (threadId) =>
-        callbacks.current.onMentionThread(threadId),
+      onMention: (task) => callbacks.current.onMentionTask(task),
       onMove: (task, status) =>
         callbacks.current.onMoveTask(task, { status, beforeId: null }),
       onDrop: (task) =>
@@ -1178,10 +1175,6 @@ export default function BoardView({
     </VStack>
   );
 
-  const draggingSince = dragging
-    ? workingSince(dragging, workingThreads)
-    : undefined;
-
   return (
     <Layout
       ref={rootRef}
@@ -1233,8 +1226,7 @@ export default function BoardView({
                           : undefined
                       }
                       showEpic={!groupByEpic}
-                      isWorking={draggingSince !== undefined}
-                      workingSince={draggingSince}
+                      isWorking={isWorkedOn(dragging, workingThreads)}
                       // DragOverlay sizes itself to the card picked up.
                       width="100%"
                     />

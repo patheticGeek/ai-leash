@@ -375,6 +375,66 @@ async fn a_tab_shows_its_page_in_the_screens_own_pixels() {
     rig.browser.shutdown().await;
 }
 
+/// As the browser does now and then by itself.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
+async fn a_picture_that_never_comes_is_asked_for_again() {
+    let rig = Rig::new().await;
+    rig.open("t", "/two").await;
+    rig.frame("t", 640, 480).await;
+    let bigger = View {
+        width: 900,
+        height: 700,
+        ..VIEW
+    };
+    rig.browser.show("t", bigger);
+    // Before it has drawn one.
+    let link = rig.browser.link("t").unwrap();
+    let began = Instant::now();
+    while began.elapsed() < FIRST_PICTURE / 2 {
+        let stopped = link.call("Page.stopScreencast", json!({})).await;
+        stopped.unwrap();
+    }
+    rig.frame("t", 900, 700).await;
+    rig.browser.shutdown().await;
+}
+
+/// Its size changes and nothing else does, so no other picture comes to make up
+/// for one that's missing.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs a Chromium-family browser"]
+async fn a_still_page_is_pictured_in_every_size_it_gets() {
+    let rig = Rig::new().await;
+    rig.open("t", "/two").await;
+    rig.frame("t", 640, 480).await;
+    for turn in 0..60 {
+        match turn % 4 {
+            // As when its tab is switched away from meanwhile.
+            1 => rig.browser.hide("t"),
+            // While it loads.
+            2 => {
+                let url = format!("{}/two", rig.site);
+                rig.browser.navigate("t", &url).await.unwrap();
+            }
+            _ => {}
+        }
+        // Even, so there's no part of a pixel at the screen's scale.
+        let (mut width, height) = (300 + turn * 8, 700 - turn * 6);
+        // Several close together, as while a panel is dragged wider.
+        for _ in 0..=turn % 3 {
+            width += 2;
+            let view = View {
+                width,
+                height,
+                ..VIEW
+            };
+            rig.browser.show("t", view);
+        }
+        rig.frame("t", width, height).await;
+    }
+    rig.browser.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs a Chromium-family browser"]
 async fn only_allowed_sites_load_however_a_page_gets_there() {

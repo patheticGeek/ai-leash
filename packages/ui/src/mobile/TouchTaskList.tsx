@@ -21,7 +21,7 @@ import {
   dragAnnouncements,
   dropBefore,
 } from "../board/boardDrag";
-import { workingSince } from "../board/cards";
+import { isWorkedOn } from "../board/cards";
 import type {
   BoardColumnProps,
   UseBoardGridFocusReturn,
@@ -126,7 +126,6 @@ export function TouchTaskList({
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <VStack gap={3} {...columnProps}>
           {tasks.map((task) => {
-            const since = workingSince(task, workingThreads);
             const waiting = threadsOf(task).flatMap(({ id }) => {
               const status = waitingThreads.get(id);
               return status ? [{ threadId: id, status }] : [];
@@ -138,9 +137,8 @@ export function TouchTaskList({
                 epic={epics.find((e) => e.id === task.epicId)}
                 lane={lane}
                 showEpic={showEpic}
-                isWorking={since !== undefined}
+                isWorking={isWorkedOn(task, workingThreads)}
                 waiting={waiting[0] ?? null}
-                workingSince={since ?? null}
                 rowProps={getCardProps(task.id, {
                   label: task.title,
                   hasMenu: true,

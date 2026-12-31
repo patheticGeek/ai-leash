@@ -270,7 +270,7 @@ fn load_turns(db: &Db, main: &str) -> Vec<Turn> {
     split_turns(&db::load_messages(db, main), |id| thread_label(db, id))
 }
 
-fn uint_arg(args: &Value, key: &str) -> Option<usize> {
+pub(super) fn uint_arg(args: &Value, key: &str) -> Option<usize> {
     args.get(key)
         .and_then(|v| v.as_u64().or_else(|| v.as_str()?.trim().parse().ok()))
         .map(|n| n as usize)

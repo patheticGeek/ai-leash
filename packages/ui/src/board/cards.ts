@@ -8,15 +8,12 @@ export const isStartable = (task: BoardTask) =>
 // What one of them is called.
 export const threadName = ({ title }: LinkedThread) => title ?? "New thread";
 
-// Of its threads, those with a turn running, by when that started. Null: it
-// isn't known since when.
-export const workingSince = (
+// Whether one of its threads has a turn running.
+export const isWorkedOn = (
   task: BoardTask,
   workingThreads: Readonly<Record<string, number | null>>,
-): number | null | undefined =>
-  threadsOf(task)
-    .map(({ id }) => workingThreads[id])
-    .find((since) => since !== undefined);
+): boolean =>
+  threadsOf(task).some(({ id }) => workingThreads[id] !== undefined);
 
 const DAY = 86_400;
 

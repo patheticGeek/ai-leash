@@ -9,6 +9,7 @@ import type {
   BackgroundTerminal,
   Thread,
 } from "@ai-leash/core/types";
+import { fixedWorktree } from "@ai-leash/core/workspace";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, screen, waitFor, within } from "storybook/test";
@@ -170,6 +171,7 @@ const meta = {
     usage: { usedTokens: 82_000, contextLength: 200_000 },
     quotas,
     git: null,
+    worktrees: null,
     diff: null,
     files: null,
     actionsTool: null,
@@ -470,8 +472,8 @@ const git = {
   onSwitch: fn(),
 };
 
-// Under the message box: its worktree, which it stays in, and on the right its
-// branch, which can be switched. How much its agent asks is in
+// Under the message box: its worktree, which can't be changed from here, and on
+// the right its branch, which can be switched. How much its agent asks is in
 // the box, next to the model.
 export const WhereItWorks: Story = {
   args: { writing, git },
@@ -491,6 +493,96 @@ export const WhereItWorks: Story = {
       permission: "ask_first",
     });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  },
+};
+
+const worktrees = {
+  checkouts: {
+    branch: "main",
+    changedFileCount: 0,
+    worktrees: [
+      { path: "/code.worktrees/task-12", branch: "task/12-login" },
+      { path: "/code.worktrees/spike", branch: "try-sqlite" },
+    ],
+    branches: ["main", "task/12-login", "try-sqlite"],
+  },
+  value: { kind: "worktree" as const, path: "/code.worktrees/task-12" },
+  fixed: null,
+  suggestBranch: () => "brave-otter",
+  onChange: fn(async (pick: { kind: string }) => {
+    if (pick.kind === "main") throw "The folder is gone.";
+  }),
+};
+
+// It moves as soon as one is picked. What the computer refuses shows in the
+// sheet, which stays open.
+export const MovesToAnotherWorktree: Story = {
+  args: { writing, git, worktrees },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Worktree: task-12" }),
+    );
+    const sheet = await sheetOf("Worktrees");
+    await userEvent.click(sheet.getByText("primary"));
+    await expect(await sheet.findByText("The folder is gone.")).toBeVisible();
+    await userEvent.click(sheet.getByText("spike"));
+    await expect(worktrees.onChange).toHaveBeenLastCalledWith({
+      kind: "worktree",
+      path: "/code.worktrees/spike",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await userEvent.click(canvas.getByRole("button", { name: "New worktree" }));
+    await expect(worktrees.onChange).toHaveBeenLastCalledWith({
+      kind: "new",
+      branch: "brave-otter",
+      base: "main",
+    });
+  },
+};
+
+// Not while the agent is at work: the sheet says so.
+export const WorktreeWhileRunning: Story = {
+  args: {
+    writing,
+    git,
+    worktrees: { ...worktrees, fixed: fixedWorktree({}, true) },
+  },
+  render: Held,
+  play: async ({ canvas, userEvent }) => {
+    await expect(
+      canvas.getByRole("button", { name: "New worktree" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Worktree: task-12" }),
+    );
+    const sheet = await sheetOf("Worktrees");
+    await expect(
+      sheet.getByText(/once the agent has finished its turn/),
+    ).toBeVisible();
+    worktrees.onChange.mockClear();
+    await userEvent.click(sheet.getByText("primary"));
+    await expect(worktrees.onChange).not.toHaveBeenCalled();
+  },
+};
+
+// A project thread always works in the main checkout.
+export const ProjectThreadWorktree: Story = {
+  args: {
+    writing,
+    git: {
+      ...git,
+      checkout: { path: "/code", branch: "main", isPrimary: true },
+    },
+    worktrees: { ...worktrees, fixed: fixedWorktree({ isBoard: true }, false) },
+  },
+  render: Held,
+  play: async ({ canvas }) => {
+    const worktree = canvas.getByRole("group", { name: "Worktree: primary" });
+    await expect(within(worktree).getByText("primary")).toBeVisible();
+    await expect(
+      canvas.getByRole("button", { name: "Branch: main" }),
+    ).toBeVisible();
   },
 };
 
@@ -517,7 +609,7 @@ export const Writing: Story = {
     await expect(send).toHaveAttribute("aria-disabled", "true");
     const text = await box();
     await expect(messagePlaceholder(text)).toBe(
-      "Ask the agent, @ for files/threads/browser/terminal, / for commands, ! for shell",
+      "Ask the agent, @ for files/threads/terminal, / for commands, ! for shell",
     );
     await userEvent.click(text);
     await expect(writing.onWrite).toHaveBeenCalled();
@@ -787,7 +879,9 @@ export const Attach: Story = {
     await expect(writing.onPickPhotos).toHaveBeenCalled();
     await userEvent.click(screen.getByText("Files on this phone"));
     await expect(writing.onPickFiles).toHaveBeenCalled();
-    await userEvent.click(screen.getByText("Mention a file or thread"));
+    await userEvent.click(
+      screen.getByText("Mention a file, thread or terminal"),
+    );
     await waitFor(async () =>
       expect(messageText(await box())).toBe("Look at @"),
     );

@@ -9,7 +9,7 @@ const NOW = 1_766_000_000_000;
 const meta = {
   title: "Board/FloatingTaskCard",
   component: FloatingTaskCard,
-  // A clock that stands still, so the elapsed time is always the same.
+  // A clock that stands still, so how long a task has waited is always the same.
   decorators: [
     (Story) => (
       <UiHostProvider host={createStaticUiHost({ now: () => NOW })}>
@@ -22,19 +22,21 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-// A task whose thread has been working for 3m 12s, on the host's clock.
+// A task whose thread is working: its button's icon types.
 export const Working: Story = {
   args: {
     task: BOARD.tasks[4],
     epic: EPICS[0],
     showEpic: true,
     isWorking: true,
-    workingSince: NOW - 192_000,
     width: 300,
   },
   play: async ({ canvas }) => {
     await expect(canvas.getByText("Task 5 · M")).toBeInTheDocument();
-    await expect(canvas.getByText("3m 12s")).toBeInTheDocument();
+    // The bubble and its three dots.
+    await expect(
+      canvas.getByLabelText("Open thread").querySelectorAll("path"),
+    ).toHaveLength(4);
     await expect(canvas.getByText("Shared UI package")).toBeInTheDocument();
     await expect(canvas.queryByText("Start")).toBeNull();
   },

@@ -159,3 +159,32 @@ export const HoverCard: Story = {
     fireEvent.dragEnd(row());
   },
 };
+
+// Every card is as wide as the next, however short or long its contents
+// (happy-dom lays nothing out, so only Storybook can tell).
+export const HoverCardWidth: Story = {
+  play: async ({ canvas, userEvent }) => {
+    const widths: number[] = [];
+    for (const [name, fact] of [
+      [/Which Postgres/, "Home folder"],
+      [/Cart totals/, "ENG-482"],
+    ] as const) {
+      await userEvent.hover(canvas.getByRole("option", { name }));
+      const card = await waitFor(
+        () => {
+          const said = screen.getByText(fact);
+          expect(said).toBeVisible();
+          return said.closest<HTMLElement>("[role='group']");
+        },
+        { timeout: 3000 },
+      );
+      // Not its box on screen, which grows as the card opens.
+      widths.push(card?.offsetWidth ?? -1);
+      await userEvent.unhover(canvas.getByRole("option", { name }));
+      await waitFor(() =>
+        expect(screen.queryByText(fact)).not.toBeInTheDocument(),
+      );
+    }
+    await expect(widths[0]).toBe(widths[1]);
+  },
+};

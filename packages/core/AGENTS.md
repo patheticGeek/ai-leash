@@ -109,7 +109,8 @@ The web demo (`apps/demo`) replays threads in one format, which the desktop
 app also exports in debug mode (`docs/features/debug-mode.md`). The pieces:
 
 - `DemoScenario` (`scenario.ts`, `version: 2`): scenes, each a thread
-  (`DemoThreadMeta`), optional side threads and board cards, and steps
+  (`DemoThreadMeta`), optional side threads, board cards and `tabs` (the
+  terminals and Browser tabs its messages mention, `DemoTab`), and steps
   `{ at, kind: "event", event }` (a `ScriptEvent`, or a
   `permission_request`/`elicitation_request` prompt) or `{ at, kind:
   "user", action }` (`UserAction`: `type`, `send`, `mention_thread` (a drag

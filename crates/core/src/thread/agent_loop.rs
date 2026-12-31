@@ -61,6 +61,18 @@ pub(super) async fn run_with_cancellation(
         .unwrap()
         .insert(thread_id.to_string(), cancel_flag.clone());
     super::turn_started(ctx, thread_id, autonomous);
+    if let Some(content) = super::switch_worktree::moved_note(state, thread_id) {
+        // Only for the model: the user knows, and what it does from here on is
+        // saved.
+        history::ensure_in_memory(state, thread_id);
+        let note = ChatMessage {
+            role: "user".into(),
+            content,
+            tool_calls: None,
+            attachments: Vec::new(),
+        };
+        remember_in_memory(state, thread_id, note);
+    }
 
     let result = run_agent_loop(ctx, thread_id, scope_id, native, &cancel_flag).await;
 

@@ -3,15 +3,17 @@ import type {
   BrowserDialog,
   BrowserInput,
 } from "@ai-leash/core/types";
+import { Button } from "@astryxdesign/core/Button";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import * as stylex from "@stylexjs/stylex";
-import { useRef, useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import {
   expect,
   fireEvent,
   fn,
   type Mock,
+  spyOn,
   waitFor,
   within,
 } from "storybook/test";
@@ -81,8 +83,11 @@ const DEVICES = [
 // bar drops what was blocked. It asks its `dialog` when Enter is pressed in it.
 function Demo({
   onInput,
+  area = "side",
   ...props
-}: Omit<BrowserPanelProps, "view"> & Pick<PageViewProps, "onInput">) {
+}: Omit<BrowserPanelProps, "view"> &
+  Pick<PageViewProps, "onInput"> &
+  Partial<Pick<PageViewProps, "area">>) {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const [url, setUrl] = useState(props.url);
   const [isNew, setIsNew] = useState(props.isNew);
@@ -119,6 +124,7 @@ function Demo({
         view={{
           fieldRef,
           cursor: "default",
+          area,
           onView: () => {},
           followPictures,
           onInput: (input) => {
@@ -362,6 +368,33 @@ export const Loading: Story = {
   play: async ({ canvas, userEvent, args }) => {
     await userEvent.click(canvas.getByRole("button", { name: "Stop" }));
     await expect(args.onHistory).toHaveBeenCalledWith("stop");
+  },
+};
+
+function MovedDemo(props: ComponentProps<typeof Demo>) {
+  const [area, setArea] = useState("side");
+  return (
+    <>
+      <Button label="Move" onClick={() => setArea("center")} />
+      <Demo {...props} area={area} />
+    </>
+  );
+}
+
+// WebKit empties a canvas that's moved, and a still page sends no new picture.
+export const Moved: Story = {
+  render: (args) => <MovedDemo {...args} />,
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    const picture = canvasElement.querySelector("canvas");
+    const drawImage = fn();
+    // The tests' DOM can't draw.
+    const getContext = spyOn(HTMLCanvasElement.prototype, "getContext");
+    getContext.mockReturnValue({
+      drawImage,
+    } as unknown as RenderingContext & GPUCanvasContext);
+    await userEvent.click(canvas.getByRole("button", { name: "Move" }));
+    getContext.mockRestore();
+    await expect(drawImage.mock.calls).toEqual([[picture, 0, 0]]);
   },
 };
 

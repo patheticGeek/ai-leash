@@ -165,6 +165,24 @@ it("mentions a thread dragged onto the message box", async () => {
   expect(text()).not.toContain("@thread:");
 });
 
+it("shows the terminal and Browser tab a message mentions as chips", async () => {
+  const advance = await show("agent");
+  const box = () =>
+    document.querySelector('[role="textbox"][aria-label="Message"]');
+  // Typed, not yet sent.
+  await advance(2600);
+  for (const title of ["Dev server", "Welcome to Studio"]) {
+    expect(box()?.textContent).toContain(title);
+  }
+  await advance(1000);
+  expect(box()?.textContent).not.toContain("Dev server");
+  for (const title of ["Dev server", "Welcome to Studio"]) {
+    expect(text()).toContain(title);
+  }
+  expect(text()).not.toContain("@terminal:");
+  expect(text()).not.toContain("@browser:");
+});
+
 it("moves a thread to other agents, with its history or a note", async () => {
   const advance = await show("switch-agents");
   const model = () => button(/^(Claude Code|GitHub Copilot|Antigravity)$/);

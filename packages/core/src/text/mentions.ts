@@ -2,8 +2,8 @@
 // The backend reads every `@path` in a sent message and stores the message
 // with a trailer naming them (`MENTIONS_OPEN`, plus the attached contents for
 // our own agent loop); the transcript shows the text before it and the paths
-// as chips. `@thread:`, `@terminal:` and `@browser:` mentions work the same way,
-// with trailers of their own.
+// as chips. `@thread:`, `@task:`, `@terminal:` and `@browser:` mentions work the
+// same way, with trailers of their own.
 
 import type { TabMention } from "../types/generated/host.ts";
 
@@ -23,6 +23,9 @@ const LEGACY_THREAD_MENTIONS_OPENS = [
 // and before the file mentions' one.
 const TERMINAL_MENTIONS_OPEN = "\n\n<ai-leash-terminal-mentions items='";
 const BROWSER_MENTIONS_OPEN = "\n\n<ai-leash-browser-mentions items='";
+// Must match `board::task_mentions::TASK_MENTIONS_OPEN` in Rust. It comes right
+// after the thread mentions' trailer.
+const TASK_MENTIONS_OPEN = "\n\n<ai-leash-task-mentions items='";
 
 // The JSON list right after `open` in `content`, or [] without one.
 function trailerJson(content: string, open: string): unknown[] {
@@ -42,8 +45,8 @@ function trailerList(content: string, open: string): string[] {
   return trailerJson(content, open).map(String);
 }
 
-// The terminals or Browser tabs a trailer names. Not one inside an attached
-// file, which comes last.
+// The terminals, Browser tabs or tasks a trailer names. Not one inside an
+// attached file, which comes last.
 function trailerTabs(content: string, open: string): TabMention[] {
   const head = content.split(MENTIONS_OPEN)[0];
   return trailerJson(head, open).flatMap((item) => {
@@ -55,13 +58,14 @@ function trailerTabs(content: string, open: string): TabMention[] {
 }
 
 // A stored user message split into what was typed, the mentioned paths, the
-// mentioned threads' ids, and the mentioned terminals and Browser tabs.
+// mentioned threads' ids, and the mentioned terminals, Browser tabs and tasks.
 export function splitMentions(content: string): {
   text: string;
   mentions: string[];
   threads: string[];
   terminals: TabMention[];
   browsers: TabMention[];
+  tasks: TabMention[];
 } {
   const ats = [
     MENTIONS_OPEN,
@@ -69,6 +73,7 @@ export function splitMentions(content: string): {
     ...LEGACY_THREAD_MENTIONS_OPENS,
     TERMINAL_MENTIONS_OPEN,
     BROWSER_MENTIONS_OPEN,
+    TASK_MENTIONS_OPEN,
   ]
     .map((open) => content.indexOf(open))
     .filter((at) => at >= 0);
@@ -79,6 +84,7 @@ export function splitMentions(content: string): {
       threads: [],
       terminals: [],
       browsers: [],
+      tasks: [],
     };
   }
   return {
@@ -91,6 +97,7 @@ export function splitMentions(content: string): {
     ],
     terminals: trailerTabs(content, TERMINAL_MENTIONS_OPEN),
     browsers: trailerTabs(content, BROWSER_MENTIONS_OPEN),
+    tasks: trailerTabs(content, TASK_MENTIONS_OPEN),
   };
 }
 
@@ -207,6 +214,12 @@ export function tabMentionText(kind: TabMentionKind, tabId: string): string {
   return `@${kind}:${tabHandle(tabId)}`;
 }
 
+// How a mentioned task is written into a message: `@task:` and the start of its
+// id, which names it on any project's board (`db::task_by_handle` in Rust).
+export function taskMentionText(taskId: string): string {
+  return `@task:${threadHandle(taskId)}`;
+}
+
 // What a token's trailing punctuation is ("see @thread:1a2b3c4d."): text,
 // not part of the token.
 export const TRAILING_PUNCTUATION = /[,.;:!?)'"]+$/;
@@ -257,10 +270,10 @@ export function isInlineThreadMention(
   return typeof part !== "string" && "thread" in part;
 }
 
-// One `@terminal:<handle>` or `@browser:<handle>` token in a sent message that
-// names one of its mentioned terminals or Browser tabs.
+// One `@terminal:<handle>`, `@browser:<handle>` or `@task:<handle>` token in a
+// sent message that names one of its mentioned terminals, Browser tabs or tasks.
 export interface InlineTabMention extends TabMention {
-  tab: TabMentionKind;
+  tab: TabMentionKind | "task";
 }
 
 export function isInlineTabMention(part: InlinePart): part is InlineTabMention {
@@ -273,14 +286,16 @@ export type InlinePart =
   | InlineThreadMention
   | InlineTabMention;
 
-// The mentioned terminals and tabs as `splitInlineMentions` takes them.
+// The mentioned terminals, tabs and tasks as `splitInlineMentions` takes them.
 export function tabMentionsOf(
   terminals: readonly TabMention[] = [],
   browsers: readonly TabMention[] = [],
+  tasks: readonly TabMention[] = [],
 ): InlineTabMention[] {
   return [
     ...terminals.map((m) => ({ tab: "terminal" as const, ...m })),
     ...browsers.map((m) => ({ tab: "browser" as const, ...m })),
+    ...tasks.map((m) => ({ tab: "task" as const, ...m })),
   ];
 }
 

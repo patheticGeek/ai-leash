@@ -207,6 +207,17 @@ Ordered: when two conflict, the earlier one wins.
   left. Relative ages tick on the one shared minute clock
   (`useMinuteNow`), never a timer per row; the hover card gives the exact
   time.
+- A row's hover card (a thread's or a project's, both built from
+  `hoverCardParts.tsx`) is always the same width (`rowHoverCard`, less only
+  where the window has no room), never as wide as what's in it, so a title
+  breaks at the same place from row to row. It has one thing at the
+  interface size, the title, in two lines at most. Under it, a step smaller:
+  a line each for what it waits on, what runs and what's left to clean up;
+  label | value rows, secondary against primary, whose values share one edge
+  down the card (`HoverCardFact`, not a `MetadataList`, whose rows are as
+  tall as a control); then titled parts (**Cost**, **Tasks**), with no
+  dividers. A linked task is one line: its ID whole, its title cut. Nothing
+  cut in the card has a tooltip: that would be a popover over a popover.
 - A Done row is the same `ThreadRow` as an open one: same title
   (`threadTitle`), hover card and status; only its tone and menu
   differ.
@@ -549,6 +560,8 @@ steps (`supporting`), 13/20 code, 13/24 a diff's lines.
   desktop's hint without emoji and the keys to send, in full: two lines on a phone.
 - **The line under it** (`UnderMessageBox`) is the desktop's checkout bar: the checkout and
   branch. The branch is cut first. Without a message box it's only told, not a button.
+  A worktree that can't change for now still opens its sheet, which says why over the
+  disabled rows, as a phone has no tooltips; one that never changes is plain text.
 - **A reply's footer** is its time, its model, and right after them Copy and **⋮** (`ReplySheet`),
   28px each and side by side.
 - **A sub-agent's model** is on its lines in the transcript, in its row in Tools and first in the line
@@ -684,7 +697,9 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   `MentionPill` (`@ai-leash/ui/primitives`): a small `sm` Astryx `Token` with
   its kind's icon and its name, "Kind · full name" in a tooltip, the same in the
   message box and in a sent message. What's gone is that chip dashed and muted,
-  never a removed one. In the box it stands for its token in the text and acts
+  never a removed one. Selecting one that's there opens what it names (a click,
+  or Enter; Ctrl/⌘+click in the box, where a plain click is the caret's); one
+  that's gone isn't a button. In the box it stands for its token in the text and acts
   as one character (the caret steps over it, Backspace takes it whole, copying
   gives the token); don't invent another inline object that behaves otherwise.
 - A sent message's mentions are these chips in its text (`MentionToken`,
@@ -713,7 +728,7 @@ two lines, and everything tapped is 48px high, or `sm` in a line of text. Check 
   figure: the context percentage, else the tokens in context. Its
   `HoverCard` has only the context numbers and bar. It never shows spend:
   a thread's spend is on its nav panel row's hover card (a small supporting
-  **Cost** title over its own `MetadataList` of **Thread**, **Sub-agents**
+  **Cost** title over its own rows of **Thread**, **Sub-agents**
   and **Side threads**, parts that don't overlap, every unit on its own).
   In the Sub-agents tab a row's time sits beside its title and its spend
   starts the second line, never both packed into the end content.

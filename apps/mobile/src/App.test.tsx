@@ -1851,14 +1851,15 @@ it("links a thread to tasks, and finishes them with it", async () => {
   expect(toastButtons()).not.toContain("Undo");
 });
 
-it("mentions a task's thread to the project thread", async () => {
+it("mentions a task to the project thread", async () => {
   await openBoard();
   await pressOn("Speed up the checkout page", "Task actions");
   await asked("Mention in thread");
   await tap("Mention in thread", dialog() as HTMLElement);
   await isThread();
   await sees("Project thread");
-  await eventually(() => expect(boxText()).toMatch(/^@thread:\S+ $/));
+  await eventually(() => expect(boxText()).toMatch(/^@task:\S+ $/));
+  await sees("Speed up the checkout page");
 });
 
 it("shows what changed in a thread's checkout, and sends comments on it", async () => {
@@ -2198,6 +2199,24 @@ it("picks a new worktree for a thread at once, or switches the branch", async ()
   await press("New worktree");
   await eventually(() => expect(status("Worktree: New worktree")).toBeTruthy());
   expect(window.location.hash).toBe("#new-thread");
+});
+
+it("moves a started thread to another worktree, and to a new one", async () => {
+  await tap("Fix the flaky upload test");
+  await isThread();
+  await eventually(() => expect(status("Worktree: task-9")).toBeTruthy());
+  await openPicker("Worktree: task-9");
+  await tap("primary", dialog() as HTMLElement);
+  await eventually(() => expect(dialog()).toBeNull());
+  await eventually(() => expect(status("Worktree: primary")).toBeTruthy());
+  expect(status("Branch: main")).toBeTruthy();
+
+  const asked = watchRequests();
+  await press("New worktree");
+  const moves = () =>
+    asked.mock.calls.filter(([method]) => method === "threads.switch_worktree");
+  await eventually(() => expect(moves()).toHaveLength(1));
+  await eventually(() => expect(status("Worktree: primary")).toBeNull());
 });
 
 it("only shows the branches to a phone that may only read", async () => {
@@ -3254,6 +3273,25 @@ it("opens a background terminal from what runs under its thread", async () => {
   await press("Back");
   await eventually(() => expect(window.location.hash).toMatch(/^#thread/));
   expect(dialog()).toBeNull();
+});
+
+/** The chip of a terminal a sent message mentions, once it's a button. */
+const mentionChip = () =>
+  [...page.querySelectorAll<HTMLElement>("[data-transcript] button")].find(
+    (b) => b.textContent === "Dev server",
+  );
+
+it("opens a terminal a message mentions, unless the phone only reads", async () => {
+  await tap("Speed up the checkout page");
+  await eventually(() => expect(mentionChip()).toBeTruthy());
+  await act(async () => mentionChip()?.click());
+  await eventually(() => expect(window.location.hash).toMatch(/^#output/));
+  await press("Back");
+  await eventually(() => expect(window.location.hash).toMatch(/^#thread/));
+
+  await show({ computers: [computer({ access: { level: "read" } })] });
+  await eventually(() => expect(mentionChip()).toBeUndefined());
+  await sees("it's running in");
 });
 
 it("lets a phone that only reads neither run Actions nor see terminals", async () => {

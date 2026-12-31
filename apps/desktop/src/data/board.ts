@@ -5,6 +5,7 @@ import type {
   Board,
   BoardSummary,
   BoardTask,
+  FoundTask,
   TaskPatch,
   Thread,
   ThreadPick,
@@ -121,6 +122,15 @@ export function useTask(taskId: string | undefined): BoardTask | undefined {
     enabled: taskId !== undefined,
   }).data;
 }
+
+/** The task of any project an `@task:` mention's handle names, and whose it is;
+ * neither once it was deleted. */
+export const foundTaskQuery = (handle: string) =>
+  queryOptions<FoundTask>({
+    queryKey: qk.foundTask(handle),
+    queryFn: () => host.request("board.find_task", { handle }),
+    staleTime: 0,
+  });
 
 export async function updateTask(
   taskId: string,

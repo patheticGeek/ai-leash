@@ -4,7 +4,7 @@
 import type { DemoThreadState } from "@ai-leash/core/demo";
 import { insertQuote, threadMentionText } from "@ai-leash/core/text";
 import { isTurnRunning } from "@ai-leash/core/transcript";
-import type { SubAgentJob } from "@ai-leash/core/workspace";
+import { fixedWorktree, type SubAgentJob } from "@ai-leash/core/workspace";
 import {
   CheckoutBar,
   ComposerView,
@@ -34,10 +34,10 @@ import {
   branchesFor,
   checkoutOf,
   MODELS,
+  mentionLookup,
   PROJECT,
   ResolveThread,
   ROOT,
-  resolveMention,
   WORKTREES,
 } from "./project";
 import { Running } from "./Running";
@@ -155,6 +155,7 @@ export function ThreadView({
         skipTo(picksChoice, NOTHING_SENT);
       };
 
+  const resolveMention = mentionLookup(shown.tabs);
   const text = visitor.drafts[id] ?? thread.composer;
   const setDraft = (draft: string) =>
     change({ drafts: { ...visitor.drafts, [id]: draft } });
@@ -338,7 +339,8 @@ export function ThreadView({
                   activePath: checkout.path,
                   projectRoot: ROOT,
                   branches: branchesFor(checkout.branch),
-                  isEditable: isNewThread,
+                  fixed: isNewThread ? null : fixedWorktree({}, running),
+                  isStarted: !isNewThread,
                   onOpen: nothing,
                   onSelect: () => say(NO_REPOSITORY),
                   onCreate: noRepository,

@@ -104,10 +104,11 @@ describe("mention drops", () => {
     expect(requestMention(thread("main"))).toBe(false);
   });
 
-  it("takes a file, terminal or Browser tab, on any thread's composer", () => {
+  it("takes a task, file, terminal or Browser tab, on any thread's composer", () => {
     const main = composer("main", box(0, 0, 100, 50));
     removers.push(main.remove);
     const mentions = [
+      { kind: "task", taskId: "a1b2c3d4-0000" },
       { kind: "file", path: "src/total.ts" },
       { kind: "terminal", id: "action:dev", title: "Dev server" },
       { kind: "browser", id: "browser:1", title: "Docs" },
@@ -121,7 +122,7 @@ describe("mention drops", () => {
       expect(main.last()).toBeNull();
       expect(requestMention(mention)).toBe(true);
     }
-    expect(main.insert).toHaveBeenCalledTimes(6);
+    expect(main.insert).toHaveBeenCalledTimes(8);
   });
 
   it("finds a dnd-kit drag's pointer from where it started and its delta", () => {

@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { fuzzyScore } from "./fuzzyMatch.ts";
 import {
   linkProblem,
+  pullRequestLabel,
   taskLabel,
   taskSearchText,
-  taskUrl,
 } from "./taskLabel.ts";
 
 describe("taskLabel", () => {
@@ -21,11 +21,13 @@ describe("taskLabel", () => {
     }
   });
 
-  it("links to the issue, or else the pull request", () => {
-    const [issueUrl, pullRequestUrl] = ["https://a.dev/1", "https://b.dev/2"];
-    expect(taskUrl({ issueUrl, pullRequestUrl })).toBe(issueUrl);
-    expect(taskUrl({ pullRequestUrl })).toBe(pullRequestUrl);
-    expect(taskUrl({})).toBeUndefined();
+  it("calls a pull request by the number in its address", () => {
+    const of = (path: string) => pullRequestLabel(`https://a.dev/o/r${path}`);
+    expect(of("/pull/7")).toBe("PR #7");
+    expect(of("/pull/12/files#top")).toBe("PR #12");
+    expect(of("/-/merge_requests/34?x=1")).toBe("PR #34");
+    expect(of("/pull/12abc")).toBe("PR");
+    expect(of("/review/7")).toBe("PR");
   });
 
   it("takes only web addresses as links", () => {

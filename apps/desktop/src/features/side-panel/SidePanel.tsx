@@ -9,7 +9,7 @@ import {
 import { useEffect, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { WindowControls } from "../../app/TopBar";
-import { useCheckoutTerminals } from "../../data/terminals";
+import { shellTab, useCheckoutTerminals } from "../../data/terminals";
 import { kbdKeys, SHORTCUTS } from "../../lib/shortcuts";
 import { endTerminal } from "../../lib/terminalSessions";
 import { useActiveCheckout } from "../../lib/useActiveCheckout";
@@ -64,12 +64,7 @@ function useOtherTerminals(isShown: boolean) {
     onOpenTerminal: (id: string) => {
       const shell = others.find((other) => other.id === id)?.shell;
       if (!shell) return;
-      openTerminalTab({
-        id,
-        label: `Terminal ${shell.number ?? ""}`.trim(),
-        title: shell.title,
-        userTitle: shell.name,
-      });
+      openTerminalTab(shellTab(shell));
     },
     onCloseTerminal: (id: string) => {
       endTerminal(id).catch(console.error);

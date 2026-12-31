@@ -1,7 +1,8 @@
 // Mentioning by dragging onto a composer (Task 153): every mounted thread
 // composer registers here as a drop target, and each kind of drag reports its
 // pointer to this one module. A thread can be dragged (`@thread:<handle>`), and
-// so can a file, terminal or Browser tab (`DropMention`).
+// so can a task (`@task:<handle>`) and a file, terminal or Browser tab
+// (`DropMention`).
 //  - A nav panel row drags with HTML5 drag and drop (`threadDragSource`): it
 //    carries `THREAD_DRAG_TYPE`, and window-level `dragover`/`drop` listeners,
 //    added for that drag only, find the composer under the pointer.
@@ -17,6 +18,7 @@ import {
   mentionToken,
   THREAD_DRAG_TYPE,
   tabMentionText,
+  taskMentionText,
   threadMentionText,
 } from "@ai-leash/core/text";
 import type { ComposerDrop } from "@ai-leash/ui/composer";
@@ -27,6 +29,7 @@ import type { DragEvent } from "react";
  * tab's); a Browser tab is named by its tab id. */
 export type DropMention =
   | { kind: "thread"; threadId: string }
+  | { kind: "task"; taskId: string }
   | { kind: "file"; path: string }
   | { kind: "terminal" | "browser"; id: string };
 
@@ -35,6 +38,8 @@ export function dropMentionText(mention: DropMention): string {
   switch (mention.kind) {
     case "thread":
       return threadMentionText(mention.threadId);
+    case "task":
+      return taskMentionText(mention.taskId);
     case "file":
       return mentionToken(mention.path);
     default:

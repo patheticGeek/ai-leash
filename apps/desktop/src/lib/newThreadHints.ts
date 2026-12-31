@@ -110,7 +110,7 @@ export const NEW_THREAD_HINTS: NewThreadHint[] = [
   },
   {
     id: "shortcuts",
-    text: "In the message box, type / for commands, @ for files and threads, and : for an emoji.",
+    text: "In the message box, type / for commands, @ for files, threads, terminals and Browser tabs, and : for an emoji.",
   },
 ];
 

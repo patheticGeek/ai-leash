@@ -1,4 +1,5 @@
 import type { GitBranch, GitWorktree } from "@ai-leash/core/types";
+import { fixedWorktree } from "@ai-leash/core/workspace";
 import { VStack } from "@astryxdesign/core/Stack";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
@@ -42,7 +43,8 @@ const meta = {
       activePath: "/repo",
       projectRoot: "/repo",
       branches,
-      isEditable: true,
+      fixed: null,
+      isStarted: false,
       onOpen: fn(),
       onSelect: fn(),
       onCreate: fn(),
@@ -168,16 +170,130 @@ export const CreateWorktree: Story = {
   },
 };
 
-// Once the thread has started its worktree is fixed; the branch isn't.
+// A started thread moves as soon as one is picked. What the host refuses shows
+// in the list, which stays open.
 export const Started: Story = {
-  args: { worktree: { ...meta.args.worktree, isEditable: false } },
-  play: async ({ canvas }) => {
+  args: {
+    worktree: {
+      ...meta.args.worktree,
+      isStarted: true,
+      onSelect: fn(async (path: string) => {
+        if (path.endsWith("spike"))
+          throw "The folder of that worktree is gone.";
+      }),
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Worktree: primary" }),
+    );
+    const search = await canvas.findByRole("textbox", {
+      name: "Search worktrees...",
+    });
+    await waitFor(() => expect(search).toHaveFocus());
+    await userEvent.type(search, "spike{Enter}");
+    await expect(
+      await canvas.findByText("The folder of that worktree is gone."),
+    ).toBeVisible();
+    await userEvent.clear(search);
+    await userEvent.type(search, "fix-login{Enter}");
+    await expect(args.worktree.onSelect).toHaveBeenLastCalledWith(
+      "/repo.worktrees/fix-login",
+      false,
+    );
+    await waitFor(() =>
+      expect(
+        canvas.queryByRole("textbox", { name: "Search worktrees..." }),
+      ).toBeNull(),
+    );
+  },
+};
+
+// Its new worktree is made at once. Git's reason shows on the name.
+export const StartedNewWorktree: Story = {
+  args: {
+    worktree: {
+      ...meta.args.worktree,
+      isStarted: true,
+      onCreate: fn(async (branch: string) => {
+        if (branch === "brave-otter") throw "That folder already exists.";
+      }),
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByRole("button", { name: "Worktree: primary" }),
+    );
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "New worktree…" }),
+    );
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Create" }),
+    );
+    // It fades in.
+    await waitFor(() =>
+      expect(canvas.getByText("That folder already exists.")).toBeVisible(),
+    );
+    const name = canvas.getByRole("textbox", { name: /branch name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, "dark-mode{Enter}");
+    await expect(args.worktree.onCreate).toHaveBeenLastCalledWith(
+      "dark-mode",
+      "main",
+    );
+    await waitFor(() =>
+      expect(canvas.queryByRole("textbox", { name: /branch name/ })).toBeNull(),
+    );
+  },
+};
+
+// Not while the agent is at work: both buttons say why. The branch can.
+export const Running: Story = {
+  args: {
+    worktree: {
+      ...meta.args.worktree,
+      activePath: "/repo.worktrees/fix-login",
+      isStarted: true,
+      fixed: fixedWorktree({}, true),
+    },
+    branch: { ...meta.args.branch, branch: "fix/login" },
+  },
+  play: async ({ args, canvas, userEvent }) => {
+    const worktree = canvas.getByRole("button", {
+      name: "Worktree: fix-login",
+    });
+    const quick = canvas.getByRole("button", { name: "New worktree" });
+    for (const button of [worktree, quick]) {
+      await expect(button).toHaveAttribute("aria-disabled", "true");
+      await userEvent.click(button);
+    }
+    await expect(args.worktree.onOpen).not.toHaveBeenCalled();
+    await expect(args.worktree.onQuickCreate).not.toHaveBeenCalled();
+    await expect(
+      canvas.getByRole("button", { name: "Branch: fix/login" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  },
+};
+
+// The project thread always works in the main checkout, whose branch can be
+// switched.
+export const ProjectThread: Story = {
+  args: {
+    worktree: {
+      ...meta.args.worktree,
+      isStarted: true,
+      fixed: fixedWorktree({ isBoard: true }, false),
+    },
+  },
+  play: async ({ args, canvas, userEvent }) => {
     await expect(
       canvas.getByRole("button", { name: "Worktree: primary" }),
     ).toHaveAttribute("aria-disabled", "true");
     await expect(
       canvas.queryByRole("button", { name: "New worktree" }),
     ).toBeNull();
+    await userEvent.click(canvas.getByRole("button", { name: "Branch: main" }));
+    await expect(args.branch.onOpen).toHaveBeenCalled();
   },
 };
 

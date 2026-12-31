@@ -293,10 +293,13 @@ where they started.
   a thread is [tied to a project](#tie-a-thread-to-a-project). The result tells
   the agent this, and to use absolute paths until then.
 
+You can [move a thread yourself](./ui-shell.md#move-a-thread-to-another-worktree)
+too, between turns.
+
 **Which worktrees are removed.** [Marking a thread as
 done](./threads.md#marking-a-thread-as-done) or finishing its task removes its
 worktree, but only one that's its own: one that was made as it was started, or
-one the tool made for it. One that it only switched to stays, and so does one where another thread
+one the tool, or you in the worktree picker, made for it. One that it only switched to stays, and so does one where another thread
 that isn't done, or a running sub-agent, works: that one goes with the other
 thread instead. When a thread leaves a worktree that nothing removes that way,
 it's marked as having
@@ -309,6 +312,14 @@ How it's built: `tools/switch_worktree.rs` finds or makes the checkout, and
 each worktree is (`threads.borrows_worktree`). The native loop reads its root
 before every request. For an external agent the bridge relays the call to the
 app, which queues the reconnect as `attach_to_project` does.
+
+When you move the thread, that's `threads.switch_worktree`
+(`thread/switch_worktree.rs`), over the same `move_to`. It holds the thread and
+its side threads idle while it moves them (`queue::Claim`), and refuses if one is at work. A
+worktree it made is removed again if the move fails. The agent is told where it is now at
+its next turn: in front of the message for an external agent, whose session is
+reconnected in the new folder, and as a note in the native agent's history. The
+note isn't kept over a restart of the app.
 
 ### Tie a thread to a project
 

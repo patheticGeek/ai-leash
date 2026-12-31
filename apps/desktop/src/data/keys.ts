@@ -57,6 +57,7 @@ export const qk = {
   // One task, with what its board leaves out of it.
   tasks: ["board-task"] as const,
   task: (taskId: string) => ["board-task", taskId] as const,
+  foundTask: (handle: string) => ["board-task", "found", handle] as const,
   // Per-column counts of every project's board, which nothing fetches either.
   boardSummaries: ["board-summaries"] as const,
   // A checkout as the host last told of it (`store/shownCheckout.ts`), which

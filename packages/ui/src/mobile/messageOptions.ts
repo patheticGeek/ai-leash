@@ -43,11 +43,11 @@ export const modelSummary = (options: ComposerOptions, hasEffort = true) =>
     .filter(Boolean)
     .join(" · ");
 
-const KEYS =
-  "@ for files/threads/browser/terminal, / for commands, ! for shell";
+const KEYS = "@ for files/threads/terminal, / for commands, ! for shell";
 
 /** What the empty box says: the desktop's, without what a phone's keyboard has
- * (emoji) or does another way (sending). */
+ * (emoji) or does another way (sending), or what its `@` menu has none of
+ * (the computer's Browser tabs). */
 export const PLACEHOLDER = `Ask the agent, ${KEYS}`;
 export const NEW_THREAD_PLACEHOLDER = `Describe the work, ${KEYS}`;
 

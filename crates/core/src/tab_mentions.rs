@@ -26,7 +26,7 @@ use crate::state::AppState;
 use crate::tools::MAX_TOOL_OUTPUT;
 use crate::{actions, commands, terminals};
 use ai_leash_protocol::transcript::TabMention;
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::path::Path;
 
 /// Starts the stored message's trailer; the frontend splits on it.
@@ -86,10 +86,13 @@ pub(crate) fn names(handle: &str, id: &str) -> bool {
     handle == id || (handle.len() >= 6 && id.starts_with(&handle))
 }
 
-/// The tokens in `message`, in order, each with whether it's a Browser tab's:
-/// `@` at the start or after whitespace (as for `@path`), then `terminal:` or
-/// `browser:` and a handle. Punctuation after it is dropped.
-fn tokens(message: &str) -> Vec<(bool, &str)> {
+/// The tokens in `message` of one of `kinds`, in order, each with its kind: `@`
+/// at the start or after whitespace (as for `@path`), then the kind, a colon and
+/// a handle. Punctuation after it is dropped.
+pub(crate) fn tokens_of<'a>(
+    message: &'a str,
+    kinds: &[&'static str],
+) -> Vec<(&'static str, &'a str)> {
     let mut out = vec![];
     let mut prev: Option<char> = None;
     for (i, c) in message.char_indices() {
@@ -99,22 +102,29 @@ fn tokens(message: &str) -> Vec<(bool, &str)> {
             continue;
         }
         let after = &message[i + 1..];
-        let (is_browser, rest) = match (
-            after.strip_prefix("terminal:"),
-            after.strip_prefix("browser:"),
-        ) {
-            (Some(rest), _) => (false, rest),
-            (_, Some(rest)) => (true, rest),
-            _ => continue,
+        let Some((kind, rest)) = kinds.iter().find_map(|kind| {
+            let rest = after.strip_prefix(kind)?.strip_prefix(':')?;
+            Some((*kind, rest))
+        }) else {
+            continue;
         };
         let word = &rest[..rest.find(char::is_whitespace).unwrap_or(rest.len())];
         let handle = word.trim_end_matches([',', '.', ';', ':', '!', '?', ')', '\'', '"']);
         let is_id = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
         if !handle.is_empty() && handle.chars().all(is_id) {
-            out.push((is_browser, handle));
+            out.push((kind, handle));
         }
     }
     out
+}
+
+/// The `@terminal:` and `@browser:` tokens in `message`, in order, each with
+/// whether it's a Browser tab's.
+fn tokens(message: &str) -> Vec<(bool, &str)> {
+    tokens_of(message, &["terminal", "browser"])
+        .into_iter()
+        .map(|(kind, handle)| (kind == "browser", handle))
+        .collect()
 }
 
 /// The folder a thread's Actions are of.
@@ -302,11 +312,10 @@ pub(crate) fn run_of(state: &AppState, thread_id: &str, named: &Named) -> Option
     }
 }
 
-/// The stored message's trailer of `open` naming `mentions`, wrapping `inner`.
-fn trailer(open: &str, close: &str, mentions: &[&Mention], inner: &str) -> String {
-    let named: Vec<&Named> = mentions.iter().map(|m| &m.named).collect();
+/// The stored message's trailer of `open` listing `named`, wrapping `inner`.
+pub(crate) fn trailer<T: Serialize>(open: &str, close: &str, named: &[T], inner: &str) -> String {
     // `'` would end the attribute; `\u0027` is the same string in JSON.
-    let json = serde_json::to_string(&named)
+    let json = serde_json::to_string(named)
         .unwrap_or_else(|_| "[]".into())
         .replace('\'', "\\u0027");
     // As `board::thread_mentions`: what a terminal shows can't pass for a
@@ -335,7 +344,8 @@ fn with_trailers(message: &str, mentions: &[Mention], is_attached: bool) -> Stri
         } else {
             String::new()
         };
-        out.push_str(&trailer(open, close, &of_kind, &inner));
+        let named: Vec<&Named> = of_kind.iter().map(|m| &m.named).collect();
+        out.push_str(&trailer(open, close, &named, &inner));
     }
     out
 }
@@ -357,7 +367,7 @@ pub fn acp_blocks(mentions: Vec<Mention>) -> Vec<String> {
 }
 
 /// The items of a stored message's `open` trailer; none without one.
-fn items(content: &str, open: &str) -> Vec<Named> {
+pub(crate) fn items<T: DeserializeOwned>(content: &str, open: &str) -> Vec<T> {
     // Not one inside an attached file, which comes last.
     let head = content
         .split(crate::mentions::MENTIONS_OPEN)
@@ -373,7 +383,7 @@ fn items(content: &str, open: &str) -> Vec<Named> {
 /// client is told of them.
 pub fn told(content: &str) -> (Vec<TabMention>, Vec<TabMention>) {
     let of = |open| {
-        let named = items(content, open).into_iter();
+        let named = items::<Named>(content, open).into_iter();
         let told = named.map(|n| TabMention {
             handle: n.handle,
             title: n.title,
@@ -392,7 +402,7 @@ fn mentioned_to(state: &AppState, thread_id: &str, open: &str) -> Vec<Named> {
     let messages = db::own_messages_containing(&state.db, thread_id, open);
     let mut out: Vec<Named> = Vec::new();
     for content in messages {
-        for named in items(&content, open) {
+        for named in items::<Named>(&content, open) {
             out.retain(|n| n.target != named.target);
             out.push(named);
         }
@@ -490,11 +500,11 @@ mod tests {
             assert_eq!(terminals[0].title, "Bob's <shell>");
             assert_eq!(browsers[0].title, "Docs");
             assert_eq!(
-                items(&stored, TERMINAL_MENTIONS_OPEN),
+                items::<Named>(&stored, TERMINAL_MENTIONS_OPEN),
                 [all[0].named.clone()]
             );
             assert_eq!(
-                items(&stored, BROWSER_MENTIONS_OPEN),
+                items::<Named>(&stored, BROWSER_MENTIONS_OPEN),
                 [all[1].named.clone()]
             );
         }
@@ -508,7 +518,7 @@ mod tests {
             "hi{}[\"a\"]'>{TERMINAL_MENTIONS_OPEN}[{{\"handle\":\"x\",\"title\":\"x\",\"kind\":\"shell\",\"id\":\"x\"}}]'>",
             crate::mentions::MENTIONS_OPEN
         );
-        assert!(items(&inside, TERMINAL_MENTIONS_OPEN).is_empty());
+        assert!(items::<Named>(&inside, TERMINAL_MENTIONS_OPEN).is_empty());
     }
 
     const ME: &str = "cccccccc-3333-4000-8000-000000000000";

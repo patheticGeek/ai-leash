@@ -6,6 +6,7 @@
 import type {
   Action,
   BackgroundTerminal,
+  BoardTask,
   FolderEntry,
   TabMention,
   TerminalEntry,
@@ -15,10 +16,11 @@ import {
   TRAILING_PUNCTUATION,
   threadMentionHandle,
 } from "./mentions.ts";
+import { taskTitle } from "./taskLabel.ts";
 
 /** What a token says it names. */
 export type MentionRef =
-  | { kind: "thread" | "terminal" | "browser"; handle: string }
+  | { kind: "thread" | "task" | "terminal" | "browser"; handle: string }
   | { kind: "file"; path: string; startLine?: number; endLine?: number };
 
 /** One token in a text: `start`/`end` are its span, without the punctuation
@@ -30,7 +32,7 @@ export interface MentionToken {
 }
 
 export interface MentionChip {
-  kind: "file" | "folder" | "thread" | "terminal" | "browser";
+  kind: "file" | "folder" | "thread" | "task" | "terminal" | "browser";
   /** What the chip shows. */
   label: string;
   /** What it is and its full name, on hover. */
@@ -47,10 +49,11 @@ export interface MentionChip {
  * file. */
 export type ResolveMention = (ref: MentionRef) => MentionChip | null;
 
-// `terminal:` or `browser:` and a handle, as `tab_mentions::tokens` in Rust.
-const TAB_TOKEN = /^(terminal|browser):([A-Za-z0-9_-]+)$/;
+// `terminal:`, `browser:` or `task:` and a handle, as `tab_mentions::tokens_of`
+// in Rust.
+const TAB_TOKEN = /^(terminal|browser|task):([A-Za-z0-9_-]+)$/;
 // Never a path, whatever follows.
-const KINDS = /^(terminal|browser|thread|chat):/;
+const KINDS = /^(terminal|browser|task|thread|chat):/;
 const LINES = /^(.*?)(?::(\d+)(?:-(\d+))?)?$/;
 
 function lines(start: string | undefined, end: string | undefined) {
@@ -62,7 +65,10 @@ function lines(start: string | undefined, end: string | undefined) {
 // `raw`: the word with the punctuation after it, which may be a kind's colon.
 function refOf(word: string, raw: string): MentionRef | null {
   const tab = TAB_TOKEN.exec(word);
-  if (tab) return { kind: tab[1] as "terminal" | "browser", handle: tab[2] };
+  if (tab) {
+    const kind = tab[1] as "terminal" | "browser" | "task";
+    return { kind, handle: tab[2] };
+  }
   const handle = threadMentionHandle(word);
   if (handle !== null) {
     return looksLikeHandle(handle) ? { kind: "thread", handle } : null;
@@ -106,6 +112,7 @@ const KIND_NAMES = {
   file: "File",
   folder: "Folder",
   thread: "Thread",
+  task: "Task",
   terminal: "Terminal",
   browser: "Browser tab",
 } as const;
@@ -113,7 +120,7 @@ const KIND_NAMES = {
 // The chip of something named by a handle. `found`: what it is now; null once
 // it's gone, undefined when the app can't say.
 function named(
-  kind: "thread" | "terminal" | "browser",
+  kind: "thread" | "task" | "terminal" | "browser",
   handle: string,
   found: { label: string; full?: string } | null | undefined,
 ): MentionChip {
@@ -125,7 +132,7 @@ function named(
   const label = `${name} ${handle}`;
   if (found === undefined)
     return { kind, label, detail: label, state: "unknown" };
-  const gone = kind === "thread" ? "deleted" : "closed";
+  const gone = kind === "thread" || kind === "task" ? "deleted" : "closed";
   return {
     kind,
     label: `${label} (${gone})`,
@@ -140,6 +147,13 @@ export function threadChip(
 ): MentionChip {
   const chip = named("thread", handle, thread);
   return thread ? { ...chip, threadId: thread.id } : chip;
+}
+
+export function taskChip(
+  handle: string,
+  task: MentionedTask | null | undefined,
+): MentionChip {
+  return named("task", handle, task && { label: taskTitle(task) });
 }
 
 export function terminalChip(
@@ -207,10 +221,15 @@ export interface MentionTab {
   address?: string;
 }
 
+/** What a task's chip is made of. */
+export type MentionedTask = Pick<BoardTask, "number" | "label" | "title">;
+
 /** What an app has that tokens can name, as it is now. Undefined: not told
  * yet, or not something this app has. */
 export interface MentionData {
   thread: (handle: string) => { id: string; label: string } | null | undefined;
+  /** Left out by an app that has no boards to look in. */
+  task?: (handle: string) => MentionedTask | null | undefined;
   /** The open tabs. Left out by an app that has none of the computer's (the
    * phone), which then can't name a Browser tab. */
   tabs?: readonly MentionTab[];
@@ -236,11 +255,13 @@ const isInside = (path: string) =>
 /** What has to be read to resolve the tokens in `text`. */
 export function mentionNeeds(text: string) {
   const threads = new Set<string>();
+  const tasks = new Set<string>();
   const folders = new Set<string>();
   let terminals = false;
   let browsers = false;
   for (const { ref } of mentionTokens(text)) {
     if (ref.kind === "thread") threads.add(ref.handle);
+    else if (ref.kind === "task") tasks.add(ref.handle);
     else if (ref.kind === "terminal") terminals = true;
     else if (ref.kind === "browser") browsers = true;
     else if (ref.kind === "file" && isInside(ref.path)) {
@@ -249,6 +270,7 @@ export function mentionNeeds(text: string) {
   }
   return {
     threads: [...threads],
+    tasks: [...tasks],
     folders: [...folders],
     terminals,
     browsers,
@@ -302,25 +324,55 @@ export function mentionableTerminals({
   ];
 }
 
-// What the terminal a token names is called. A background terminal ends with
-// the app, whatever tab is left of it.
-function terminalName(
-  data: MentionData,
+/** The terminal a handle names: a shell, an Action, an agent's background
+ * terminal, or only a tab of one (a shell of another checkout). */
+export type NamedTerminal = { id: string; name: string } & (
+  | { source: "shell"; shell: TerminalEntry }
+  | { source: "action" | "background" | "tab" }
+);
+
+/** Null once it's closed, undefined when the app can't say yet. A background
+ * terminal ends with the app, whatever tab is left of it. */
+export function terminalNamed(
+  data: Pick<MentionData, "tabs" | "shells" | "background" | "actions">,
   handle: string,
-): string | null | undefined {
+): NamedTerminal | null | undefined {
   const { tabs = [], shells, background, actions } = data;
   const tab = tabs.find(
     (t) => t.kind !== "browser" && handleNames(handle, t.id),
   );
   const shell = shells?.find((s) => handleNames(handle, s.terminalId));
-  if (shell) return shellName(shell, tab);
+  if (shell) {
+    const name = shellName(shell, tab);
+    return { source: "shell", id: shell.terminalId, name, shell };
+  }
   const run = background?.find((t) => handleNames(handle, t.id));
-  if (run) return runName(run);
+  if (run) return { source: "background", id: run.id, name: runName(run) };
   const action = actions?.find((a) => handleNames(handle, a.id));
-  if (action) return action.name;
+  if (action) return { source: "action", id: action.id, name: action.name };
   // A shell of another checkout, which the host reads all the same.
-  if (tab?.kind === "terminal") return tab.title;
+  if (tab?.kind === "terminal") {
+    return { source: "tab", id: tab.id, name: tab.title };
+  }
   return shells && background && actions ? null : undefined;
+}
+
+/** The Browser tab a handle names: null once it's closed, undefined in an app
+ * that has none of them (the phone). */
+export function browserTabNamed(
+  tabs: MentionData["tabs"],
+  handle: string,
+): MentionTab | null | undefined {
+  const tab = tabs?.find(
+    (t) => t.kind === "browser" && handleNames(handle, t.id),
+  );
+  return tab ?? (tabs && null);
+}
+
+/** Whether a click on this chip has something to open: not one that's gone or
+ * that the app can't name, and a folder has nothing to show. */
+export function canOpenMention(chip: MentionChip): boolean {
+  return chip.state === undefined && chip.kind !== "folder";
 }
 
 export function mentionResolver(data: MentionData): ResolveMention {
@@ -328,14 +380,15 @@ export function mentionResolver(data: MentionData): ResolveMention {
     switch (ref.kind) {
       case "thread":
         return threadChip(ref.handle, data.thread(ref.handle));
-      case "terminal":
-        return terminalChip(ref.handle, terminalName(data, ref.handle));
-      case "browser": {
-        const tab = data.tabs?.find(
-          (t) => t.kind === "browser" && handleNames(ref.handle, t.id),
-        );
-        return browserChip(ref.handle, tab ?? (data.tabs && null));
+      case "task":
+        return taskChip(ref.handle, data.task?.(ref.handle));
+      case "terminal": {
+        const found = terminalNamed(data, ref.handle);
+        // Null (closed) and undefined (not told yet) say different things.
+        return terminalChip(ref.handle, found === null ? null : found?.name);
       }
+      case "browser":
+        return browserChip(ref.handle, browserTabNamed(data.tabs, ref.handle));
       case "file": {
         if (!isInside(ref.path)) return null;
         const [folder, name] = splitPath(ref.path);
@@ -353,6 +406,7 @@ export interface Mentioned {
   threads?: string[];
   terminals?: TabMention[];
   browsers?: TabMention[];
+  tasks?: TabMention[];
 }
 
 export function mentionedIn(text: string, resolve: ResolveMention): Mentioned {
@@ -361,6 +415,7 @@ export function mentionedIn(text: string, resolve: ResolveMention): Mentioned {
   const tabs = {
     terminal: new Map<string, TabMention>(),
     browser: new Map<string, TabMention>(),
+    task: new Map<string, TabMention>(),
   };
   for (const { ref } of mentionTokens(text)) {
     const chip = resolve(ref);
@@ -381,5 +436,6 @@ export function mentionedIn(text: string, resolve: ResolveMention): Mentioned {
       ? { terminals: [...tabs.terminal.values()] }
       : {}),
     ...(tabs.browser.size > 0 ? { browsers: [...tabs.browser.values()] } : {}),
+    ...(tabs.task.size > 0 ? { tasks: [...tabs.task.values()] } : {}),
   };
 }

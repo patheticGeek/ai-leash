@@ -114,6 +114,9 @@ export interface PageViewProps {
   fieldRef: RefObject<HTMLTextAreaElement | null>;
   /** The pointer's shape over the page, a CSS keyword. */
   cursor: string;
+  /** Which part of the app it's in. Moving it there keeps its elements, but
+   * WebKit shows a canvas that was moved as empty until it's drawn on. */
+  area: string;
   /** The page is on screen, and this big. */
   onView: (view: BrowserView) => void;
   /** Hands `draw` each new picture, until what it returns is called: then the
@@ -166,6 +169,12 @@ async function drawPicture(
   bitmap.close();
 }
 
+// Not from a picture that's kept: a newer one may be on its way.
+function redraw(canvas: HTMLCanvasElement) {
+  if (canvas.width === 0 || canvas.height === 0) return;
+  canvas.getContext("2d")?.drawImage(canvas, 0, 0);
+}
+
 /** A page that's drawn elsewhere: its pictures, with an unseen text field over
  * them that passes on what's typed and pointed at. A field, because only one
  * gets the system's input methods and paste. */
@@ -177,6 +186,7 @@ export function PageView({
   lastAction,
   fieldRef,
   cursor,
+  area,
   onView,
   followPictures,
   onInput: sendInput,
@@ -282,6 +292,11 @@ export function PageView({
   // The box may stay as it is, such as for another pixel ratio.
   // biome-ignore lint/correctness/useExhaustiveDependencies: what it measures
   useEffect(() => measure(), [size]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: where it was moved
+  useEffect(() => {
+    if (canvasRef.current) redraw(canvasRef.current);
+  }, [area]);
 
   // React's own wheel listener can't keep the app from scrolling.
   const onWheel = useEffectEvent((e: WheelEvent) => {

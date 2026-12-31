@@ -12,6 +12,7 @@ mod search;
 pub(crate) mod selection;
 mod start;
 mod sub_agents;
+pub(crate) mod switch_worktree;
 pub(crate) mod transcript;
 pub mod usage;
 pub(crate) mod worktree;

@@ -70,7 +70,7 @@ export const AtRest: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Attach" }));
     await expect(args.onAttach).toHaveBeenCalled();
     await expect(messagePlaceholder(canvas.getByRole("textbox"))).toBe(
-      "Ask the agent, @ for files/threads/browser/terminal, / for commands, ! for shell",
+      "Ask the agent, @ for files/threads/terminal, / for commands, ! for shell",
     );
   },
 };

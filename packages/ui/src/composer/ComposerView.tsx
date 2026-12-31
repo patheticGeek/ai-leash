@@ -1,6 +1,8 @@
 import {
   droppedChip,
   leadingCommand,
+  type MentionChip,
+  type MentionRef,
   type ResolveMention,
 } from "@ai-leash/core/text";
 import { showsTodoList, type TodoList } from "@ai-leash/core/transcript";
@@ -184,6 +186,9 @@ export interface ComposerViewProps {
   mentions?: ComposerMentions | null;
   // What a mention in the text names, shown as its chip there.
   resolveMention?: ResolveMention;
+  // Ctrl+click (⌘+click on macOS) on a mention's chip: a plain click puts
+  // the caret there. Only for what's there (`canOpenMention`).
+  onOpenMention?: (ref: MentionRef, chip: MentionChip) => void;
   // Whose box it is, when one stands for several: undo doesn't cross over.
   historyKey?: string;
   toolbar?: ComposerToolbarProps;
@@ -244,6 +249,7 @@ export default function ComposerView({
   commandSource,
   mentions,
   resolveMention,
+  onOpenMention,
   historyKey,
   toolbar,
   attachments,
@@ -407,6 +413,7 @@ export default function ComposerView({
           fieldRef={field}
           historyKey={historyKey}
           resolveMention={resolveMention}
+          onOpenMention={onOpenMention}
           dropToken={dropToken}
           dropNote={drop === "self" ? SELF_DROP : null}
           command={leadingCommand(value, commands)}

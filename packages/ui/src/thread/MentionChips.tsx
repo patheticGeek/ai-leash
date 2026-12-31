@@ -56,8 +56,8 @@ export function MentionToken({
 }
 
 // The files a sent message `@`-mentioned (`TextEntry.mentions`), the threads it
-// mentioned (`threads`, full ids) and its terminals and Browser tabs (`tabs`)
-// that its text doesn't show inline as a badge (`ThreadEntry`; a token inside
+// mentioned (`threads`, full ids) and its terminals, Browser tabs and tasks
+// (`tabs`) that its text doesn't show inline as a badge (`ThreadEntry`; a token inside
 // code, say), as chips under it — normally none.
 export default function MentionChips({
   mentions,

@@ -21,7 +21,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   of them) with useFile, FileLinks (a thread's links to them)
                   and useCheckout (whose checkout it is, and what changed there),
                   Git (branches and worktrees) with useGit (the lists, and the
-                  row in Tools),
+                  row in Tools) and useThreadWorktrees (moving a thread to
+                  another),
                   Actions (a checkout's) with useActions, Terminals, Output
                   (what one of those says), Shell (one of the user's own) with
                   useShells, all over useTerminalView (their xterm) and
@@ -36,7 +37,8 @@ src/              containers only, no markup (Biome, as in apps/desktop):
                   useFinishTask and newTaskDraft,
                   connection (what the screens say of it, sending an answer),
                   useWriting (the message box: sending, the queue, commands),
-                  useMentionLookup (what its mention chips name),
+                  useMentionLookup (what its mention chips name), TabMentions
+                  (where a sent message's terminal chip leads),
                   useMessageOptions, useModels (who answers), drafts (what's
                   typed), NewThread (starting one), useNewThread (the same for
                   a thread that isn't there yet) with useCheckouts,

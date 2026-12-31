@@ -11,7 +11,8 @@ export type GitSheet = (typeof GIT_SHEETS)[number];
 export interface GitTool {
   // Undefined until it's known, null when git doesn't know the folder.
   checkout: GitWorktree | null | undefined;
-  // A project's worktrees are here too. A thread stays in its own.
+  // A project's worktrees are here too. A thread has them under its message
+  // box.
   hasWorktrees: boolean;
   // Why there's nothing to open here.
   cannotOpen?: string;

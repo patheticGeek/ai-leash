@@ -180,7 +180,14 @@ export function Item({ product }: ItemProps) {
 
 The page is interactive after **2.6 s** instead of 4.2 s.`,
     ),
-    user(-12 * MINUTE, "Good. What would the smaller photos save?", 80),
+    {
+      ...user(
+        -12 * MINUTE,
+        "Good, it's running in @terminal:demo-server. What would the smaller photos save?",
+        80,
+      ),
+      terminals: [{ handle: "demo-server", title: "Dev server" }],
+    } as DemoItem,
     tool(
       -12 * MINUTE + 8,
       "run_shell_command",

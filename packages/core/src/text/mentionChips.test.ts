@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   browserChip,
+  browserTabNamed,
+  canOpenMention,
   droppedChip,
   fileChip,
   handleNames,
@@ -11,9 +13,12 @@ import {
   mentionResolver,
   mentionTokens,
   type ResolveMention,
+  taskChip,
   terminalChip,
+  terminalNamed,
   threadChip,
 } from "./mentionChips.ts";
+import { taskMentionText } from "./mentions.ts";
 
 const written = (text: string) =>
   mentionTokens(text).map(({ start, end, ref }) => [
@@ -43,6 +48,35 @@ describe("mentionTokens", () => {
 
   it("takes no token from inside a word, or an unfinished one", () => {
     expect(mentionTokens("mail@host.com @ @terminal: @thread:xy")).toEqual([]);
+  });
+});
+
+const TASK = { number: 12, label: "ENG-482", title: "Ship it" };
+
+describe("a task's chip", () => {
+  it("has its ID, or else its number, and its title", () => {
+    expect(taskChip("a1b2c3d4", TASK)).toEqual({
+      kind: "task",
+      label: "ENG-482 · Ship it",
+      detail: "Task · ENG-482 · Ship it",
+    });
+    expect(taskChip("a1b2c3d4", { number: 12, title: "Ship it" }).label).toBe(
+      "Task 12 · Ship it",
+    );
+    expect(taskChip("a1b2c3d4", null)).toMatchObject({
+      label: "Task a1b2c3d4 (deleted)",
+      state: "gone",
+    });
+    expect(taskChip("a1b2c3d4", undefined).state).toBe("unknown");
+  });
+
+  it("is written as the start of its id", () => {
+    const token = taskMentionText("a1b2c3d4-0000-4000-8000-000000000000");
+    expect(token).toBe("@task:a1b2c3d4");
+    expect(mentionTokens(`do ${token}.`)[0].ref).toEqual({
+      kind: "task",
+      handle: "a1b2c3d4",
+    });
   });
 });
 
@@ -125,17 +159,21 @@ describe("mentionedIn", () => {
         ref.handle === "gone00" ? null : "Terminal 2",
       );
     }
+    if (ref.kind === "task") {
+      return taskChip(ref.handle, ref.handle === "gone00" ? null : TASK);
+    }
     return browserChip(ref.handle, { title: "Cart" });
   };
 
   it("lists what's there, each once", () => {
     const text =
-      "@a.ts @a.ts:3 @nope @thread:abcdef @terminal:123456 @terminal:gone00 @browser:654321";
+      "@a.ts @a.ts:3 @nope @thread:abcdef @terminal:123456 @terminal:gone00 @browser:654321 @task:a1b2c3 @task:gone00";
     expect(mentionedIn(text, resolve)).toEqual({
       files: ["a.ts"],
       threads: ["abcdef-full"],
       terminals: [{ handle: "123456", title: "Terminal 2" }],
       browsers: [{ handle: "654321", title: "Cart" }],
+      tasks: [{ handle: "a1b2c3", title: "ENG-482 · Ship it" }],
     });
     expect(mentionedIn("plain @nope", resolve)).toEqual({});
   });
@@ -194,10 +232,52 @@ describe("mentionResolver", () => {
   it("says what has to be read", () => {
     expect(mentionNeeds("@src/a.ts @b @../up @/etc @thread:8d21e0aa")).toEqual({
       threads: ["8d21e0aa"],
+      tasks: [],
       folders: ["src", ""],
       terminals: false,
       browsers: false,
     });
+  });
+});
+
+describe("what a chip opens", () => {
+  it("says which terminal or Browser tab a handle names", () => {
+    expect(terminalNamed(reopened, "3f9a2c1b")).toMatchObject({
+      source: "shell",
+      id: SHELL,
+      name: "Terminal 2",
+    });
+    const action = { id: "dev", name: "Dev", command: "pnpm dev" };
+    expect(terminalNamed({ ...reopened, actions: [action] }, "dev")).toEqual({
+      source: "action",
+      id: "dev",
+      name: "Dev",
+    });
+    // Its tab outlives a background terminal, which there's nothing left of.
+    expect(terminalNamed(reopened, "cafe0123")).toBeNull();
+    // A shell of another checkout has only its tab here.
+    expect(
+      terminalNamed(
+        {
+          ...reopened,
+          shells: [],
+          tabs: [{ id: SHELL, kind: "terminal", title: "Other" }],
+        },
+        "3f9a2c1b",
+      ),
+    ).toEqual({ source: "tab", id: SHELL, name: "Other" });
+    expect(browserTabNamed(reopened.tabs, "c71b44e2")?.id).toBe(PAGE);
+    expect(browserTabNamed([], "c71b44e2")).toBeNull();
+    expect(browserTabNamed(undefined, "c71b44e2")).toBeUndefined();
+  });
+
+  it("opens only what's there, and no folder", () => {
+    expect(canOpenMention(terminalChip("3f9a2c1b", "Terminal 2"))).toBe(true);
+    expect(canOpenMention(terminalChip("3f9a2c1b", null))).toBe(false);
+    expect(canOpenMention(browserChip("c71b44e2", undefined))).toBe(false);
+    const ref = { kind: "file", path: "src" } as const;
+    expect(canOpenMention(fileChip(ref, "folder"))).toBe(false);
+    expect(canOpenMention(fileChip(ref, "file"))).toBe(true);
   });
 });
 

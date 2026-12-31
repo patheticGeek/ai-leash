@@ -69,6 +69,10 @@ pub enum ThreadEntry {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         #[cfg_attr(test, ts(optional, as = "Option<Vec<TabMention>>"))]
         browsers: Vec<TabMention>,
+        /// The tasks it mentions (`@task:<start of the id>`).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(test, ts(optional, as = "Option<Vec<TabMention>>"))]
+        tasks: Vec<TabMention>,
         /// The thread it came from. Left out: the user wrote it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(test, ts(optional))]
@@ -175,12 +179,12 @@ pub enum ThreadEntry {
     Unknown,
 }
 
-/// A terminal or a Browser tab a message mentions.
+/// A terminal, a Browser tab or a task a message mentions.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TabMention {
-    /// As the message has it, after `@terminal:` or `@browser:`.
+    /// As the message has it, after `@terminal:`, `@browser:` or `@task:`.
     pub handle: String,
     /// What it was called when the message was sent.
     pub title: String,
