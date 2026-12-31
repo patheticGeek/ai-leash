@@ -15,6 +15,7 @@ const items = (kind: string, list: object[]) =>
   `\n\n<ai-leash-${kind}-mentions items='${JSON.stringify(list)}'>x</ai-leash-${kind}-mentions>`;
 const shell = { handle: "1a2b3c4d", title: "Terminal 2" };
 const page = { handle: "9f8e7d6c", title: "Cart" };
+const task = { handle: "5e6f7a8b", title: "Task 12 · Ship it" };
 
 describe("terminal and Browser tab mentions", () => {
   it("writes the start of the tab's id as its handle", () => {
@@ -31,6 +32,7 @@ describe("terminal and Browser tab mentions", () => {
       text +
       items("terminal", [{ ...shell, kind: "shell", id: SHELL }]) +
       items("browser", [{ ...page, kind: "browser", id: TAB }]) +
+      items("task", [task]) +
       `\n\n<ai-leash-mentions paths='["a.ts"]'></ai-leash-mentions>`;
     expect(splitMentions(stored)).toEqual({
       text,
@@ -38,6 +40,7 @@ describe("terminal and Browser tab mentions", () => {
       threads: [],
       terminals: [shell],
       browsers: [page],
+      tasks: [task],
     });
     // One inside an attached file says nothing.
     const inFile = `hi\n\n<ai-leash-mentions paths='["a"]'>${items("terminal", [shell])}`;

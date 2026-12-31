@@ -5,13 +5,12 @@ import { Card } from "@astryxdesign/core/Card";
 import { Icon } from "@astryxdesign/core/Icon";
 import { IconButton } from "@astryxdesign/core/IconButton";
 import { HStack, StackItem, VStack } from "@astryxdesign/core/Stack";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { colorVars, spacingVars } from "@astryxdesign/core/theme/tokens.stylex";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import * as stylex from "@stylexjs/stylex";
-import { EllipsisVertical, MessageSquare, Play } from "lucide-react";
+import { EllipsisVertical, Play } from "lucide-react";
 import type { DropData } from "../board/boardDrag";
 import {
   cardLabel,
@@ -20,8 +19,13 @@ import {
   untouchedDays,
 } from "../board/cards";
 import { TaskId } from "../board/TaskId";
-import { DroppedBadge, EpicToken, PriorityBadge } from "../board/TaskMeta";
-import { useElapsed } from "../board/useElapsed";
+import {
+  DroppedBadge,
+  EpicToken,
+  PriorityBadge,
+  PullRequestButton,
+  ThreadIcon,
+} from "../board/TaskMeta";
 import { useUiHost } from "../host";
 import MetaText from "../primitives/MetaText";
 import { rowFocusStyles } from "../primitives/rowActions";
@@ -69,8 +73,6 @@ export interface TouchTaskCardProps {
   // Off under the epic's own title.
   showEpic: boolean;
   isWorking: boolean;
-  // When a thread's turn started (ms since the epoch), while it works.
-  workingSince: number | null;
   // The thread that stands still until the user answers, and for what.
   waiting: { threadId: string; status: ThreadStatus } | null;
   rowProps: RowProps;
@@ -93,7 +95,6 @@ export function TouchTaskCard({
   lane,
   showEpic,
   isWorking,
-  workingSince,
   waiting,
   rowProps,
   canChange,
@@ -151,7 +152,7 @@ export function TouchTaskCard({
       size="lg"
       tabIndex={-1}
       label={`${threads.length}`}
-      icon={<Icon icon={MessageSquare} size="md" />}
+      icon={<ThreadIcon isWorking={isWorking} size="md" />}
       onClick={onOpen}
     />
   ) : threads.length === 1 && !isStartable(task) ? (
@@ -160,7 +161,7 @@ export function TouchTaskCard({
       size="lg"
       tabIndex={-1}
       label="Open thread"
-      icon={<Icon icon={MessageSquare} size="md" />}
+      icon={<ThreadIcon isWorking={isWorking} size="md" />}
       onClick={() => onOpenThread(threads[0].id)}
     />
   ) : canChange && isStartable(task) ? (
@@ -173,6 +174,7 @@ export function TouchTaskCard({
       onClick={onStart}
     />
   ) : null;
+  const hasButtons = action !== null || task.pullRequestUrl !== undefined;
   return (
     <VStack
       ref={setNodeRef}
@@ -232,7 +234,7 @@ export function TouchTaskCard({
           hAlign="between"
           align="center"
           gap={2}
-          xstyle={[styles.footer, !!action && styles.footerWithAction]}
+          xstyle={[styles.footer, hasButtons && styles.footerWithAction]}
         >
           {/* A long epic's token is cut; the rest keeps its width. */}
           {showEpic && epic ? (
@@ -243,27 +245,18 @@ export function TouchTaskCard({
           <StackItem>
             <HStack gap={1.5} align="center">
               {days !== null && <MetaText color="secondary">{days}d</MetaText>}
-              {isWorking && !waiting && (
-                <>
-                  {workingSince !== null && (
-                    <Elapsed startedAtMs={workingSince} />
+              {hasButtons && (
+                <HStack>
+                  {task.pullRequestUrl && (
+                    <PullRequestButton url={task.pullRequestUrl} size="lg" />
                   )}
-                  <StatusDot
-                    variant="accent"
-                    isPulsing
-                    label="A thread is working"
-                  />
-                </>
+                  {action}
+                </HStack>
               )}
-              {action}
             </HStack>
           </StackItem>
         </HStack>
       </Card>
     </VStack>
   );
-}
-
-function Elapsed({ startedAtMs }: { startedAtMs: number }) {
-  return <MetaText color="secondary">{useElapsed(startedAtMs)}</MetaText>;
 }

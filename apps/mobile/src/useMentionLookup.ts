@@ -19,6 +19,7 @@ import {
 import type { CheckoutRef, FolderEntry } from "@ai-leash/core/types";
 import { useEffect, useState } from "react";
 import type { ComputerHost } from "./link/computerHosts";
+import { useFoundTasks } from "./useFoundTasks";
 
 type Named = { id: string; label: string } | null;
 
@@ -122,6 +123,8 @@ export function useMentionLookup(
     }
   }, [loader, missing]);
 
+  const tasks = useFoundTasks(computer, needs.tasks);
+
   const { shells, background, actions } = useTerminalSources(computer, {
     isNeeded: needs.terminals,
     threadId,
@@ -151,6 +154,10 @@ export function useMentionLookup(
       return row
         ? { id: row.id, label: threadSourceLabel(row) }
         : found[handle];
+    },
+    task: (handle) => {
+      const answer = tasks[handle];
+      return answer && (answer.task ?? null);
     },
     shells,
     background,

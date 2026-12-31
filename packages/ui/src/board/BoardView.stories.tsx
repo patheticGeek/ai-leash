@@ -81,7 +81,7 @@ function StoryBoard({
           onOpenTask={(task) => setLast(`open ${task.id}`)}
           onStartTask={(task) => setLast(`start ${task.id}`)}
           onOpenThread={(threadId) => setLast(`thread ${threadId}`)}
-          onMentionThread={(threadId) => setLast(`mention ${threadId}`)}
+          onMentionTask={(task) => setLast(`mention ${task.id}`)}
           onMoveTask={(task, { status, beforeId, epicId, isDropped }) => {
             setLast(
               `${isDropped ? "drop" : "move"} ${task.id} to ${status} before ${beforeId ?? "the end"}${epicId === undefined ? "" : `, epic ${epicId}`}`,
@@ -184,13 +184,14 @@ export const Columns: Story = {
 };
 
 // Shift+F10 opens the card's menu, which has its buttons' actions too, and
-// Esc comes back to the card. A card with a thread opens or mentions it.
+// Esc comes back to the card. Any card's task can be mentioned, and one with a
+// thread opens it.
 export const CardMenu: Story = {
   play: async ({ canvas, userEvent }) => {
     await tabToCards(userEvent);
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");
     let menu = await focusedMenu();
-    for (const label of ["Open", "Start", "Move to"]) {
+    for (const label of ["Open", "Start", "Mention in thread", "Move to"]) {
       await expect(within(menu).getByText(label)).toBeInTheDocument();
     }
     await userEvent.keyboard("{Escape}");
@@ -203,17 +204,15 @@ export const CardMenu: Story = {
     await expect(within(menu).queryByText("Start")).toBeNull();
     await expect(within(menu).getByText("Open thread")).toBeInTheDocument();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
-    await expect(
-      canvas.getByText(`Last: mention ${WORKING_THREAD}`),
-    ).toBeInTheDocument();
+    await expect(canvas.getByText("Last: mention t5")).toBeInTheDocument();
   },
 };
 
 const openExternal = fn();
 const HOST = createStaticUiHost({ openExternal });
 
-// A task's ID is a link to its issue, and the card's menu has its pull request
-// too. A click on it doesn't open the card.
+// A task's ID is a link to its issue, and its pull request has a button beside
+// its thread's; the menu has both. A click on one doesn't open the card.
 export const TaskLinks: Story = {
   decorators: [
     (Story) => (
@@ -227,6 +226,13 @@ export const TaskLinks: Story = {
     const { issueUrl, pullRequestUrl } = BOARD.tasks[5];
     await userEvent.click(within(card(canvas, 6)).getByText("ENG-482"));
     await expect(openExternal).toHaveBeenLastCalledWith(issueUrl);
+    await userEvent.click(within(card(canvas, 6)).getByLabelText("Open PR #7"));
+    await expect(openExternal).toHaveBeenLastCalledWith(pullRequestUrl);
+    // With no issue its ID is no link.
+    await expect(
+      within(card(canvas, 4)).queryByRole("link", { hidden: true }),
+    ).toBeNull();
+    openExternal.mockClear();
     await expect(canvas.getByText("Last: nothing yet")).toBeInTheDocument();
     card(canvas, 6).focus();
     await userEvent.keyboard("{Shift>}{F10}{/Shift}");

@@ -42,18 +42,23 @@ impl Backend for NativeBackend {
     ) -> BoxFuture<'a, Result<(), String>> {
         Box::pin(async move {
             let state = &ctx.state;
-            // `@thread:`, `@terminal:`, `@browser:` and `@path` mentions ride
-            // along inside the message (see `board::thread_mentions`,
-            // `tab_mentions` and `mentions`).
+            // `@thread:`, `@task:`, `@terminal:`, `@browser:` and `@path`
+            // mentions ride along inside the message (see
+            // `board::thread_mentions`, `board::task_mentions`, `tab_mentions`
+            // and `mentions`).
             let from = crate::commands::top_level_thread_id(state, thread_id);
             let refs = crate::board::thread_mentions::resolve(state, &from, &message);
+            let tasks = crate::board::task_mentions::resolve(state, &from, &message);
             let tabs = crate::tab_mentions::resolve(state, thread_id, &message);
             let files = crate::commands::get_thread_cwd(state, thread_id)
                 .map(|root| crate::mentions::resolve(&root, &message))
                 .unwrap_or_default();
             let content = crate::mentions::attach_contents(
                 &crate::tab_mentions::attach_context(
-                    &crate::board::thread_mentions::attach_context(&message, &refs),
+                    &crate::board::task_mentions::attach_context(
+                        &crate::board::thread_mentions::attach_context(&message, &refs),
+                        &tasks,
+                    ),
                     &tabs,
                 ),
                 &files,

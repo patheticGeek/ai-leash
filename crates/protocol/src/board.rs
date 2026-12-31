@@ -237,6 +237,26 @@ pub struct TaskResult {
     pub task: BoardTask,
 }
 
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+pub struct FindTaskParams {
+    /// An id, or its start as `@task:` has it (six characters or more).
+    pub handle: String,
+}
+
+/// Neither when there's no such task, or more than one.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]
+#[serde(rename_all = "camelCase")]
+pub struct FoundTask {
+    /// With its description and pick, if it has any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<BoardTask>,
+    /// Whose board it's on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+}
+
 /// It goes to the end of its column.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS), ts(optional_fields))]

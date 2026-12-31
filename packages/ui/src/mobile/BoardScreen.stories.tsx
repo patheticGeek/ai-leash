@@ -55,7 +55,7 @@ const meta = {
     sheetTask: null,
     onOpenMenu: fn(),
     onAskStart: fn(),
-    onMentionThread: fn(),
+    onMentionTask: fn(),
     onMove: fn(),
     onDrop: fn(),
     onFinishTasks: fn(),
@@ -161,14 +161,13 @@ export const InProgress: Story = {
       "One tab stop per list",
     ]);
     // As the desktop's card: its size and priority on top, and at the bottom its
-    // epic, how long it's been at it, and its thread.
+    // epic and its thread, typing as it works.
     const [card] = within(
       canvas.getByRole("listbox", { name: "In progress" }),
     ).getAllByRole("option");
     const inCard = within(card);
     await expect(inCard.getByText(/^Task 5/)).toBeVisible();
-    await expect(inCard.getByText("3m 12s")).toBeVisible();
-    await expect(inCard.getByLabelText("A thread is working")).toBeVisible();
+    await expect(card).toHaveAccessibleName(/, a thread is working$/);
     await userEvent.click(
       inCard.getByRole("button", { name: "Open thread", hidden: true }),
     );
@@ -451,7 +450,7 @@ export const ReadOnly: Story = {
   args: {
     status: "todo",
     cannotChange: READ_ONLY,
-    onMentionThread: undefined,
+    onMentionTask: undefined,
   },
   play: async ({ canvas, userEvent }) => {
     // One line, and all of it in a sheet.
@@ -624,7 +623,7 @@ const DROPPED = {
   })),
 };
 
-// Its ID leads to its issue, or else its pull request; the menu has both.
+// Its ID leads to its issue, and its pull request has a button; the menu has both.
 export const LinkedCard: Story = {
   play: async ({ args, canvas, userEvent }) => {
     const [, card] = within(
@@ -633,6 +632,9 @@ export const LinkedCard: Story = {
     await expect(
       within(card).getByRole("link", { name: "ENG-482", hidden: true }),
     ).toHaveAttribute("href", "https://example.atlassian.net/browse/ENG-482");
+    await expect(
+      within(card).getByRole("button", { name: "Open PR #7", hidden: true }),
+    ).toBeVisible();
     await userEvent.click(
       within(card).getByRole("button", { name: "Task actions", hidden: true }),
     );

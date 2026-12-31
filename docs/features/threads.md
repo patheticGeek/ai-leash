@@ -2090,7 +2090,7 @@ tabs](#mention-a-terminal-or-a-browser-tab).
 
 The message box draws each mention it recognises as a chip in the line of text:
 the kind's icon and the thing's name (a file's name and lines, a folder's name,
-a thread's title, a terminal's name such as **Terminal 2**, a Browser tab's page
+a thread's title, a task's ID and title, a terminal's name such as **Terminal 2**, a Browser tab's page
 title). Hovering shows the kind and the full name: a file's path, a tab's
 address. The text underneath is still the token (`@terminal:3f9a2c1b`), so
 drafts, the host API and what's sent are the same with or without chips.
@@ -2103,8 +2103,8 @@ half-written. A pick or a drop writes a space after the token; if deleting a
 chip would leave only spaces in the box, they go with it, so the box is empty
 again.
 
-- A thread, terminal or Browser tab that's gone (a closed shell or tab, a
-  deleted thread) is a dashed, muted chip with the handle: **Terminal 3f9a2c1b
+- A thread, task, terminal or Browser tab that's gone (a closed shell or tab, a
+  deleted thread or task) is a dashed, muted chip with the handle: **Terminal 3f9a2c1b
   (closed)**, **Thread 8d21e0aa (deleted)**.
 - A token the app can't place stays text: an `@` naming no file in the working
   directory, or an ordinary `@word`. So do paths the file tree hides, such as
@@ -2123,7 +2123,7 @@ names](#open-what-a-mention-names), as you do a link in a
 around a chip never takes you away. The phone has no Ctrl key: a tap there puts
 the caret, and chips open from sent messages.
 
-While something you can mention is dragged over a message box (a thread, or a
+While something you can mention is dragged over a message box (a thread, task,
 file, terminal or Browser tab, from a tab, the nav panel, the board or the file
 tree), the box shows the chip it would add, dashed, at the caret, or at the end if you never put the caret anywhere else. It isn't in
 the message until you drop it, which writes it right there. Move away and it
@@ -2153,17 +2153,18 @@ Select a mention's chip in a sent message, or focus it and press **Enter**
   terminal's. If there's none, one is opened in the side panel. A shell whose tab
   is beside another thread is shown there.
 - **A Browser tab** comes forward, in the thread it's beside.
+- **A task** opens on its project's board.
 
-A chip for something that's gone (a deleted thread, a closed shell or Browser
+A chip for something that's gone (a deleted thread or task, a closed shell or Browser
 tab, a background terminal that ended with the app) is dashed and does nothing.
-On the phone, threads, files and terminals open: a terminal as its own screen,
+On the phone, threads, tasks, files and terminals open: a terminal as its own screen,
 as from **Terminals** or **Actions**, where the phone's access lets it. Browser
 tabs aren't on the phone, so their chips only name them.
 
 In the box, `ComposerView`'s `onOpenMention` is told what was Ctrl+clicked, for
 a chip `canOpenMention` allows. In the transcript, threads and files open through
-the surface's `onOpenThread` and the host's `openPath`, and a terminal or
-Browser tab through `ThreadSurface.ResolveTabMention`, which looks each one up
+the surface's `onOpenThread` and the host's `openPath`, and a terminal,
+Browser tab or task through `ThreadSurface.ResolveTabMention`, which looks each one up
 with the same rules as the box's chips (`terminalNamed`, `browserTabNamed` in
 `packages/core/src/text/mentionChips.ts`). The desktop's are
 `features/thread/openMention.ts` and `containers/ResolveTabMention.tsx`, the
@@ -2255,6 +2256,25 @@ emoji newer than your system's emoji font shows as an empty box. `useEmojiPicker
 `packages/ui/src/composer/` are the menu, built on `ComposerMenu` like the other
 two.
 
+## Mention a task
+
+Drag a card from a project's board onto any thread's message box, such as the
+project thread's, or pick **Mention in thread** in the card's **⋯**. Any task can
+be mentioned, with or without a thread, also in another project's threads. It's
+written as `@task:<handle> ` (the start of the task's id) and shown as a
+[chip](#mentions-in-the-message-box) with its ID, or else `Task 12`, and its title.
+
+When you send, the agent gets the task as `read_task` has it: its status,
+priority, size, epic, links, description and threads. All of a message's tasks
+share the limit of a tool's output (20 KB). For a task of another project it's
+told that its own board tools don't reach that board. Selecting the chip [opens
+the task](#open-what-a-mention-names).
+
+The stored message gets an `<ai-leash-task-mentions>` trailer, right after the
+thread mentions', with `items='[{"handle", "title"}]'`; a user entry carries them
+as `tasks`. The code is `crates/core/src/board/task_mentions.rs`. The apps look a
+handle up with `board.find_task`.
+
 ## Mention a thread
 
 To point the agent at another thread, drag the thread onto any thread's message
@@ -2268,7 +2288,6 @@ shows and `read_thread` and `send_message` take), shown as a
   project, and a project's own row (its project thread).
 - **A thread tab**: the Agent tab, the Project thread tab, a side thread or a
   sub-agent's transcript tab.
-- **A board task card** that has a thread.
 
 While a thread is over a message box, the box [shows the chip to
 be](#mentions-in-the-message-box). Over the dragged thread's own box it says **A

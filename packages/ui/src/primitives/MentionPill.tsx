@@ -13,6 +13,7 @@ import {
   Globe,
   MessageSquare,
   MessageSquareOff,
+  SquareKanban,
   SquareTerminal,
 } from "lucide-react";
 import { useRef } from "react";
@@ -22,6 +23,7 @@ const ICONS = {
   file: FileText,
   folder: Folder,
   thread: MessageSquare,
+  task: SquareKanban,
   subAgent: Bot,
   terminal: SquareTerminal,
   browser: Globe,
@@ -57,7 +59,7 @@ const styles = stylex.create({
   },
 });
 
-// The one chip for something a message mentions (a file, folder, thread,
+// The one chip for something a message mentions (a file, folder, thread, task,
 // terminal or Browser tab), in the message box and in a sent message: its
 // kind's icon and its name, its kind and full name on hover (`tooltip`).
 export default function MentionPill({

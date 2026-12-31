@@ -1,7 +1,7 @@
 import { BOARDS, useTopic } from "@ai-leash/client/topics";
 import type { BoardColumn } from "@ai-leash/core/board";
 import { supports } from "@ai-leash/core/remote";
-import { taskLabel, threadMentionText } from "@ai-leash/core/text";
+import { taskLabel, taskMentionText } from "@ai-leash/core/text";
 import type {
   BoardTask,
   EpicPatch,
@@ -226,16 +226,16 @@ export function Board({
       sheetTask={sheetTask}
       onOpenMenu={(task) => openOnTask("card", task)}
       onAskStart={(task) => openOnTask("start", task)}
-      onMentionThread={
+      onMentionTask={
+        // An older computer doesn't know what's mentioned.
+        supports(current, "board.find_task") &&
+        canWrite &&
         // It may have to be made first.
-        canWrite && (projectThread || !cannotChange)
-          ? (threadId) =>
+        (projectThread || !cannotChange)
+          ? (task) =>
               withProjectThread((id) => {
-                mentionInDraft(
-                  drafts,
-                  { threadId: id },
-                  threadMentionText(threadId),
-                );
+                const mention = taskMentionText(task.id);
+                mentionInDraft(drafts, { threadId: id }, mention);
                 openThread(id);
               })
           : undefined

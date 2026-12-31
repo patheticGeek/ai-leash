@@ -384,8 +384,9 @@ swipe sideways, for another column. The first time it opens on **In progress**, 
 the column you looked at last.
 
 - **A card** has what the computer's has: the task's ID, size and priority, its title,
-  then its epic and, while its thread works, for how long. When the thread waits for you,
-  its button says for what. An ID that's a link opens the task's issue, or its pull request.
+  then its epic and its thread button, whose icon has three moving dots while the thread works. When the thread waits for you,
+  its button says for what. An ID that's a link opens the task's issue, and the button at
+  the bottom its pull request.
   In **Backlog**, **Todo** and **Review**, `30d` is how long nobody has touched it.
 - **Tap a card** to open the task, or its thread button for its thread. With several threads
   the button has their number, and opens the task, which lists them.
@@ -434,7 +435,8 @@ What you've typed stays on the phone until you create it.
 **Tools** has the **project thread**, to plan work and start tasks by talking to an agent,
 the project's [branches and worktrees](#branches-and-worktrees), and the [diff](#what-changed),
 the [files](#files) and the [Actions and terminals](#actions-and-terminals) of its main checkout.
-**Mention in thread**, in a card's **⋯**, puts the task's thread in a message to it. When
+**Mention in thread**, in a card's **⋯**, puts the task in a message to it (not with an
+older AI Leash on the computer). When
 the project thread waits for you, the board says so.
 
 Every phone that's allowed to connect can look at the boards and tasks. On **Read** nothing on

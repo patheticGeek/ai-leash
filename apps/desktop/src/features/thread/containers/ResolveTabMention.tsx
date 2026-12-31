@@ -1,16 +1,51 @@
-import { browserTabNamed, terminalNamed } from "@ai-leash/core/text";
+import {
+  browserTabNamed,
+  type TabMentionKind,
+  terminalNamed,
+} from "@ai-leash/core/text";
 import type { ResolveTabMentionProps } from "@ai-leash/ui/thread";
+import { useQuery } from "@tanstack/react-query";
+import { foundTaskQuery } from "@/data/board";
 import { useAppStore } from "@/store";
 import { useMentionSources } from "../hooks/useMentionLookup";
-import { openTabMention } from "../openMention";
+import { openTabMention, openTaskMention } from "../openMention";
 
-// The transcript's lookup of a mentioned terminal or Browser tab
-// (`ThreadSurface.ResolveTabMention`) over the thread on screen's: its shells,
-// Actions, background terminals and tabs, as its message box names them.
+interface ResolveProps extends Pick<ResolveTabMentionProps, "children"> {
+  handle: string;
+}
+
+// The transcript's lookup of a mentioned terminal, Browser tab or task
+// (`ThreadSurface.ResolveTabMention`).
 export default function ResolveTabMention({
-  mention: { tab: kind, handle },
+  mention: { tab, handle },
   children,
 }: ResolveTabMentionProps) {
+  return tab === "task" ? (
+    <ResolveTask handle={handle}>{children}</ResolveTask>
+  ) : (
+    <ResolveTab kind={tab} handle={handle}>
+      {children}
+    </ResolveTab>
+  );
+}
+
+function ResolveTask({ handle, children }: ResolveProps) {
+  const { data } = useQuery(foundTaskQuery(handle));
+  return children({
+    isGone: data !== undefined && !data.task,
+    onOpen: data?.task
+      ? () => void openTaskMention(handle).catch(console.error)
+      : undefined,
+  });
+}
+
+// Over the thread on screen's shells, Actions, background terminals and tabs, as
+// its message box names them.
+function ResolveTab({
+  kind,
+  handle,
+  children,
+}: ResolveProps & { kind: TabMentionKind }) {
   const threadId = useAppStore((s) => s.activeThreadId);
   const isTerminal = kind === "terminal";
   const sources = useMentionSources(threadId, {

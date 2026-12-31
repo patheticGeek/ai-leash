@@ -23,14 +23,17 @@ export function taskSearchText({ number, label }: NamedTask): string {
   return label ? `${label} ${numbered}` : numbered;
 }
 
-interface TaskLinks {
-  issueUrl?: string;
-  pullRequestUrl?: string;
-}
+// A task by its ID and title, where nothing else says which it is.
+export const taskTitle = (task: NamedTask & { title: string }): string =>
+  `${taskLabel(task)} · ${task.title}`;
 
-// Where a task's ID leads: its issue, or else its pull request.
-export const taskUrl = (task: TaskLinks): string | undefined =>
-  task.issueUrl ?? task.pullRequestUrl;
+// What a link to a pull request is called: `PR #7`, or `PR` when its address
+// doesn't say the number the way GitHub, GitLab, Bitbucket or Forgejo do.
+export function pullRequestLabel(url: string): string {
+  const path = /\/(?:pull|pulls|pull-requests|merge_requests)\/(\d+)(?![^/?#])/;
+  const number = path.exec(url)?.[1];
+  return number ? `PR #${number}` : "PR";
+}
 
 // Why a link can't be saved as it's typed, by the host's own rule
 // (`db::tasks::clean_url`). Nothing typed is no link.

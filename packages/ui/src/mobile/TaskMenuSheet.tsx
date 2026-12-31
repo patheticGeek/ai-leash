@@ -2,7 +2,6 @@ import {
   type BoardColumn,
   STATUS_LABELS,
   TASK_STATUSES,
-  threadsOf,
 } from "@ai-leash/core/board";
 import { taskLabel } from "@ai-leash/core/text";
 import type { BoardTask } from "@ai-leash/core/types";
@@ -15,7 +14,7 @@ import {
   Play,
   SquareArrowOutUpRight,
 } from "lucide-react";
-import { isStartable, taskPlaces, threadName } from "../board/cards";
+import { isStartable, taskPlaces } from "../board/cards";
 import { STATUS_DOT } from "../board/taskColors";
 import { useUiHost } from "../host";
 import type { BoardSheet } from "./boardSheets";
@@ -43,7 +42,7 @@ export interface TaskMenuSheetProps {
   onStart: (task: BoardTask) => void;
   onOpenThread: (threadId: string) => void;
   // Left out when no message can be written from here.
-  onMentionThread?: (threadId: string) => void;
+  onMentionTask?: (task: BoardTask) => void;
   // At the end of that column.
   onMove: (task: BoardTask, status: BoardColumn) => void;
   // Left out when the computer knows no dropped tasks.
@@ -62,7 +61,7 @@ export function TaskMenuSheet({
   onOpen,
   onStart,
   onOpenThread,
-  onMentionThread,
+  onMentionTask,
   onMove,
   onDrop,
 }: TaskMenuSheetProps) {
@@ -87,17 +86,16 @@ export function TaskMenuSheet({
         ]
       : []),
     ...openThreadRows(task, onOpenThread),
-    ...(onMentionThread
-      ? threadsOf(task).map((thread, _, { length }) => ({
-          id: `mention ${thread.id}`,
-          label:
-            length > 1
-              ? `Mention “${threadName(thread)}”`
-              : "Mention in thread",
-          description: "In a message to the project thread",
-          icon: AtSign,
-          run: () => onMentionThread(thread.id),
-        }))
+    ...(onMentionTask
+      ? [
+          {
+            id: "mention",
+            label: "Mention in thread",
+            description: "In a message to the project thread",
+            icon: AtSign,
+            run: () => onMentionTask(task),
+          },
+        ]
       : []),
     ...taskPlaces(task).map(({ url, ...place }) => ({
       ...place,
