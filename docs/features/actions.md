@@ -93,7 +93,8 @@ stopped and exited lines are dimmed. `read_action` returns the line too.
 The last run's output is kept after it stops or exits, until the Action runs
 again or AI Leash quits; it's held in memory, not saved across restarts. An agent can still read it with `read_action`, which also reports the
 run's status and exit code, and can ask for only the output that arrived
-since its previous read.
+since its previous read, or [wait for a text](./terminal.md#waiting-for-output)
+in it, such as that the server is ready.
 
 ## Edit or delete an Action
 

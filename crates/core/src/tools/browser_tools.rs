@@ -995,6 +995,7 @@ impl Call<'_> {
         Ok(ToolOutput {
             text: self.about(),
             images: vec![picture],
+            diff: None,
         })
     }
 }

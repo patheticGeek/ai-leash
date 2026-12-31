@@ -216,6 +216,27 @@ one-shot job. The agent can also read the output at any time with
 `read_terminal` (as plain text, without colours or redrawn progress lines),
 type into the command or stop it.
 
+#### Waiting for output
+
+An agent is told when a command ends, but not what it prints on the way. To know
+that a server is up, it reads with `wait_for_text` instead of guessing with
+`sleep`. The call comes back as soon as one of these happens, says which, and has
+the output with it:
+
+- the text is in the output, also if it was there already
+- the command ends first, with how it ended, so a server that crashed
+  doesn't take up the whole wait
+- the time is up: `timeout_secs`, 120 seconds unless the agent says otherwise and
+  600 at most, as for `shell`. The command keeps running
+- you stop the turn
+
+It looks for exactly that text, in the output without colours and cursor moves,
+and with `since` only in what came after that. `read_action` can wait in the same
+way for an [Action](./actions.md), and `read_terminal` for a terminal you mentioned
+(in a shell of yours, `since` doesn't count). The code is
+`tools/wait_for_text.rs`. The MCP bridge answers a call that waits apart from the
+others, so the agent can go on with those.
+
 What's kept, and when commands end:
 
 - Each command keeps its last 256 KB of output; older output is dropped

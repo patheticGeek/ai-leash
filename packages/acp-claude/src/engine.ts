@@ -78,6 +78,9 @@ import {
 import { TaskList } from "./todos.js";
 import {
   describeTool,
+  EDIT_FILES_TOOL,
+  EXPLORE_TOOL,
+  editsPlainFiles,
   PLAN_TOOLS,
   PROPOSAL_PLAN_ID,
   resultText,
@@ -206,11 +209,24 @@ function defaultRead(path: string): string | undefined {
  * `setModel()` and `setPermissionMode()` work before and between turns
  * (`claude-config.md` §5, §6).
  */
+/** What Claude is told of `Write` when the client has its own file tools. */
+const WRITE_IS_FOR_PLANS =
+  "The Write tool is only for the plan file in plan mode. Create and change files with AI Leash's edit_files, or with Bash outside the project.";
+
+/**
+ * Goes with `clientFileEdits`. In Full access Claude Code tells Claude that it
+ * can read with `cat` and `sed -n` and edit with `sed`, heredocs and scripts,
+ * and Claude then drifts back to those.
+ */
+const FILE_TOOLS_FIRST =
+  "Read and search the project's files with AI Leash's explore, and change them with its edit_files. This also holds where you're told that you can do so through Bash (cat, head, sed, grep, find, heredocs, scripts), as in bypass permissions mode: the user only sees a diff of what edit_files changes. If explore cuts an answer, raise its max_output or read the ranges it names, rather than going to Bash. Use Bash to run things (tests, builds, git), and for files outside the project.";
+
 export class ClaudeEngine implements Engine {
   readonly info;
   readonly history;
   /** Images go to Claude as base64 `image` blocks. */
   readonly images = true;
+  readonly fileEdits = true;
   /**
    * `rate_limit_event`s and the usage read become quota snapshots, one for
    * the login across every session (`quota.ts`).
@@ -458,6 +474,8 @@ export class ClaudeEngine implements Engine {
       if (text?.trim())
         parts.push(`# Project instructions (AGENTS.md)\n\n${text.trim()}`);
     }
+    if (setup.clientFileEdits)
+      parts.push(`${FILE_TOOLS_FIRST} ${WRITE_IS_FOR_PLANS}`);
     return parts.length ? parts.join("\n\n---\n\n") : undefined;
   }
 
@@ -715,6 +733,10 @@ export class ClaudeEngineSession implements EngineSession {
       // The client's messaging replaces Claude Code's: `SendMessage` and
       // `ListAgents` reach its own agents and other local Claude sessions.
       ...(this.setup.clientMessaging ? ["SendMessage", "ListAgents"] : []),
+      // The client's `edit_files` replaces this. `Write` stays for the plan
+      // file only (`onFileTool`): with it off, Claude writes that with `Bash`,
+      // which plan mode refuses (probed on 2.1.352).
+      ...(this.setup.clientFileEdits ? ["Edit"] : []),
     ];
     return {
       ...this.engine.baseOptions(this.setup.cwd),
@@ -743,6 +765,16 @@ export class ClaudeEngineSession implements EngineSession {
       hooks: {
         PostCompact: [{ hooks: [this.onPostCompact] }],
         Stop: [{ hooks: [this.onStop] }],
+        ...(this.setup.clientFileEdits
+          ? {
+              PreToolUse: [
+                {
+                  matcher: `Write|${EDIT_FILES_TOOL}|${EXPLORE_TOOL}`,
+                  hooks: [this.onFileTool],
+                },
+              ],
+            }
+          : {}),
       },
       // Claude Code's own prompt plus ours, rendered fresh on every start
       // (`snapshot: false`), so a changed append takes effect on the next
@@ -1049,6 +1081,41 @@ export class ClaudeEngineSession implements EngineSession {
     const level = (input as { effort?: { level?: unknown } }).effort?.level;
     if (typeof level === "string") this.turnEffort = level;
     return {};
+  };
+
+  /**
+   * What the client's file tools (`clientFileEdits`) need of Claude Code:
+   *
+   * - `explore` only reads, and only the project, so it's never asked about.
+   *   An `allowedTools` rule doesn't do that in plan mode (probed).
+   * - `edit_files`: Auto-review allows Claude Code's own edits in the folder
+   *   without asking its classifier, but not an MCP tool's, so it's allowed
+   *   here. Not where the folder keeps settings and hooks, which are run or
+   *   obeyed: those stay the classifier's.
+   * - `Write` is there for the plan file. Anything else goes to `edit_files`.
+   */
+  private readonly onFileTool: HookCallback = async (input) => {
+    if (input.hook_event_name !== "PreToolUse") return {};
+    const decide = (
+      permissionDecision: "allow" | "deny",
+      permissionDecisionReason?: string,
+    ) => ({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse" as const,
+        permissionDecision,
+        ...(permissionDecisionReason ? { permissionDecisionReason } : {}),
+      },
+    });
+    const isPlanning =
+      input.permission_mode === "plan" || this.agentMode === "plan";
+    if (input.tool_name === EXPLORE_TOOL) return decide("allow");
+    if (input.tool_name === "Write")
+      return isPlanning ? {} : decide("deny", WRITE_IS_FOR_PLANS);
+    const isAllowed =
+      this.level === "auto-review" &&
+      !isPlanning &&
+      editsPlainFiles(input.tool_input);
+    return isAllowed ? decide("allow") : {};
   };
 
   private readonly onPostCompact: HookCallback = async (input) => {

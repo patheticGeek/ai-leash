@@ -95,7 +95,8 @@ export const QUESTION_FILLER_FIELD = "isMessageFiller";
  * - `clientProvides`: tools the client gives the agent that replace the
  *   vendor's own, which the agent then turns off so the model can't pick
  *   them instead: `"subAgents"` (AI Leash's `spawn_sub_agent` and co.),
- *   `"messaging"` (its `send_message` / `list_chats`).
+ *   `"messaging"` (its `send_message` / `list_chats`), and `"fileEdits"`
+ *   (its `edit_files`), only for an agent that lists it (`replaces`).
  * - `seedHistory: HistoryEntry[]` (experimental, `session/new` only):
  *   history to import before the first prompt. Tool calls in it are never
  *   re-run.
@@ -115,6 +116,12 @@ export interface ExtensionAdvertisement {
   methods: string[];
   /** `session/new` `_meta` fields the agent reads (`SessionSetupMeta`). */
   sessionSetup: string[];
+  /**
+   * What the agent takes in `clientProvides` beside `"subAgents"` and
+   * `"messaging"`. The client gives it these tools only then: an agent that
+   * kept its own as well would have two of each.
+   */
+  replaces?: string[];
 }
 
 export function extensionAdvertisement(
@@ -123,6 +130,7 @@ export function extensionAdvertisement(
     history?: boolean;
     /** The engine takes `seedHistory` (defaults to `history`). */
     seeds?: boolean;
+    fileEdits?: boolean;
   } = {},
 ): Record<string, unknown> {
   const ad: ExtensionAdvertisement = {
@@ -139,6 +147,7 @@ export function extensionAdvertisement(
       "clientProvides",
       ...((features.seeds ?? features.history) ? ["seedHistory"] : []),
     ],
+    ...(features.fileEdits ? { replaces: ["fileEdits"] } : {}),
   };
   return { [EXT_NAMESPACE]: ad };
 }

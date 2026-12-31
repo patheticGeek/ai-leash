@@ -171,6 +171,9 @@ pub struct AppStateInner {
     /// What waits for the user — see `prompts.rs`.
     pub prompts: crate::prompts::Prompts,
     pub cancellations: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    /// Says whose turn was stopped (`backend::cancel`), to a tool call that
+    /// waits for something.
+    pub turn_stops: tokio::sync::broadcast::Sender<String>,
     /// Threads with a turn in flight right now, either backend — kept by
     /// `thread::turn_started`.
     pub generating: Mutex<HashSet<String>>,
@@ -210,6 +213,9 @@ pub struct AppStateInner {
     pub quotas_told: Mutex<()>,
     /// The same for a message box's draft — see `drafts.rs`.
     pub drafts_told: Mutex<()>,
+    /// Of the edits external agents made with `edit_files`, until their calls
+    /// are over.
+    pub edit_diffs: crate::tools::edit_files::Diffs,
     /// SQLite-backed thread history — see `db.rs`.
     pub db: Db,
     /// One entry per thread_id (a project's path) that currently has a live
@@ -304,6 +310,7 @@ impl AppState {
             thread_messages: Default::default(),
             prompts: Default::default(),
             cancellations: Default::default(),
+            turn_stops: tokio::sync::broadcast::channel(64).0,
             generating: Default::default(),
             live_threads: Default::default(),
             reconnect_after_turn: Default::default(),
@@ -312,6 +319,7 @@ impl AppState {
             message_queue: Default::default(),
             background_results: Default::default(),
             touched_dirs: Default::default(),
+            edit_diffs: Default::default(),
             context_usage: Default::default(),
             thread_locks: Default::default(),
             watches: Default::default(),

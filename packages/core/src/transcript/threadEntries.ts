@@ -129,6 +129,7 @@ export function entryOf(item: ThreadItem): PanelEntry | null {
         args: call.arguments,
         ...(call.kind ? { toolKind: call.kind } : {}),
         ...(call.locations ? { locations: call.locations } : {}),
+        ...(call.diff ? { diff: call.diff } : {}),
         ...(result === undefined ? {} : { result }),
         ...(output === undefined ? {} : { liveOutput: output }),
         ...(subAgents ? { subAgents } : {}),

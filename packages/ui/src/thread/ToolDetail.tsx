@@ -1,6 +1,7 @@
 import {
   isToolError,
   type PanelEntry,
+  patchFiles,
   type QuestionCall,
 } from "@ai-leash/core/transcript";
 import type { Plan, PlanItemStatus } from "@ai-leash/core/types";
@@ -121,8 +122,30 @@ export function BrowserCallExtras({ isRunning }: { isRunning: boolean }) {
   );
 }
 
-// A tool call's expanded detail: its input and its output (titled "Error"
-// when the result is one), or, while it runs, what it has output so far.
+// What a call changed, a diff per file.
+function PatchDetail({ patch }: { patch: string }) {
+  return (
+    <VStack gap={2} width="100%">
+      {patchFiles(patch).map(({ path, isNew, hunks }) => (
+        <CodeBlock
+          key={path}
+          code={hunks || "(empty file)"}
+          path={path}
+          title={isNew ? `${path} (new)` : path}
+          isDiff={hunks !== ""}
+          hasLanguageLabel={false}
+          size="sm"
+          width="100%"
+          maxHeight={400}
+        />
+      ))}
+    </VStack>
+  );
+}
+
+// A tool call's expanded detail: what it changed, when that's known, else its
+// input and its output (titled "Error" when the result is one), or, while it
+// runs, what it has output so far.
 export function ToolDetail({
   entry,
 }: {
@@ -130,6 +153,7 @@ export function ToolDetail({
 }) {
   const failed = isToolError(entry.result);
   const output = entry.result ?? entry.liveOutput;
+  if (entry.diff && !failed) return <PatchDetail patch={entry.diff} />;
   return (
     <VStack gap={2} width="100%">
       <CodeBlock

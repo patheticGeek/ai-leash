@@ -113,6 +113,12 @@ fn change<R>(
     Ok(result)
 }
 
+/// The latest run of the Action called `key` in `root`, to wait on.
+pub(crate) fn run_named(state: &AppState, root: &Path, key: &str) -> Option<RunHandle> {
+    let defs = load_actions(root);
+    run_of(state, root, &find_def(&defs, key).ok()?.id)
+}
+
 fn find_def<'a>(defs: &'a [ActionDef], key: &str) -> Result<&'a ActionDef, String> {
     defs.iter()
         .find(|a| a.id == key || a.name == key)

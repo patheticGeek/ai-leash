@@ -4,6 +4,7 @@ use crate::app_context::AppContext;
 use crate::host::{answer, Answer, Caller, Connection};
 use ai_leash_protocol::envelope::{Request, Subscribe};
 use ai_leash_protocol::host::Access;
+use ai_leash_protocol::prompts::PermissionRequest;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -40,6 +41,22 @@ pub(crate) fn scratch_dir() -> PathBuf {
         dir
     })
     .clone()
+}
+
+/// Answers the next permission the user is asked for. What was asked.
+pub(crate) async fn answer_next(ctx: &AppContext, approved: bool) -> PermissionRequest {
+    let mut following = follow(ctx, Caller::Window, "prompts", serde_json::json!({}));
+    let asked = loop {
+        let (state, events) = following.next().await;
+        let open = state["prompts"].as_array().into_iter().flatten();
+        let mut all = open.chain(events.iter().map(|event| &event["prompt"]));
+        if let Some(prompt) = all.find(|prompt| prompt["request"].is_object()) {
+            break prompt["request"].clone();
+        }
+    };
+    let request: PermissionRequest = serde_json::from_value(asked).unwrap();
+    crate::prompts::answer_permission(ctx, &request.id, approved, false, None).unwrap();
+    request
 }
 
 /// What `git` says in `root`, which has to work.

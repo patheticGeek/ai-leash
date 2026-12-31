@@ -12,12 +12,13 @@
 //! the user's own shells included, can be read with `read_terminal` there, and
 //! only read.
 
+use super::wait_for_text::Wait;
 use super::{request_permission, shell_tools, MAX_TOOL_OUTPUT};
 use crate::app_context::AppContext;
 use crate::backend::{Backend, BackgroundResult};
 use crate::bg_terminals::{self, BgTerminal, Origin};
 use crate::pty::PtyCommand;
-use crate::run::Run;
+use crate::run::{Run, RunHandle};
 use crate::state::AppState;
 use crate::tab_mentions;
 use crate::thread_context::BackendKind;
@@ -48,6 +49,7 @@ pub(crate) async fn execute(
     ctx: &AppContext,
     caller: BackendKind,
     thread_id: &str,
+    own_id: &str,
     root: &Path,
     backend: &Arc<dyn Backend>,
     name: &str,
@@ -56,7 +58,7 @@ pub(crate) async fn execute(
     let state = &ctx.state;
     match name {
         "shell" => shell(ctx, caller, thread_id, root, backend, args).await,
-        "read_terminal" => read_terminal(state, thread_id, args),
+        "read_terminal" => read_terminal(state, thread_id, own_id, args).await,
         "write_terminal" => write_terminal(ctx, caller, thread_id, args).await,
         "stop_terminal" => stop_terminal(ctx, thread_id, args),
         "list_terminals" => Ok(list_terminals(state, thread_id)),
@@ -125,7 +127,7 @@ async fn shell(
     )?;
     watch_exit(ctx, backend, &term);
     Ok(format!(
-        "Started background terminal `{id}` running `{command}`. It keeps running after this call; the user sees it above their message box and can stop it. When it ends you'll get a message with its exit status and last output, so don't poll or wait for it: carry on, or end your turn. read_terminal (id \"{id}\") shows its output so far, write_terminal sends it input, stop_terminal ends it.",
+        "Started background terminal `{id}` running `{command}`. It keeps running after this call; the user sees it above their message box and can stop it. When it ends you'll get a message with its exit status and last output, so don't poll or wait for that: carry on, or end your turn. read_terminal (id \"{id}\") shows its output so far, or waits for a text in it (`wait_for_text`, e.g. that a server is ready), write_terminal sends it input, stop_terminal ends it.",
         id = term.id
     ))
 }
@@ -225,15 +227,30 @@ fn mentioned_handle(args: &Value) -> Option<&str> {
     Some(id.strip_prefix("terminal:").unwrap_or(id))
 }
 
-fn read_terminal(state: &AppState, thread_id: &str, args: &Value) -> Result<String, String> {
+async fn read_terminal(
+    state: &AppState,
+    thread_id: &str,
+    own_id: &str,
+    args: &Value,
+) -> Result<String, String> {
     let since = args.get("since").and_then(Value::as_u64);
+    let wait = Wait::from_args(args)?;
+    let waited = async |run: &RunHandle, since| match &wait {
+        Some(wait) => wait.on(state, own_id, run, since).await + "\n",
+        None => String::new(),
+    };
     let missing = match find(state, thread_id, args) {
-        Ok(term) => return Ok(read_text(&term, since)),
+        Ok(term) => return Ok(waited(&term.run, since).await + &read_text(&term, since)),
         Err(missing) => missing,
     };
     let handle = mentioned_handle(args).ok_or_else(|| missing.clone())?;
     let named = tab_mentions::granted(state, thread_id, handle).ok_or(missing)?;
-    tab_mentions::read(state, thread_id, &named, since)
+    let waited = match tab_mentions::run_of(state, thread_id, &named) {
+        // A shell is read as its screen, whatever `since` says.
+        Some(run) => waited(&run, since.filter(|_| !named.is_shell())).await,
+        None => String::new(),
+    };
+    Ok(waited + &tab_mentions::read(state, thread_id, &named, since)?)
 }
 
 /// Why `args` names no terminal the caller may type into or stop.
@@ -379,7 +396,7 @@ pub(crate) fn terminal_defs() -> Vec<Value> {
     vec![
         json!({
             "name": "shell",
-            "description": format!("Run a shell command in the project root. Requires user approval. By default it runs to completion and returns its combined stdout/stderr and exit code (time limit `timeout_secs`, default {DEFAULT_TIMEOUT_SECS}, max {MAX_TIMEOUT_SECS}; it's killed if it runs over). With `background: true` it starts in a background terminal the user sees above their message box and returns its id at once: use that for anything that keeps running or takes a while (dev server, watcher, `--watch` build, a long test suite); give it a short `title` the user sees instead of the command. When it ends you get a message with its exit status and last output, so don't poll it. Prefer this over your own shell's background mode so the user can see and stop what you run."),
+            "description": format!("Run a shell command in the project root. Requires user approval. By default it runs to completion and returns its combined stdout/stderr and exit code (time limit `timeout_secs`, default {DEFAULT_TIMEOUT_SECS}, max {MAX_TIMEOUT_SECS}; it's killed if it runs over). With `background: true` it starts in a background terminal the user sees above their message box and returns its id at once: use that for anything that keeps running or takes a while (dev server, watcher, `--watch` build, a long test suite); give it a short `title` the user sees instead of the command. When it ends you get a message with its exit status and last output, so don't poll it; if you need something it prints first, such as that a server is ready, use read_terminal's `wait_for_text`, not `sleep`. Prefer this over your own shell's background mode so the user can see and stop what you run."),
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -391,7 +408,7 @@ pub(crate) fn terminal_defs() -> Vec<Value> {
                 "required": ["command"]
             }
         }),
-        json!({
+        Wait::add_to(json!({
             "name": "read_terminal",
             "description": "Read a background terminal's status (running, stopped, stopped by the user, or exited with its exit code) and its output as plain text. It also reads a terminal the user mentioned to you as @terminal:<handle> (one of their own shells: its screen and scrollback as they are now; an Action's output; another background terminal), by that handle. The header gives byte offsets: pass `since` from a previous read to get only newer output. You don't need it to learn that a command ended: that arrives as a message.",
             "parameters": {
@@ -402,7 +419,7 @@ pub(crate) fn terminal_defs() -> Vec<Value> {
                 },
                 "required": ["id"]
             }
-        }),
+        })),
         json!({
             "name": "write_terminal",
             "description": "Type input into a running background terminal, e.g. an answer to a prompt or a key for a watcher. Include \"\\n\" to press Enter; \"\\u0003\" is Ctrl+C. Requires user approval.",
@@ -484,6 +501,27 @@ mod tests {
         assert!(!notice.result.contains("user"), "{}", notice.result);
     }
 
+    #[tokio::test]
+    async fn read_terminal_waits_for_text_and_then_reads() {
+        let ctx = crate::app_context::tests::test_context();
+        let state = &ctx.ctx.state;
+        let t = crate::bg_terminals::tests::term("ab12", "thread", 0, None);
+        state.bg_terminals.add(t.clone());
+        let args = json!({ "id": "ab12", "wait_for_text": "serving" });
+        let serve = async {
+            tokio::time::sleep(Duration::from_millis(80)).await;
+            crate::run::say(state, &t.run, b"serving on :1420\r\n");
+        };
+        let (read, ()) = tokio::join!(read_terminal(state, "thread", "thread", &args), serve);
+        let read = read.unwrap();
+        assert!(read.starts_with("`serving` is in the output.\nTerminal `ab12` (`true`): running"));
+        assert!(read.ends_with("---\nserving on :1420\n"), "{read}");
+        // As ever without it.
+        let args = json!({ "id": "ab12" });
+        let read = read_terminal(state, "thread", "thread", &args).await;
+        assert!(read.unwrap().starts_with("Terminal `ab12`"));
+    }
+
     #[test]
     fn defs_cover_every_terminal_tool() {
         let names: Vec<String> = terminal_defs()
@@ -500,9 +538,9 @@ mod tests {
         assert!(text.contains("background: true"));
         assert!(text.contains("above their message box"));
         assert!(text.contains("don't poll it"));
-        assert!(terminal_defs()[1]["parameters"]["properties"]
-            .get("wait_secs")
-            .is_none());
+        assert!(text.contains("`wait_for_text`, not `sleep`"));
+        let read = &terminal_defs()[1]["parameters"]["properties"];
+        assert!(read["wait_for_text"].is_object() && read["timeout_secs"].is_object());
         assert!(shell["parameters"]["properties"]["background"].is_object());
         assert!(shell["parameters"]["properties"]["title"].is_object());
         assert!(text.contains("short `title`"));

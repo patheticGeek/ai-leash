@@ -14,15 +14,56 @@ The agent can:
 - Read files, including selected sections of large files.
 - List the files and folders in your project.
 - Search across project files for text or patterns.
+- Do any number of these in one step (see
+  [Looking around in one call](#looking-around-in-one-call)).
 
 These are read-only activities, so they do not change your project and do not
 need an approval prompt.
+
+#### Looking around in one call
+
+With `explore` the agent sends a list of requests and gets all the answers at
+once, in order:
+
+| `action` | What it gives | Options |
+|---|---|---|
+| `read` | files, with line numbers | `ranges`: only these lines (`"40-90"`, `"200-"`) |
+| `search` | the lines that match `pattern`, a regular expression | `context` lines around each, `files_only`, `offset` |
+| `list` | the names of files, in all folders below | `offset` |
+
+- **Where.** `paths` and `globs` (`*.rs`, `!*.test.ts`) narrow it down. `rev` looks
+  at a git revision instead of the files on disk, `worktree` at another worktree
+  of the project.
+- **Access.** It reads the checkouts of the thread's own project and nothing
+  else; a link that leads out of them is refused. Changes stay limited to the
+  checkout the thread works in.
+- **Ignored files** (`.gitignore`) are left out of searches and lists, whatever
+  the globs say. The agent can still read one by its name.
+- **Errors stay apart.** A request that fails says why, and the others are
+  answered all the same. "No matches" comes with the number of files searched.
+- **Nothing is cut silently.** A shortened answer says how much there is and
+  which `ranges` or `offset` gives the rest.
+
+| Limit | | Taken from |
+|---|---|---|
+| Matches or files per request | 250 | Claude Code's Grep (`head_limit`) |
+| Lines per file | 2,000 | the same as `read_file` |
+| Characters per line | 2,000 | OpenCode and Gemini CLI |
+| Characters per call | 30,000, or up to 150,000 with `max_output` | Claude Code's `BASH_MAX_OUTPUT_LENGTH` (default and maximum) |
+| Time per call | 2 minutes | the same as `shell` |
+
+Short answers are shown whole, and long ones share the room that's left. A cut
+call ends with how much there was in all, so the agent knows what `max_output`
+to ask for. The
+native agent's `grep` is one such search. The code is `tools/explore.rs`.
 
 ### Make changes
 
 When you ask the agent to work on your project, it can:
 
 - Edit part of an existing file.
+- Make many edits, in one file or several, in one step (see
+  [Many edits at once](#many-edits-at-once)).
 - Create a new file or replace the contents of an existing file.
 - Update project or global memory that helps it remember useful context in
   future threads.
@@ -31,6 +72,36 @@ When you ask the agent to work on your project, it can:
 Before a change is made, the app shows you what the agent wants to change,
 including a readable before-and-after view for file edits. You can review it
 before deciding whether to approve it.
+
+#### Many edits at once
+
+With `edit_files` the agent makes a list of edits, across any number of files,
+in one call. Each edit names its file and does one of these:
+
+| `action` | What it does |
+|---|---|
+| `replace` (the default) | `old_text` becomes `new_text`. It must be in the file once, unless `replace_all` is set |
+| `insert_before`, `insert_after` | puts `new_text` right before or after `anchor` |
+| `replace_between` | everything between `start` and the first `end` after it becomes `new_text`; both markers stay |
+| `create` | makes a new file, with its folders. Over a file that exists only with `overwrite` |
+
+- **All or nothing.** Every edit is checked before anything is written. If one
+  doesn't fit, no file changes, and the agent gets every problem at once: the
+  closest match and its line, or how many matches there are and where. If a file
+  can't be written, the ones before it are put back.
+- **In order.** Edits to the same file each see the result of the ones before.
+- **You allow it as a whole**, once, with the diff of every file in it. If one of
+  the files changed while you were deciding, nothing is written.
+- **You see what it changed.** In the thread, the call opens to a diff per file, on
+  the phone too.
+- **Only the thread's checkout.** A path outside it is refused, also through a
+  link.
+- **It only edits.** It never runs a check or a formatter afterwards: the agent
+  uses its shell for that.
+
+A file keeps its line breaks (`\r\n` or `\n`), whichever the agent writes. The native
+agent also has `edit_file` and `write_file`, for one change at a time, which small
+local models handle better. The code is `tools/edit_files.rs`.
 
 ### Run commands
 
@@ -55,7 +126,9 @@ The agent also has:
   exited with its code) and its output as plain text, colours and cursor moves removed.
   It can ask for only the output since its last read. It also reads a terminal
   [you mentioned](./threads.md#mention-a-terminal-or-a-browser-tab), one of
-  your shells included.
+  your shells included. With `wait_for_text` it
+  [waits](./terminal.md#waiting-for-output) until the command prints something,
+  such as that a server is ready.
 - `write_terminal`: type into the command, such as an answer to a prompt.
   This asks for approval like a command does.
 - `stop_terminal`: stop it. Its output stays readable.
@@ -392,8 +465,35 @@ background rule, since agents with a background mode of their own (Claude
 Code's Bash) follow their prompt more than the tool server's instructions. Instead of the
 lists, they're told how many Actions and skills exist and which tool lists
 them (`list_actions`, `list_skills`), which keeps the instructions short
-enough that Claude Code doesn't cut them off. They keep their own tools for
-files.
+enough that Claude Code doesn't cut them off.
+
+For files, agents keep their own tools, but for Claude Code with AI Leash's own
+adapter. It gets [`edit_files`](#many-edits-at-once) and
+[`explore`](#looking-around-in-one-call) in place of its own `Edit` and `Write`,
+as it otherwise chains shell commands to do several things in one step:
+
+- **Always at hand.** Claude Code looks up the tools of a server when it needs
+  them, and would reach for its shell first. These two are marked
+  `anthropic/alwaysLoad`, so it has them from the start.
+- **Room for long answers.** Claude Code moves an MCP answer over 50,000
+  characters to a file. `explore` declares longer ones
+  (`anthropic/maxResultSizeChars`), so they stay in the conversation.
+- **Ahead of the shell.** In **Full access**, Claude Code tells Claude that reading
+  and editing through Bash is fine. The adapter's part of the system prompt says
+  that `explore` and `edit_files` come first there too.
+- **No second way to edit.** `Edit` is off. `Write` only takes the plan file, which
+  Claude Code writes in plan mode; for anything else it points to `edit_files`.
+  `Bash` stays, also for files outside the project, and so does `Read`, which
+  shows images and PDFs.
+- **Permissions.** `explore` never asks. `edit_files` asks at **Ask first**, with the
+  diff of all its files. **Auto-review** allows it as it does Claude's own edits, but
+  leaves files that are hidden or in a hidden folder (`.git`, `.claude`, `.env`)
+  to Claude Code's own check.
+
+Any other agent gets them once it says that it can turn its own edits off
+(`replaces: ["fileEdits"]`, see
+[context and memory](context-and-memory.md)): with both, it would have two ways
+to edit.
 
 AI Leash also tells every external agent, when it connects, that it can run
 terminals for it (ACP's `terminal` client capability). An agent that uses
@@ -474,7 +574,7 @@ the same three our ACP adapters offer:
 - **Ask first** — show a prompt before every action that needs approval.
   This is the default and gives you the most oversight.
 - **Auto-review** — file edits inside the project (`edit_file`,
-  `write_file`), and what the agent does in its browser on sites you allowed, run
+  `edit_files`, `write_file`), and what the agent does in its browser on sites you allowed, run
   without a prompt; shell commands, memory updates and new Actions still ask.
 - **Full access** — automatically approve permission requests for the
   current thread, without showing prompts (a new website still asks). Use this only when you are
@@ -494,6 +594,15 @@ each of those calls. So AI Leash doesn't ask a second time: a call that
 reaches it from an external agent runs as approved. The agent's own requests
 to edit files or run commands still use the prompt below the thread (see
 [Threads](./threads.md#work-with-tools-safely)).
+
+`edit_files` is asked the same way for every agent. An external agent only has
+the call's arguments to show, so AI Leash works out the diff itself, before the
+prompt opens (`edits_ask` in `acp/permissions.rs`). If the edits don't fit the files as
+they are, the prompt shows the arguments and says why.
+
+What a call changed is saved with it as a git patch (`ToolCall.diff`). For an external agent
+the MCP bridge makes the edits, but the agent reports the call, without a
+diff: `edit_files::Diffs` keeps each until the call with the same arguments is over.
 
 In the code, `tools::execute_tool` takes the caller (`BackendKind::Native`
 from the agent loop, `BackendKind::Acp` from `mcp_bridge::server`), and

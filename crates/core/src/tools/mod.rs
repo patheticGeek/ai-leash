@@ -3,6 +3,8 @@ pub(crate) mod attach_project;
 pub(crate) mod board_tools;
 pub(crate) mod browser_tools;
 pub(crate) mod cleanup;
+pub(crate) mod edit_files;
+pub(crate) mod explore;
 mod fs_tools;
 pub(crate) mod guidance;
 pub(crate) mod guides;
@@ -16,6 +18,7 @@ pub mod sub_agent_tools;
 pub(crate) mod switch_worktree;
 pub(crate) mod terminal_tools;
 pub(crate) mod thread_info;
+mod wait_for_text;
 
 use crate::app_context::AppContext;
 use crate::backend::Backend;
@@ -44,6 +47,10 @@ pub struct ToolCall {
     /// An ACP call's `locations`, likewise.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locations: Vec<String>,
+    /// What the call changed, as a git patch (`edit_files`). Never sent to a
+    /// provider either.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diff: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -59,6 +66,8 @@ pub struct ToolOutput {
     pub text: String,
     /// PNG or JPEG files, each whole.
     pub images: Vec<Vec<u8>>,
+    /// What it changed, as a git patch: for the user, not the agent.
+    pub diff: Option<String>,
 }
 
 impl<T: Into<String>> From<T> for ToolOutput {
@@ -66,6 +75,7 @@ impl<T: Into<String>> From<T> for ToolOutput {
         Self {
             text: text.into(),
             images: Vec::new(),
+            diff: None,
         }
     }
 }
@@ -87,6 +97,9 @@ pub(crate) const ACTION_TOOLS: &[&str] = &[
     "list_actions",
     "read_action",
 ];
+
+/// The file tools an external agent may get (`ThreadContext::file_tools`).
+pub(crate) const FILE_TOOLS: &[&str] = &[edit_files::EDIT_FILES, explore::EXPLORE];
 
 pub(crate) const MAX_TOOL_OUTPUT: usize = 20_000;
 pub(crate) const DEFAULT_READ_LIMIT: usize = 2000;
@@ -203,6 +216,10 @@ pub async fn execute_tool(
         return Err(needs_project("Actions"));
     }
 
+    if name == edit_files::EDIT_FILES {
+        return edit_files::edit_files(ctx, caller, thread_id, &root, args).await;
+    }
+
     if browser_tools::BROWSER_TOOLS.contains(&name) {
         return browser_tools::execute(ctx, caller, thread_id, name, args).await;
     }
@@ -210,12 +227,14 @@ pub async fn execute_tool(
     let text = match name {
         "read_file" => fs_tools::read_file(state, thread_id, &root, args),
         "list_dir" => fs_tools::list_dir(state, thread_id, &root, args),
-        "grep" => fs_tools::grep(state, thread_id, &root, args),
+        "grep" => explore::grep(state, thread_id, own_id, args).await,
+        explore::EXPLORE => explore::explore(state, thread_id, own_id, args).await,
         "edit_file" => fs_tools::edit_file(ctx, caller, thread_id, &root, args).await,
         "write_file" => fs_tools::write_file(ctx, caller, thread_id, &root, args).await,
         "update_memory" => memory_tools::update_memory(ctx, caller, thread_id, &root, args).await,
         term if terminal_tools::TERMINAL_TOOLS.contains(&term) => {
-            terminal_tools::execute(ctx, caller, thread_id, &root, backend, term, args).await
+            terminal_tools::execute(ctx, caller, thread_id, own_id, &root, backend, term, args)
+                .await
         }
         "spawn_sub_agent" => {
             sub_agent_tools::spawn_sub_agent(ctx, thread_id, call_id, backend, args)
@@ -235,7 +254,7 @@ pub async fn execute_tool(
         "run_action" => action_tools::run_action(ctx, &root, args),
         "stop_action" => action_tools::stop_action(ctx, &root, args),
         "list_actions" => action_tools::list_actions(ctx, &root),
-        "read_action" => action_tools::read_action(ctx, &root, args),
+        "read_action" => action_tools::read_action(ctx, own_id, &root, args).await,
         main if main_thread::MAIN_THREAD_TOOLS.contains(&main) => {
             main_thread::execute(state, thread_id, main, args)
         }

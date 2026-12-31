@@ -82,6 +82,8 @@ export interface ToolEntry extends EntryBase {
   // it's about; absent for native tools.
   toolKind?: string;
   locations?: string[];
+  // What it changed, as a git patch of every file (`patchFiles`).
+  diff?: string;
   // The sub-agents it started, each with a thread of its own.
   subAgents?: StartedSubAgent[];
 }

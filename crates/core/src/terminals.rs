@@ -120,7 +120,7 @@ pub(crate) fn shown(state: &AppState, id: &str) -> Option<(String, String)> {
 }
 
 /// What runs, or ran, in the terminal with this id.
-fn find(state: &AppState, id: &str) -> Option<RunHandle> {
+pub(crate) fn find(state: &AppState, id: &str) -> Option<RunHandle> {
     let shell = state.terminals.get(id).map(|shell| shell.run.clone());
     shell
         .or_else(|| state.bg_terminals.run(id))

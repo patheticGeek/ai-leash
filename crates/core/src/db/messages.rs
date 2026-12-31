@@ -388,6 +388,42 @@ pub fn update_tool_call(
     Some(call_item(id, nth))
 }
 
+/// The arguments of the call `item`. `None`: there's no such call.
+pub fn call_arguments(db: &Db, item: ItemId) -> Option<serde_json::Value> {
+    let (mut calls, nth) = calls_with(&db.reader(), item)?;
+    Some(calls.swap_remove(nth).function.arguments)
+}
+
+/// Saves what the call `item` changed, as a git patch.
+pub fn set_call_diff(db: &Db, item: ItemId, diff: &str) {
+    let conn = db.0.lock().unwrap();
+    let Some((mut calls, nth)) = calls_with(&conn, item) else {
+        return;
+    };
+    calls[nth].diff = Some(diff.to_string());
+    let Ok(calls) = serde_json::to_string(&calls) else {
+        return;
+    };
+    let _ = conn.execute(
+        "UPDATE messages SET tool_calls = ?1 WHERE id = ?2",
+        params![calls, item.message_id],
+    );
+}
+
+/// The calls of the message that has the call `item`, and which of them it is.
+fn calls_with(conn: &Connection, item: ItemId) -> Option<(Vec<ToolCall>, usize)> {
+    let calls: String = conn
+        .query_row(
+            "SELECT tool_calls FROM messages WHERE id = ?1",
+            params![item.message_id],
+            |row| row.get(0),
+        )
+        .ok()?;
+    let calls: Vec<ToolCall> = serde_json::from_str(&calls).ok()?;
+    let nth = (item.part as usize).checked_sub(1)?;
+    (nth < calls.len()).then_some((calls, nth))
+}
+
 /// `thread_id`'s latest row of `role`, with its content, when it belongs
 /// to the turn about to run or running now: at most one turn has opened
 /// since (the user's message or a `turn_start`), and none up to `end` (a

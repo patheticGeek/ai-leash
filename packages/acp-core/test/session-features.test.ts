@@ -596,6 +596,24 @@ describe("experimental history", () => {
     c.close();
   });
 
+  it("takes the client's file edits only for an engine that can turn its own off", async () => {
+    const setup = {
+      cwd: CWD,
+      _meta: { "sh.pgd.ai-leash": { clientProvides: ["fileEdits"] } },
+    };
+    for (const fileEdits of [true, false]) {
+      const engine = Object.assign(new FakeEngine([quiet]), { fileEdits });
+      const c = connectV2(engine);
+      const init = await c.init();
+      const ad = init.capabilities?._meta?.["sh.pgd.ai-leash"];
+      if (fileEdits) expect(ad).toMatchObject({ replaces: ["fileEdits"] });
+      else expect(ad).not.toHaveProperty("replaces");
+      await c.agent.request("session/new", setup);
+      expect(engine.setups[0]?.clientFileEdits).toBe(fileEdits || undefined);
+      c.close();
+    }
+  });
+
   it("refuses to seed an engine that can't", async () => {
     const c = connectV2(new FakeEngine([quiet]));
     await c.init();

@@ -61,6 +61,12 @@ work there.
   our setup `_meta`) gets `Agent` turned off, and with `"messaging"`,
   `SendMessage` and `ListAgents`.
   Background shells show as notices.
+- The client's own file edits (`clientProvides: ["fileEdits"]`, which the
+  adapter lists under `replaces`): `Edit` is off, and `Write` refuses all but the
+  plan file, as Claude Code writes that with `Bash` otherwise, which plan mode
+  blocks. The tools are expected on an MCP server named `ai-leash`:
+  `explore` is never asked about, and `edit_files` is allowed at Auto-review
+  unless it touches a hidden file or folder.
 - Estimated cost (`total_cost_usd`) as `usage_update.cost`, per-model token
   usage (`modelUsage`) as `turn` records in AI Leash's ledger, each API
   message's tokens (its `message_start` / `message_delta` stream events,

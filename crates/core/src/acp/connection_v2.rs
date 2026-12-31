@@ -380,7 +380,13 @@ pub(super) async fn drive(
                 embedded_context: prompt_caps.embedded_context.is_some(),
             };
 
-            let thread = ThreadContext::load(&ctx.state.db, &thread_id, &cwd, BackendKind::Acp);
+            let agent_meta = init.capabilities.meta.as_ref();
+            let takes_tools = extension::reads_setup_field(agent_meta, "clientProvides");
+            // Without the bridge the thread has none of our tools.
+            let has_bridge = ctx.state.mcp_bridge.lock().unwrap().is_some();
+            let mut thread = ThreadContext::load(&ctx.state.db, &thread_id, &cwd, BackendKind::Acp);
+            thread.file_tools =
+                has_bridge && takes_tools && extension::replaces(agent_meta, "fileEdits");
             // The standard `session.systemPrompt` setup field, when the
             // agent advertises it: the harness guidance (and, for an agent
             // that reads our `systemPromptIncludes`, the AGENTS.md files)
@@ -404,14 +410,13 @@ pub(super) async fn drive(
             let mcp_servers = mcp_servers_for(&ctx, &thread_id, &cwd, &thread);
             // Our tools that replace the agent's own, when the thread has
             // them (through the bridge) and the agent can turn its own off.
-            let provides: Vec<&str> = if !mcp_servers.is_empty()
-                && extension::reads_setup_field(init.capabilities.meta.as_ref(), "clientProvides")
-            {
+            let provides: Vec<&str> = if !mcp_servers.is_empty() && takes_tools {
                 let messaging =
                     crate::tools::board_tools::board_tools_for(&thread).contains(&"send_message");
                 [
                     thread.allows_sub_agents().then_some("subAgents"),
                     messaging.then_some("messaging"),
+                    thread.file_tools.then_some("fileEdits"),
                 ]
                 .into_iter()
                 .flatten()

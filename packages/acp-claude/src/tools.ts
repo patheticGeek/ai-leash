@@ -1,4 +1,4 @@
-import { isAbsolute, relative } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import {
   commandTitle,
   type ToolKind,
@@ -40,6 +40,29 @@ export const TODO_PLAN_ID = "todos";
 /** The plan-mode proposal's plan id: each `ExitPlanMode` replaces it. */
 export const PROPOSAL_PLAN_ID = "plan";
 
+/** The client's own file tools (`clientProvides: ["fileEdits"]`). */
+export const EDIT_FILES_TOOL = "mcp__ai-leash__edit_files";
+export const EXPLORE_TOOL = "mcp__ai-leash__explore";
+
+/**
+ * Whether an `edit_files` call names only files inside the folder, none of
+ * them in or itself something hidden (`.git`, `.claude`, `.envrc`).
+ */
+export function editsPlainFiles(input: unknown): boolean {
+  const paths = listOf(input, "edits").map((edit) => str(edit, "path"));
+  return (
+    paths.length > 0 &&
+    paths.every(
+      (path) =>
+        path !== undefined &&
+        !isAbsolute(path) &&
+        path
+          .split(/[\\/]/)
+          .every((part) => part === "." || !part.startsWith(".")),
+    )
+  );
+}
+
 export interface ToolDescription {
   title: string;
   kind: ToolKind;
@@ -50,6 +73,56 @@ type Input = Record<string, unknown>;
 
 const str = (input: Input, k: string) =>
   typeof input[k] === "string" ? (input[k] as string) : undefined;
+
+function listOf(input: unknown, k: string): Input[] {
+  const list = (input as Input | null | undefined)?.[k];
+  return Array.isArray(list)
+    ? list.filter((item): item is Input => !!item && typeof item === "object")
+    : [];
+}
+
+function describeEdits(input: Input, cwd: string): ToolDescription {
+  const paths = listOf(input, "edits").flatMap((e) => str(e, "path") ?? []);
+  const files = [...new Set(paths)];
+  return {
+    title:
+      files.length === 1
+        ? `Edit ${shortPath(files[0] as string, cwd)}`
+        : files.length
+          ? `Edit ${files.length} files`
+          : "Edit files",
+    kind: "edit",
+    locations: files.map((path) => resolve(cwd, path)),
+  };
+}
+
+/** One request by what it does, several by how many there are of each. */
+function describeExplore(input: Input): ToolDescription {
+  const requests = listOf(input, "requests");
+  const of = (action: string) => requests.filter((r) => r.action === action);
+  const reads = of("read").flatMap((r) => r.paths ?? r.path ?? []);
+  const searches = of("search");
+  const kind = reads.length && requests.length === of("read").length;
+  const count = (n: number, one: string, many: string) =>
+    n ? [`${n} ${n === 1 ? one : many}`] : [];
+  const parts = [
+    ...count(searches.length, "search", "searches"),
+    ...count(reads.length, "file", "files"),
+    ...count(of("list").length, "list", "lists"),
+  ];
+  const only = requests.length === 1;
+  return {
+    title:
+      only && reads.length === 1
+        ? `Read ${reads[0]}`
+        : only && searches[0]
+          ? `Search for \`${str(searches[0], "pattern") ?? ""}\``
+          : parts.length
+            ? `Explore: ${parts.join(", ")}`
+            : "Explore",
+    kind: kind ? "read" : "search",
+  };
+}
 
 /** `mcp__<server>__<tool>`: Claude Code's name for an MCP server's tool. */
 export function mcpName(
@@ -74,6 +147,8 @@ export function describeTool(
   const input =
     rawInput && typeof rawInput === "object" ? (rawInput as Input) : {};
   const rel = (p: string) => shortPath(p, cwd);
+  if (name === EDIT_FILES_TOOL) return describeEdits(input, cwd);
+  if (name === EXPLORE_TOOL) return describeExplore(input);
   const mcp = mcpName(name);
   if (mcp) return { title: `${mcp.server}: ${mcp.tool}`, kind: "other" };
 

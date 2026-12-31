@@ -13,6 +13,7 @@ import {
 } from "../src/engine.js";
 import { ClaudeQuota } from "../src/quota.js";
 import { DEFAULT_SETTINGS, parseSettings } from "../src/settings.js";
+import { describeTool } from "../src/tools.js";
 import {
   type Fixture,
   harness,
@@ -190,6 +191,79 @@ describe("launch settings", () => {
       "disallowedTools",
     );
     plain.close();
+  });
+
+  it("replaces Claude's own edits when the client provides them", async () => {
+    const start = async (level: string) => {
+      const h = harness(quiet);
+      await openV2(h, { fileEdits: true, level });
+      const options = h.sdk.sessions[0]?.options;
+      const hook = options?.hooks?.PreToolUse?.[0]?.hooks[0];
+      const decide = async (tool: string, input: unknown, mode?: string) => {
+        const said = await hook?.(
+          {
+            hook_event_name: "PreToolUse",
+            tool_name: tool,
+            tool_input: input,
+            permission_mode: mode,
+          } as never,
+          undefined,
+          { signal: new AbortController().signal },
+        );
+        return (
+          said as { hookSpecificOutput?: { permissionDecision?: string } }
+        ).hookSpecificOutput?.permissionDecision;
+      };
+      h.close();
+      return { options, decide };
+    };
+    const edit = "mcp__ai-leash__edit_files";
+    const edits = (...paths: string[]) => ({
+      edits: paths.map((path) => ({ path, new_text: "" })),
+    });
+
+    const auto = await start("auto-review");
+    expect(auto.options?.disallowedTools).toEqual(["Edit"]);
+    expect(await auto.decide(edit, edits("src/a.ts", "./b.ts"))).toBe("allow");
+    expect(await auto.decide(edit, edits("a.ts"), "plan")).toBeUndefined();
+    // Left to Claude Code's classifier.
+    for (const path of [".git/hooks/x", "a/.env", "../b.ts", "/etc/hosts"])
+      expect(await auto.decide(edit, edits("a.ts", path))).toBeUndefined();
+
+    const ask = await start("ask-first");
+    expect(await ask.decide(edit, edits("a.ts"))).toBeUndefined();
+    for (const mode of ["default", "plan"])
+      expect(await ask.decide("mcp__ai-leash__explore", {}, mode)).toBe(
+        "allow",
+      );
+    // Only for the plan file.
+    expect(await ask.decide("Write", {}, "default")).toBe("deny");
+    expect(await ask.decide("Write", {}, "plan")).toBeUndefined();
+  });
+
+  it("names the client's file tools by what they do", () => {
+    const title = (tool: string, input: unknown) =>
+      describeTool(`mcp__ai-leash__${tool}`, input, "/w");
+    const edit = (path: string) => ({ path, new_text: "" });
+    expect(
+      title("edit_files", { edits: [edit("a.ts"), edit("a.ts")] }),
+    ).toEqual({ title: "Edit a.ts", kind: "edit", locations: ["/w/a.ts"] });
+    expect(
+      title("edit_files", { edits: [edit("a.ts"), edit("b.ts")] }).title,
+    ).toBe("Edit 2 files");
+    const search = { action: "search", pattern: "x" };
+    const read = { action: "read", paths: ["a.ts"] };
+    const explore = (...requests: unknown[]) => title("explore", { requests });
+    expect(explore(read)).toEqual({ title: "Read a.ts", kind: "read" });
+    expect(explore(search)).toEqual({
+      title: "Search for `x`",
+      kind: "search",
+    });
+    expect(explore(search, read, search, read)).toEqual({
+      title: "Explore: 2 searches, 2 files",
+      kind: "search",
+    });
+    expect(explore().title).toBe("Explore");
   });
 
   it("fails clearly without Claude Code", () => {
