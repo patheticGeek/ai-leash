@@ -30,17 +30,23 @@ const MAX_FOUND: usize = 250;
 /// Most characters of a line: OpenCode's `MAX_LINE_LENGTH` and Gemini CLI's
 /// `MAX_LINE_LENGTH_TEXT_FILE`.
 const MAX_LINE: usize = 2000;
-/// Most characters of a whole answer: what Claude Code shows of a command's
-/// output (`BASH_MAX_OUTPUT_LENGTH`, "default: 30000"), which is how an agent
-/// would look around otherwise.
-const MAX_OUTPUT: usize = 30_000;
+/// Characters of a whole answer, unless the call asks for more, and the most
+/// it can ask for: what Claude Code shows of a command's output
+/// (`BASH_MAX_OUTPUT_LENGTH`, "default: 30000; maximum: 150000"), which is how
+/// an agent would look around otherwise.
+const DEFAULT_OUTPUT: usize = 30_000;
+const MAX_OUTPUT: usize = 150_000;
+/// The longest answer to expect, as headings and notes come on top of
+/// `MAX_OUTPUT`. Claude Code puts an MCP tool's answer in a file from 50,000
+/// characters on, unless the tool says that its answers get longer.
+pub(crate) const MAX_ANSWER: usize = MAX_OUTPUT + 50_000;
 /// How much of a file git looks at to tell whether it's text.
 const HEAD_BYTES: usize = 8000;
 
 pub(crate) fn explore_def() -> Value {
     json!({
         "name": EXPLORE,
-        "description": "Look around the project: read files, search them and list them, any number of requests in one call, answered in order. Put everything you want to know into one call. A request that fails says so without holding up the others. Files that .gitignore names are left out of searches and lists, but can be read. When an answer is cut, it says how much there is and how to get the rest. It only reads, and never needs approval.",
+        "description": format!("Look around the project: read files, search them and list them, any number of requests in one call, answered in order. Put everything you want to know into one call. All answers together have room for {DEFAULT_OUTPUT} characters, about 700 lines of code: to read more than that, set `max_output`, or read only the `ranges` you need. A request that fails says so without holding up the others. Files that .gitignore names are left out of searches and lists, but can be read. When an answer is cut, it says how much there is and how to get the rest. It only reads, and never needs approval."),
         "parameters": {
             "type": "object",
             "properties": {
@@ -67,7 +73,8 @@ pub(crate) fn explore_def() -> Value {
                         },
                         "required": ["action"]
                     }
-                }
+                },
+                "max_output": { "type": "integer", "description": format!("How many characters all answers together may have. {DEFAULT_OUTPUT} if omitted, {MAX_OUTPUT} at most. Raise it to read several whole files, or a long one.") }
             },
             "required": ["requests"]
         }
@@ -127,10 +134,24 @@ pub(super) async fn explore(
         .filter(|requests| !requests.is_empty())
         .ok_or("`requests` has to be a list with at least one request.")?
         .clone();
+    let room = room(args)?;
     let place = Place::of(state, own_id)?;
-    let (text, dirs) = blocking(move || Ok(place.answer(&requests))).await?;
+    let (text, dirs) = blocking(move || Ok(place.answer(&requests, room))).await?;
     touched(state, thread_id, &dirs);
     Ok(text)
+}
+
+/// How many characters a call wants to see.
+fn room(args: &Value) -> Result<usize, String> {
+    match args.get("max_output") {
+        None | Some(Value::Null) => Ok(DEFAULT_OUTPUT),
+        Some(wanted) => match wanted.as_u64() {
+            Some(wanted) if wanted > 0 => {
+                Ok(usize::try_from(wanted).map_or(MAX_OUTPUT, |wanted| wanted.min(MAX_OUTPUT)))
+            }
+            _ => Err("`max_output` has to be a number of characters, from 1.".into()),
+        },
+    }
 }
 
 /// The native agent's `grep`: one search.
@@ -149,7 +170,7 @@ pub(super) async fn grep(
     let place = Place::of(state, own_id)?;
     let (text, dirs) = blocking(move || {
         let found = place.look(&request)?;
-        Ok((found.show(MAX_OUTPUT), place.dirs(&request)))
+        Ok((found.show(DEFAULT_OUTPUT), place.dirs(&request)))
     })
     .await?;
     touched(state, thread_id, &dirs);
@@ -181,8 +202,9 @@ impl Place {
         })
     }
 
-    /// All of them, each under a heading, and the folders they looked in.
-    fn answer(&self, requests: &[Value]) -> (String, Vec<PathBuf>) {
+    /// All of them, each under a heading, in about `room` characters, and the
+    /// folders they looked in.
+    fn answer(&self, requests: &[Value], room: usize) -> (String, Vec<PathBuf>) {
         let mut sections: Vec<(String, Result<Found, String>)> = Vec::new();
         let mut dirs = Vec::new();
         for (at, value) in requests.iter().enumerate() {
@@ -204,7 +226,9 @@ impl Place {
             Ok(found) => found.size(),
             Err(_) => 0,
         });
-        let shares = share(MAX_OUTPUT, &sizes.collect::<Vec<_>>());
+        let sizes: Vec<usize> = sizes.collect();
+        let wanted: usize = sizes.iter().sum();
+        let shares = share(room, &sizes);
         let texts = sections.iter().zip(shares).map(|((heading, found), room)| {
             let text = match found {
                 Ok(found) => found.show(room),
@@ -212,7 +236,17 @@ impl Place {
             };
             format!("{heading}\n{text}")
         });
-        (texts.collect::<Vec<_>>().join("\n\n"), dirs)
+        let mut texts: Vec<String> = texts.collect();
+        if wanted > room {
+            let more = match room < MAX_OUTPUT {
+                true => format!("`max_output` can go up to {MAX_OUTPUT}"),
+                false => "that's the most: spread the rest over more calls".into(),
+            };
+            texts.push(format!(
+                "[cut to {room} of {wanted} characters in all; {more}]"
+            ));
+        }
+        (texts.join("\n\n"), dirs)
     }
 
     /// The folders of the thread's own checkout that `request` is about.
@@ -954,7 +988,7 @@ mod tests {
     }
 
     fn ask(place: &Place, requests: Value) -> String {
-        place.answer(requests.as_array().unwrap()).0
+        place.answer(requests.as_array().unwrap(), DEFAULT_OUTPUT).0
     }
 
     #[test]
@@ -1081,11 +1115,40 @@ mod tests {
         let small = json!({ "action": "read", "paths": ["src/lib.rs"] });
         let found = json!({ "action": "search", "pattern": "needle", "paths": ["one.txt"] });
         let said = ask(&place, json!([wide, small, wide, found]));
-        assert!(said.chars().count() < MAX_OUTPUT + 1000);
+        assert!(said.chars().count() < DEFAULT_OUTPUT + 1000);
         assert!(said.contains("7\tfn seven() {}"));
         assert_eq!(said.matches("[cut: the file has 900 lines").count(), 2);
         assert!(said.contains("aneedleb") && said.contains(" of 10006]"));
         assert_eq!(share(100, &[10, 500, 0, 80]), [10, 45, 0, 45]);
+    }
+
+    #[test]
+    fn a_call_can_ask_for_more() {
+        let place = repo();
+        let line = format!("{}\n", "x".repeat(99));
+        write(&place.cwd, "wide.txt", &line.repeat(900));
+        let ask = |files: usize, args: Value| {
+            let request = json!({ "action": "read", "paths": vec!["wide.txt"; files] });
+            place.answer(&[request], room(&args).unwrap()).0
+        };
+
+        let said = ask(1, json!({}));
+        assert!(said.contains("[cut: the file has 900 lines"));
+        assert!(
+            said.ends_with(
+                "[cut to 30000 of 93492 characters in all; `max_output` can go up to 150000]"
+            ),
+            "{}",
+            &said[said.len() - 200..]
+        );
+        let said = ask(1, json!({ "max_output": 100_000 }));
+        assert!(!said.contains("[cut") && said.contains("\n900\tx"));
+        let said = ask(4, json!({ "max_output": 9_000_000 }));
+        assert!(said.ends_with("that's the most: spread the rest over more calls]"));
+        assert!(said.chars().count() < MAX_ANSWER);
+
+        assert!(room(&json!({ "max_output": 0 })).is_err());
+        assert!(room(&json!({ "max_output": "all" })).is_err());
     }
 
     #[test]

@@ -165,8 +165,12 @@ fn tools_list_result(root: &Path, thread: &ThreadContext) -> Value {
         // the shell.
         for definition in [edit_files::edit_files_def(), explore::explore_def()] {
             let mut tool = mcp_tool(definition);
+            let is_explore = tool["name"] == explore::EXPLORE;
             tool["_meta"] = json!({ "anthropic/alwaysLoad": true });
-            tool["annotations"] = json!({ "readOnlyHint": tool["name"] == explore::EXPLORE });
+            if is_explore {
+                tool["_meta"]["anthropic/maxResultSizeChars"] = explore::MAX_ANSWER.into();
+            }
+            tool["annotations"] = json!({ "readOnlyHint": is_explore });
             tools.push(tool);
         }
     }

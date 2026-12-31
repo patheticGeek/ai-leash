@@ -49,10 +49,12 @@ once, in order:
 | Matches or files per request | 250 | Claude Code's Grep (`head_limit`) |
 | Lines per file | 2,000 | the same as `read_file` |
 | Characters per line | 2,000 | OpenCode and Gemini CLI |
-| Characters per call | 30,000 | Claude Code's `BASH_MAX_OUTPUT_LENGTH` |
+| Characters per call | 30,000, or up to 150,000 with `max_output` | Claude Code's `BASH_MAX_OUTPUT_LENGTH` (default and maximum) |
 | Time per call | 2 minutes | the same as `shell` |
 
-Short answers are shown whole, and long ones share the room that's left. The
+Short answers are shown whole, and long ones share the room that's left. A cut
+call ends with how much there was in all, so the agent knows what `max_output`
+to ask for. The
 native agent's `grep` is one such search. The code is `tools/explore.rs`.
 
 ### Make changes
@@ -462,6 +464,12 @@ as it otherwise chains shell commands to do several things in one step:
 - **Always at hand.** Claude Code looks up the tools of a server when it needs
   them, and would reach for its shell first. These two are marked
   `anthropic/alwaysLoad`, so it has them from the start.
+- **Room for long answers.** Claude Code moves an MCP answer over 50,000
+  characters to a file. `explore` declares longer ones
+  (`anthropic/maxResultSizeChars`), so they stay in the conversation.
+- **Ahead of the shell.** In **Full access**, Claude Code tells Claude that reading
+  and editing through Bash is fine. The adapter's part of the system prompt says
+  that `explore` and `edit_files` come first there too.
 - **No second way to edit.** `Edit` is off. `Write` only takes the plan file, which
   Claude Code writes in plan mode; for anything else it points to `edit_files`.
   `Bash` stays, also for files outside the project, and so does `Read`, which

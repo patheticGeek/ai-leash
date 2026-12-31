@@ -213,6 +213,14 @@ function defaultRead(path: string): string | undefined {
 const WRITE_IS_FOR_PLANS =
   "The Write tool is only for the plan file in plan mode. Create and change files with AI Leash's edit_files, or with Bash outside the project.";
 
+/**
+ * Goes with `clientFileEdits`. In Full access Claude Code tells Claude that it
+ * can read with `cat` and `sed -n` and edit with `sed`, heredocs and scripts,
+ * and Claude then drifts back to those.
+ */
+const FILE_TOOLS_FIRST =
+  "Read and search the project's files with AI Leash's explore, and change them with its edit_files. This also holds where you're told that you can do so through Bash (cat, head, sed, grep, find, heredocs, scripts), as in bypass permissions mode: the user only sees a diff of what edit_files changes. If explore cuts an answer, raise its max_output or read the ranges it names, rather than going to Bash. Use Bash to run things (tests, builds, git), and for files outside the project.";
+
 export class ClaudeEngine implements Engine {
   readonly info;
   readonly history;
@@ -466,7 +474,8 @@ export class ClaudeEngine implements Engine {
       if (text?.trim())
         parts.push(`# Project instructions (AGENTS.md)\n\n${text.trim()}`);
     }
-    if (setup.clientFileEdits) parts.push(WRITE_IS_FOR_PLANS);
+    if (setup.clientFileEdits)
+      parts.push(`${FILE_TOOLS_FIRST} ${WRITE_IS_FOR_PLANS}`);
     return parts.length ? parts.join("\n\n---\n\n") : undefined;
   }
 
