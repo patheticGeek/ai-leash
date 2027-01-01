@@ -139,10 +139,12 @@ jobs:
       # The compiled dependencies; our own crates are left out, since they're
       # rebuilt every run anyway. Only master saves: PRs read its cache, and
       # their own would only use up the repo's 10 GB.
+      # The key has the root Cargo.toml in it because rust-cache only hashes the
+      # crates' own: a changed build profile would go on using the old cache.
       - name: Cache Cargo registry and compiled dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: v1-checks
+          prefix-key: v1-checks-${{ hashFiles('Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: Install Linux system dependencies
@@ -191,7 +193,7 @@ jobs:
       - name: Cache Cargo registry and compiled dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          prefix-key: v1-checks
+          prefix-key: v1-checks-${{ hashFiles('Cargo.toml') }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
       - name: cargo check

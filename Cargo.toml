@@ -33,8 +33,15 @@ strip = true
 # main thread. Dependencies are built once at opt-level 3; our own crates
 # at 1, since serde/rusqlite generics are instantiated in it. Costs ~6 s more
 # per incremental rebuild (about 10 s vs 4.5 s), and a one-off full rebuild.
+#
+# Debug info is most of a target folder, and every worktree has its own. Line
+# tables keep file:line in our backtraces, and dependencies keep only their
+# function names. To step through code in a debugger, build with
+# `CARGO_PROFILE_DEV_DEBUG=full`.
 [profile.dev]
 opt-level = 1
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 opt-level = 3
+debug = false
