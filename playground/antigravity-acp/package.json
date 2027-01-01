@@ -1,0 +1,6 @@
+{
+  "name": "@ai-leash/antigravity-acp-probes",
+  "private": true,
+  "type": "module",
+  "description": "Live probes of Antigravity CLI's built-in ACP server (agy acp). Not shipped."
+}

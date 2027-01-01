@@ -1,6 +1,6 @@
 # A clearer board, and tasks that can point elsewhere
 
-Plan, 29 Dec 2026. Replaces Tasks 115 (epic management) and 149 (sorting). Mock: `playground/board-mock.html`.
+Plan, 29 Dec 2026. Replaces Tasks 115 (epic management) and 149 (sorting). Mock: [`board-mock.html`](./board-mock.html).
 
 ## Why
 

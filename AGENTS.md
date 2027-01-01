@@ -75,6 +75,8 @@ packages/theme/   @ai-leash/theme: the Astryx theme (editor source +
 docs/features/    Per-feature reference docs — read these, not just
                   the code, when touching a feature they cover
 docs/design-guide.md  the desktop app's design guide
+playground/       live probes of the agents' SDKs and CLIs, with what they found.
+                  Not shipped, not in the pnpm workspace; raw logs stay local
 packaging/        Arch Linux package (PKGBUILD, tarball script)
 .github/          checks.yml on every PR; build-desktop.yml and
                   build-android.yml release each app from master

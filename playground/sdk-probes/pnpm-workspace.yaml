@@ -1,0 +1,4 @@
+# Its own pnpm root, so the repo's workspace and lockfile stay out of it.
+# koffi ships a prebuilt binary; its source build isn't needed.
+allowBuilds:
+  koffi: false
